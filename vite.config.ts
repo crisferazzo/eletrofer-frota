@@ -14,6 +14,11 @@ export default defineConfig(({ mode }) => ({
       theme_color: '#000000', background_color: '#000000', display: 'standalone', start_url: './', scope: './',
       icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
     },
-    workbox: { globPatterns: ['**/*.{js,css,html,svg,woff2}'] },
+    workbox: {
+      globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+      importScripts: ['avisos-sw.js'], // notificações com o app fechado
+      // Foto do cabeçalho também sem sinal
+      runtimeCaching: [{ urlPattern: /^https:\/\/lh3\.googleusercontent\.com\//, handler: 'CacheFirst', options: { cacheName: 'foto', expiration: { maxEntries: 4, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [0, 200] } } }],
+    },
   })],
 }))
