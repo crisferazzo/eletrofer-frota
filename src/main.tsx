@@ -7,6 +7,7 @@ import type { Dados, Sessao } from './dominio/tipos'
 import { Admin } from './telas/admin'
 import { Login } from './telas/login'
 import { AppMotorista } from './telas/motorista'
+import { Instalar } from './instalar'
 import { Espera } from './logo'
 import { Ctx, Icone } from './ui'
 
@@ -45,5 +46,5 @@ function App({ api }: { api: Api }) {
 
 const raiz = createRoot(document.getElementById('app')!)
 if (import.meta.env.VITE_DEMO === '1') void import('./dados/demo').then(m => raiz.render(<App api={m.api} />))
-else void import('./dados/supabase').then(m => raiz.render(m.configurado ? <App api={m.api} />
+else void import('./dados/supabase').then(m => raiz.render(m.configurado ? <><App api={m.api} /><Instalar /></>
   : <div className="miolo"><div className="papel pilha"><h2>Falta configurar o Supabase</h2><p>Defina VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY antes de publicar. O passo a passo está no README.</p></div></div>))
