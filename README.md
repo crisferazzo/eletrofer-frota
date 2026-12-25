@@ -2,7 +2,7 @@
 
 PWA de gestão de frota. Responde a uma pergunta: **o frete pagou a viagem?**
 
-- **Administrador:** painel, viagens, simulador de frete, caminhões, motoristas e ajustes.
+- **Administrador:** painel, viagens, simulador de frete, caminhões, motoristas, oficinas e ajustes. Cada um escolhe seus painéis em Ajustes (padrão: Saldo e Decisões).
 - **Motorista (celular):** iniciar e concluir viagem, lançar gastos com foto (funciona sem sinal), comparar rotas.
 
 React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos e a função de rotas.
@@ -15,12 +15,12 @@ React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos e a
 
 ## Colocar no ar
 
-1. **Banco: feito em 25/12/2026.** Para recriar em outro projeto, rode `supabase/instalar.sql` no SQL Editor (não rode de novo neste).
-2. **Primeiro administrador.** Rode `supabase/primeiro-admin.sql` com o seu e-mail. Os demais são cadastrados pelo app.
-3. **GitHub.** Crie o repositório e envie o projeto. Em *Settings > Pages*, escolha *GitHub Actions*. Em *Settings > Secrets and variables > Actions > Variables*, crie `VITE_SUPABASE_URL` (`https://djdxqinuxlapdsekjmps.supabase.co`) e `VITE_SUPABASE_PUBLISHABLE_KEY` (Supabase, *Settings > API Keys*). Pages em repositório privado exige plano pago do GitHub.
-4. **Endereço do app.** No Supabase, *Authentication > URL Configuration*: ponha o endereço do Pages em *Site URL* e em *Redirect URLs*.
+1. **Banco: feito em 25/12/2026.** Para recriar em outro projeto, rode `supabase/instalar.sql` no SQL Editor (não rode de novo neste). Atualizações: rode só o arquivo novo de `supabase/migrations`.
+2. **Administradores: feito.** Os demais são cadastrados pelo app.
+3. **GitHub: feito.** Cada envio para `main` testa e publica em https://crisferazzo.github.io/eletrofer-frota/.
+4. **Endereço do app: feito.** Está em *Authentication > URL Configuration > Site URL* do Supabase.
 5. **Login Google.** No Google Cloud, crie um cliente OAuth do tipo *Web application*. Origem: o domínio do app. Redirecionamento: copie da tela *Authentication > Providers > Google* do Supabase. Cole lá o Client ID e o Secret.
-6. **Código por e-mail.** Em *Authentication > Email Templates*, inclua `<p>Seu código: {{ .Token }}</p>` em **Magic link** e em **Confirm sign up** (usado no primeiro acesso).
+6. **Código por e-mail.** O Supabase só libera esta edição depois do SMTP próprio (passo 7). Em *Authentication > Email Templates*, inclua `<p>Seu código: {{ .Token }}</p>` em **Magic link** e em **Confirm sign up** (usado no primeiro acesso).
 7. **Envio de e-mails (obrigatório).** O serviço padrão do Supabase só envia 2 mensagens por hora e só para membros da organização. Configure um SMTP próprio em *Authentication > SMTP*.
 8. **Rotas.** No Google Cloud, ative o faturamento e a *Routes API*, crie uma chave restrita a ela e defina uma cota diária. Depois:
 
@@ -41,6 +41,10 @@ A regra está em `src/dominio/custos.ts`, usada por todas as telas.
 | Pneus e mecânica | reserva por km. As notas da oficina são comparadas com a reserva em Caminhões, sem somar duas vezes |
 | IPVA, seguro e fixos | valor anual ÷ dias de operação × dias da viagem |
 | Financiamento | parcela (valor total ÷ número de parcelas) × 12 ÷ dias de operação × dias da viagem, só enquanto houver parcelas |
+
+## Retorno de oficina
+
+A regra está em `src/dominio/oficina.ts`. Se o mesmo caminhão precisa do mesmo serviço antes do prazo cadastrado, conta como retorno para quem fez o serviço **anterior**. O alerta usa o histórico da frota toda. Serviços de rotina (óleo, revisão) não têm prazo e não geram alerta. O motorista vê o histórico sem valores (`historico_oficina`).
 
 ## Decisões
 
