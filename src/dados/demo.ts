@@ -1,4 +1,4 @@
-import { FORMAS, type Dados, type Lancamento, type OpcaoRota, type Papel, type Sessao, type Viagem } from '../dominio/tipos'
+import { FORMAS, type Dados, type Frete, type Lancamento, type OpcaoRota, type Papel, type Sessao, type Viagem } from '../dominio/tipos'
 import { valorParcela } from '../dominio/custos'
 import { hoje, vazio, type Api } from './api'
 import { anotar } from './fila'
@@ -6,6 +6,7 @@ import { anotar } from './fila'
 // Dados fictícios. Semente fixa: a demonstração é sempre igual, com datas relativas a hoje.
 let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
 const entre = (a: number, b: number) => a + rnd() * (b - a)
+const frete = (viagem_id: string, valor: number, o: Partial<Frete> = {}): Frete => ({ id: 'f' + viagem_id + (o.ordem ?? 0), viagem_id, trecho: null, peso_t: null, valor_t: null, valor, vale_pedagio: 0, forma_pagamento: null, recebido_por: 'empresa', visivel_motorista: false, ordem: 0, ...o })
 const dia = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE') }
 
 function criar(): Dados {
@@ -32,7 +33,7 @@ function criar(): Dados {
   fin.forEach(([i, valor, pagas, faltam, dias]) => d.financiamentos.push({ caminhao_id: 'c' + i, valor_total: valor, parcelas_pagas: pagas, parcelas_restantes: faltam, proximo_vencimento: dia(dias) }))
   const destinos: [string, number, number][] = [['São Paulo, SP', 410, 27], ['Florianópolis, SC', 300, 18], ['Londrina, PR', 380, 62], ['Joinville, SC', 130, 12], ['Porto Alegre, RS', 740, 34], ['Cascavel, PR', 500, 70], ['Campinas, SP', 480, 41], ['Ponta Grossa, PR', 115, 16]]
   const cargas = ['Betoneiras', 'Compressores', 'Geradores', 'Andaimes', 'Ferragens', 'Máquinas de solda']
-  const add = (o: Partial<Lancamento>) => d.lancamentos.push({ id: 'l' + d.lancamentos.length, viagem_id: null, litros: null, km: null, tanque_cheio: false, descricao: null, comprovante: null, ...o } as Lancamento)
+  const add = (o: Partial<Lancamento>) => d.lancamentos.push({ id: 'l' + d.lancamentos.length, viagem_id: null, litros: null, km: null, tanque_cheio: false, descricao: null, comprovante: null, pago_por: o.tipo === 'pedagio' || o.tipo === 'outros' ? 'motorista' : 'empresa', vencimento: null, ...o } as Lancamento)
   const servicos: [string, number | null][] = [['Troca de óleo e filtros', null], ['Revisão preventiva', null], ['Freios', 120], ['Suspensão', 240], ['Alternador e bateria', 365], ['Câmbio', 365], ['Carburador', 365], ['Embreagem', 365], ['Motor', 365]]
   servicos.forEach(([nome, retorno_dias], i) => d.servicos.push({ id: 's' + i, nome, retorno_dias, ativo: true }))
   ;['Oficina Boa Vista', 'Mecânica do Tião', 'Auto Elétrica Central', 'Freios Paraná'].forEach((nome, i) => d.prestadores.push({ id: 'p' + i, nome, ativo: true }))
@@ -49,7 +50,7 @@ function criar(): Dados {
       const custo = rodado / real * 6.1 + ped * c.eixos * 2 + dias * (parcela * 12 / 264 + (i < 2 ? 470 : 360)) + rodado * [.82, .85, .56, .54, .82, .34][i]
       const v: Viagem = { id: 'v' + n, numero: n++, caminhao_id: c.id, motorista_id: 'm' + i, origem: 'Curitiba, PR', destino, carga: cargas[Math.floor(rnd() * 6)], status: 'concluida', data_saida: dia(t), data_chegada: dia(t + dias - 1), dias_previstos: dias, km_previsto: dist, km_vazio: dist, pedagio_previsto: ped * c.eixos * 2, km_inicial: km, km_final: km += rodado }
       d.viagens.push(v)
-      d.fretes.push({ viagem_id: v.id, valor: Math.round(custo * (i === 4 ? entre(.84, 1.12) : entre(.98, 1.45)) / 50) * 50, forma_pagamento: FORMAS[n % 4][0] })
+      d.fretes.push(frete(v.id, Math.round(custo * (i === 4 ? entre(.84, 1.12) : entre(.98, 1.45)) / 50) * 50, { forma_pagamento: FORMAS[n % 4][0] }))
       const litros = Math.round(rodado / real), preco = entre(5.95, 6.25)
       add({ caminhao_id: c.id, motorista_id: 'm' + i, viagem_id: v.id, tipo: 'combustivel', data: v.data_chegada!, valor: Math.round(litros * preco * 100) / 100, litros, km, tanque_cheio: true, descricao: 'Posto BR-376' })
       add({ caminhao_id: c.id, motorista_id: 'm' + i, viagem_id: v.id, tipo: 'pedagio', data: v.data_saida, valor: Math.round(ped * c.eixos * 2 * entre(.97, 1.06) * 100) / 100, descricao: 'Praças ida e volta' })
@@ -61,16 +62,25 @@ function criar(): Dados {
   // Serviços antigos: o câmbio do Ford voltou; o alternador do Volvo e o carburador do Atego servem para testar o alerta
   mec(4, -96, 4200, 5, 0, 679800); mec(0, -75, 1980, 4, 2, 311700); mec(3, -140, 760, 6, 0, 214900); mec(1, -210, 3900, 7, 1, 371200); mec(5, -120, 1150, 2, 3, 91000)
   d.oficina = d.lancamentos.filter(l => l.prestador_id).map(l => ({ id: l.id, caminhao_id: l.caminhao_id, prestador_id: l.prestador_id!, servico_id: l.servico_id!, data: l.data, km: l.km }))
-  const nova = (i: number, st: Viagem['status'], x: number, saida: number, dias: number, frete: number, carga: string) => {
+  const nova = (i: number, st: Viagem['status'], x: number, saida: number, dias: number, valor: number, carga: string) => {
     const [destino, dist, ped] = destinos[x], c = d.caminhoes[i]
     d.viagens.push({ id: 'v' + n, numero: n, caminhao_id: c.id, motorista_id: 'm' + i, origem: 'Curitiba, PR', destino, carga, status: st, data_saida: dia(saida), data_chegada: null, dias_previstos: dias, km_previsto: dist, km_vazio: dist, pedagio_previsto: ped * c.eixos * 2, km_inicial: st === 'em_andamento' ? c.km_atual : null, km_final: null })
-    d.fretes.push({ viagem_id: 'v' + n++, valor: frete, forma_pagamento: st === 'planejada' ? null : 'pix' })
+    d.fretes.push(frete('v' + n++, valor, { forma_pagamento: st === 'planejada' ? null : 'pix' }))
   }
   nova(0, 'em_andamento', 0, -1, 3, 8400, 'Geradores'); nova(0, 'planejada', 4, 4, 4, 12900, 'Compressores')
+  // A viagem em andamento do primeiro motorista mostra a ficha completa: três fretes (um com valor liberado), adiantamento, gasto e compra a prazo
+  const at = d.viagens.find(v => v.status === 'em_andamento')!
+  d.fretes = d.fretes.filter(f => f.viagem_id !== at.id).concat(
+    frete(at.id, 4600, { trecho: 'Curitiba → São Paulo', peso_t: 23, valor_t: 200, vale_pedagio: 180, forma_pagamento: 'pix', visivel_motorista: true }),
+    frete(at.id, 2560, { trecho: 'São Paulo → Registro', peso_t: 16, valor_t: 160, forma_pagamento: 'cheque', ordem: 1 }),
+    frete(at.id, 1240, { trecho: 'Registro → Curitiba', forma_pagamento: 'dinheiro', recebido_por: 'motorista', visivel_motorista: true, ordem: 2 }))
+  d.adiantamentos.push({ id: 'ad1', viagem_id: at.id, data: at.data_saida, valor: 800, forma_pagamento: 'pix' })
+  add({ caminhao_id: at.caminhao_id, motorista_id: at.motorista_id, viagem_id: at.id, tipo: 'pedagio', data: at.data_saida, valor: 142.6, descricao: 'BR-116' })
+  add({ caminhao_id: at.caminhao_id, motorista_id: at.motorista_id, viagem_id: at.id, tipo: 'combustivel', data: at.data_saida, valor: 1836, litros: 300, km: at.km_inicial, tanque_cheio: false, descricao: 'Posto BR-376', vencimento: dia(12) })
   nova(2, 'em_andamento', 1, 0, 2, 2700, 'Andaimes'); nova(4, 'planejada', 5, 2, 3, 4300, 'Betoneiras')
   return d
 }
-const CH = 'frota-demo5-' + hoje()
+const CH = 'frota-demo6-' + hoje()
 let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
 let sessao: Sessao | null = null
 const ouvintes = new Set<() => void>()
@@ -95,7 +105,8 @@ export const api: Api = {
     if (q.papel === 'admin') return d
     // Mesmo recorte que as regras do banco aplicam ao motorista
     const m = q.motorista_id, vs = d.viagens.filter(v => v.motorista_id === m), at = d.atribuicoes.filter(a => a.motorista_id === m)
-    return { ...vazio(), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
+    const meus = new Set(vs.map(v => v.id)), cargas = d.fretes.filter(f => meus.has(f.viagem_id)).map(({ id, viagem_id, trecho, peso_t, visivel_motorista: ve, ...f }) => ({ id, viagem_id, trecho, peso_t, valor: ve ? f.valor : null, valor_t: ve ? f.valor_t : null, forma_pagamento: ve ? f.forma_pagamento : null, vale_pedagio: ve ? f.vale_pedagio : null }))
+    return { ...vazio(), cargas, adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
   },
   salvarMotorista: (m, c, email) => muda(() => {
     por(dados.motoristas, m, x => x.id === m.id); por(dados.motoristaCustos, c, x => x.motorista_id === m.id)
@@ -111,11 +122,14 @@ export const api: Api = {
     dados.atribuicoes.forEach(a => { if (!a.fim && (a.caminhao_id === c || a.motorista_id === m)) a.fim = hoje() })
     if (m) dados.atribuicoes.push({ id: crypto.randomUUID(), caminhao_id: c, motorista_id: m, inicio: hoje(), fim: null })
   }),
-  salvarViagem: (v, frete) => muda(() => {
+  salvarViagem: (v, fretes) => muda(() => {
     if (!v.numero) v = { ...v, numero: Math.max(0, ...dados.viagens.map(x => x.numero)) + 1 }
     por(dados.viagens, v, x => x.id === v.id); dados.fretes = dados.fretes.filter(f => f.viagem_id !== v.id)
-    if (frete != null) dados.fretes.push({ viagem_id: v.id, valor: frete.valor, forma_pagamento: frete.forma })
+    dados.fretes.push(...fretes)
   }),
+  mostrarFrete: (id, visivel_motorista) => muda(() => { Object.assign(dados.fretes.find(f => f.id === id)!, { visivel_motorista }) }),
+  salvarAdiantamento: a => muda(() => por(dados.adiantamentos, a, x => x.id === a.id)),
+  excluirAdiantamento: id => muda(() => { dados.adiantamentos = dados.adiantamentos.filter(a => a.id !== id) }),
   salvarParametros: p => muda(() => { dados.parametros = p }),
   salvarAcesso: a => muda(() => por(dados.acessos, a, x => x.email === a.email)),
   salvarPaineis: (email, paineis) => muda(() => { Object.assign(dados.acessos.find(a => a.email === email)!, { paineis }) }),

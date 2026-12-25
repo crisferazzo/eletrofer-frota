@@ -113,14 +113,17 @@ export const api: Api = {
       const d: Dados = vazio()
       const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)
       const adm = s.papel === 'admin'
-      const [m, c, a, v, l, pr, se, of] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), sb.rpc('historico_oficina')])
+      const [m, c, a, v, l, pr, se, ad, of] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), tudo('adiantamentos', 'id'), sb.rpc('historico_oficina')])
       if (of.error) throw new Error(traduz(of.error.message))
-      Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l, prestadores: pr, servicos: se, oficina: of.data })
+      Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l, prestadores: pr, servicos: se, adiantamentos: ad, oficina: of.data })
       if (adm) {
-        const [mc, cc, fi, f, ac, p] = await Promise.all([tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'viagem_id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
-        Object.assign(d, { motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f, acessos: ac, parametros: p[0] })
+        const [mc, cc, fi, f, ac, p] = await Promise.all([tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
+        Object.assign(d, { motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
       } else {
-        const { data } = await sb.rpc('preco_diesel'); if (data) d.parametros.preco_diesel = Number(data)
+        const [{ data }, cg] = await Promise.all([sb.rpc('preco_diesel'), sb.rpc('minhas_cargas')])
+        if (cg.error) throw new Error(traduz(cg.error.message))
+        if (data) d.parametros.preco_diesel = Number(data)
+        d.cargas = cg.data
       }
       if (!adm) gravar(CACHE, d) // dados sigilosos do administrador não ficam no aparelho
       return aplicar(d, fila)
@@ -143,10 +146,15 @@ export const api: Api = {
     await ok(f ? sb.from('financiamentos').upsert(f) : sb.from('financiamentos').delete().eq('caminhao_id', c.id))
   },
   atribuir: (c, m) => ok(sb.rpc('atribuir_caminhao', { p_caminhao: c, p_motorista: m })),
-  async salvarViagem({ numero: _, ...v }, frete) {
+  async salvarViagem({ numero: _, ...v }, fretes) {
     await ok(sb.from('viagens').upsert(v))
-    await ok(frete == null ? sb.from('viagem_fretes').delete().eq('viagem_id', v.id) : sb.from('viagem_fretes').upsert({ viagem_id: v.id, valor: frete.valor, forma_pagamento: frete.forma }))
+    if (fretes.length) await ok(sb.from('viagem_fretes').upsert(fretes))
+    const sobra = sb.from('viagem_fretes').delete().eq('viagem_id', v.id)
+    await ok(fretes.length ? sobra.not('id', 'in', `(${fretes.map(f => f.id).join(',')})`) : sobra)
   },
+  mostrarFrete: (id, visivel_motorista) => ok(sb.from('viagem_fretes').update({ visivel_motorista }).eq('id', id)),
+  salvarAdiantamento: a => ok(sb.from('adiantamentos').upsert(a)),
+  excluirAdiantamento: id => ok(sb.from('adiantamentos').delete().eq('id', id)),
   salvarParametros: p => ok(sb.from('parametros').update({ dias_operacao_ano: p.dias_operacao_ano, preco_diesel: p.preco_diesel, margem_alvo_pct: p.margem_alvo_pct }).eq('id', 1)),
   salvarAcesso: a => ok(sb.from('acessos').upsert({ email: a.email, papel: a.papel, motorista_id: a.motorista_id, ativo: a.ativo })),
 

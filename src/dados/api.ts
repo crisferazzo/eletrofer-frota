@@ -1,4 +1,4 @@
-import type { Acesso, Caminhao, CaminhaoCustos, Dados, Financiamento, FormaPagamento, Lancamento, Motorista, MotoristaCustos, Oficina, OpcaoRota, PainelId, Papel, Parametros, Prestador, Servico, Sessao, Viagem } from '../dominio/tipos'
+import type { Acesso, Adiantamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, Motorista, MotoristaCustos, Oficina, OpcaoRota, PainelId, Papel, Parametros, Prestador, Servico, Sessao, Viagem } from '../dominio/tipos'
 
 export interface Api {
   demo: boolean
@@ -13,7 +13,11 @@ export interface Api {
   salvarMotorista(m: Motorista, c: MotoristaCustos, email: string): Promise<void>
   salvarCaminhao(c: Caminhao, k: CaminhaoCustos, f: Financiamento | null): Promise<void>
   atribuir(caminhao: string, motorista: string | null): Promise<void>
-  salvarViagem(v: Viagem, frete: { valor: number; forma: FormaPagamento | null } | null): Promise<void>
+  /** A lista substitui os fretes da viagem. */
+  salvarViagem(v: Viagem, fretes: Frete[]): Promise<void>
+  mostrarFrete(id: string, visivel: boolean): Promise<void>
+  salvarAdiantamento(a: Adiantamento): Promise<void>
+  excluirAdiantamento(id: string): Promise<void>
   salvarParametros(p: Parametros): Promise<void>
   salvarAcesso(a: Acesso): Promise<void>
   salvarPaineis(email: string, p: PainelId[]): Promise<void>
@@ -30,4 +34,4 @@ export interface Api {
 }
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const hoje = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do aparelho
-export const vazio = (): Dados => ({ motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })
+export const vazio = (): Dados => ({ motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })
