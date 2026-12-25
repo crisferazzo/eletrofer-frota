@@ -130,6 +130,12 @@ function avisosDe(q: Sessao): Aviso[] {
   return r
 }
 const ouvintes = new Set<() => void>()
+/** Modo de demonstração dentro do app: entra direto, sem o guia. Ao ligar, os exemplos voltam ao começo. */
+export async function comecar(papel: Papel, novos: boolean) {
+  guias.add('admin').add('motorista')
+  if (novos) { s = 7; dados = criar(); caixa.clear(); calados.clear(); await muda(() => {}) }
+  await api.entrarDemo!(papel)
+}
 const muda = async (f: () => void) => { f(); try { sessionStorage.setItem(CH, JSON.stringify(dados)) } catch { /* segue em memória */ } }
 const por = <T,>(a: T[], x: T, igual: (y: T) => boolean) => { const i = a.findIndex(igual); if (i < 0) a.unshift(x); else a[i] = x }
 const fotos = new Map<string, string>()
