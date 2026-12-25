@@ -19,6 +19,7 @@ vi.stubGlobal('fetch', async (u: any, o: any = {}) => {
   if (url.includes('/rpc/preco_diesel')) return R(6.3)
   if (url.includes('/rpc/historico_oficina')) return R([])
   if (url.includes('/rpc/minhas_cargas')) return R([{ id: 'f1', viagem_id: 'v1', trecho: 'A → B', peso_t: 20, valor: null }])
+  if (url.includes('/rpc/meus_avisos')) return R({ chave: null, off: [], avisos: [{ id: 'x1', titulo: 'Nova viagem', corpo: 'c', link: '/', criado_em: '2026-01-01T00:00:00Z', lido_em: null }] })
   if (url.includes('/rpc/resolver_oficina') && !recusa) { chegou.push({ url, corpo }); return R([{ prestador_id: 'p-do-servidor', servico_id: corpo.p_servico }]) }
   if (o.method === 'POST') { if (recusa) return R({ code: '42501', message: recusa }, 403); chegou.push({ url, corpo }); return url.includes('/storage/') ? R({ Key: 'x', Id: '1' }) : new Response(null, { status: url.includes('/rpc/') ? 204 : 201 }) }
   if (url.includes('/viagens?')) return R([{ id: 'v1', status: 'planejada', data_saida: '2026-12-01' }])
