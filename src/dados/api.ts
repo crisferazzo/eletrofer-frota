@@ -1,4 +1,4 @@
-import type { Acesso, Adiantamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, Motorista, MotoristaCustos, Oficina, OpcaoRota, PainelId, Papel, Parametros, Prestador, Servico, Sessao, Viagem } from '../dominio/tipos'
+import type { Acesso, AcertoFechado, Adiantamento, Cliente, Documento, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, Motorista, MotoristaCustos, Oficina, OpcaoRota, PainelId, Papel, Parametros, Prestador, Servico, Sessao, Viagem } from '../dominio/tipos'
 import type { EstadoPush } from './aparelho'
 
 export interface Api {
@@ -12,13 +12,26 @@ export interface Api {
   sair(): Promise<void>
   carregar(s: Sessao): Promise<Dados>
   salvarMotorista(m: Motorista, c: MotoristaCustos, email: string): Promise<void>
-  salvarCaminhao(c: Caminhao, k: CaminhaoCustos, f: Financiamento | null): Promise<void>
+  salvarCaminhao(c: Caminhao, k: CaminhaoCustos, f: Financiamento | null, docs: Documento[]): Promise<void>
   atribuir(caminhao: string, motorista: string | null): Promise<void>
-  /** A lista substitui os fretes da viagem. */
+  /** A lista substitui os fretes da viagem. O que já foi recebido não muda por aqui. */
   salvarViagem(v: Viagem, fretes: Frete[]): Promise<void>
   mostrarFrete(id: string, visivel: boolean): Promise<void>
   salvarAdiantamento(a: Adiantamento): Promise<void>
   excluirAdiantamento(id: string): Promise<void>
+  salvarCliente(c: Cliente): Promise<void>
+  /** Total que já entrou deste frete, e quando. Zero desfaz. */
+  receberFrete(id: string, recebido: number, em: string | null): Promise<void>
+  /** em nulo volta a ficar em aberto. */
+  pagarConta(id: string, em: string | null): Promise<void>
+  conferirGasto(id: string): Promise<void>
+  corrigirLancamento(l: Lancamento): Promise<void>
+  fecharAcerto(a: AcertoFechado): Promise<void>
+  reabrirAcerto(viagem: string): Promise<void>
+  pagarAcerto(viagem: string, em: string | null, forma: FormaPagamento | null): Promise<void>
+  responderAcerto(viagem: string, concorda: boolean, motivo?: string): Promise<void>
+  salvarSaldo(valor: number | null): Promise<void>
+  marcarGuia(): Promise<void>
   salvarParametros(p: Parametros): Promise<void>
   salvarAcesso(a: Acesso): Promise<void>
   salvarPaineis(email: string, p: PainelId[]): Promise<void>
@@ -43,4 +56,4 @@ export interface Api {
 }
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const hoje = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do aparelho
-export const vazio = (): Dados => ({ motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], avisos: [], avisosOff: [], chavePush: null, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })
+export const vazio = (): Dados => ({ motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })
