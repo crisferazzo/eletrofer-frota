@@ -2,3 +2,6 @@ project_id = "djdxqinuxlapdsekjmps"
 
 [functions.avisos]
 verify_jwt = true # quem chama é o banco: chave pública do projeto e mais a senha conferida em avisos_ler
+
+[functions.rotas]
+verify_jwt = true # só quem entrou no app
