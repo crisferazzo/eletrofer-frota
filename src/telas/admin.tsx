@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { GRUPOS, analisarViagem, parcelaNoMes, situacao, calcular, consumoDe, consumoReal, precoDiesel, provisaoKm, semCustoCaminhao, semCustoMotorista, type Resultado } from '../dominio/custos'
-import { FORMAS, PAINEIS, PAINEIS_PADRAO, type FormaPagamento, type PainelId } from '../dominio/tipos'
+import { GRUPOS, analisarViagem, fretesDe, parcelaNoMes, situacao, calcular, consumoDe, consumoReal, precoDiesel, provisaoKm, semCustoCaminhao, semCustoMotorista, type Resultado } from '../dominio/custos'
+import { PAINEIS, PAINEIS_PADRAO, type PainelId } from '../dominio/tipos'
 import type { Caminhao, Dados, Financiamento, Motorista, Viagem } from '../dominio/tipos'
 import { hoje } from '../dados/api'
 import { BarraCusto, Campo, Icone, Janela, Legenda, Nav, Num, Placa, Seg, Selo, Valor, dt, escreve, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
+import { EditorFretes, Ficha, lerFretes, linhaFrete } from './ficha'
 import { nomeTipo } from './motorista'
 import { Oficinas } from './oficina'
 import { Painel } from './painel'
@@ -16,37 +17,39 @@ const TabelaCusto = ({ r }: { r: Resultado }) => <table><tbody>{GRUPOS.map(([k, 
 
 function Detalhe({ v, fechar, editar }: { v: Viagem; fechar(): void; editar?: () => void }) {
   const { d, api } = useApp(), a = analisarViagem(v, d), c = camDe(d, v.caminhao_id), ls = d.lancamentos.filter(l => l.viagem_id === v.id)
-  const [foto, setFoto] = useState(''), ff = d.fretes.find(x => x.viagem_id === v.id)?.forma_pagamento, forma = FORMAS.find(x => x[0] === ff)?.[1]
+  const [foto, setFoto] = useState('')
   return <Janela titulo={`Viagem ${v.numero}: ${v.destino}`} fechar={fechar}>
     <div className="linha"><Placa p={c.placa} /><div style={{ flex: '1 1 160px' }}><p>{nomeDe(d, v.motorista_id)}</p><p className="suave p">{v.origem}, {dt(v.data_saida)}{v.data_chegada ? ` a ${dt(v.data_chegada)}` : ''}, {nu(a.km)} km no total</p></div><Selo v={a.veredito} previsto={v.status !== 'concluida'} /></div>
     <BarraCusto grupos={a.grupos} frete={a.frete} toque /><Legenda />
-    {a.frete != null && <div className="linha entre"><div><p className="suave p">Frete{forma ? `, ${forma}` : ''}</p><b className="num" style={{ fontSize: 24 }}>{rs(a.frete)}</b></div><div><p className="suave p">{a.lucro < 0 ? 'Prejuízo' : 'Lucro'}</p><b className="num" style={{ fontSize: 24, color: a.lucro < 0 ? 'var(--ruim)' : 'var(--bom)' }}>{rs(Math.abs(a.lucro))}</b></div><div><p className="suave p">Frete mínimo</p><b className="num" style={{ fontSize: 24 }}>{rs(a.freteMinimo)}</b></div><div><p className="suave p">Para {nu(d.parametros.margem_alvo_pct)}% de margem</p><b className="num" style={{ fontSize: 24 }}>{rs(a.freteAlvo)}</b></div></div>}
-    <TabelaCusto r={a} />
+    {a.frete != null && <div className="linha entre"><div><p className="suave p">Frete</p><b className="num" style={{ fontSize: 24 }}>{rs(a.frete)}</b></div><div><p className="suave p">{a.lucro < 0 ? 'Prejuízo' : 'Lucro'}</p><b className="num" style={{ fontSize: 24, color: a.lucro < 0 ? 'var(--ruim)' : 'var(--bom)' }}>{rs(Math.abs(a.lucro))}</b></div><div><p className="suave p">Frete mínimo</p><b className="num" style={{ fontSize: 24 }}>{rs(a.freteMinimo)}</b></div><div><p className="suave p">Para {nu(d.parametros.margem_alvo_pct)}% de margem</p><b className="num" style={{ fontSize: 24 }}>{rs(a.freteAlvo)}</b></div></div>}
+    <Ficha v={v} />
+    <h3>Custo da viagem</h3><TabelaCusto r={a} />
     {a.pedagioEstimado && <p className="nota">{v.status === 'concluida' ? 'O motorista não lançou pedágio. A conta usa o valor previsto.' : 'Pedágio ainda pelo valor previsto.'}</p>}
     <p className="suave p">Combustível calculado pelos km rodados e pela média do caminhão. Pneus e mecânica entram como reserva por km, não pela nota da oficina.</p>
-    {ls.length > 0 && <div><h3 style={{ marginBottom: 8 }}>Lançados pelo motorista</h3>{ls.map(l => <div className="fila via" key={l.id}><div>{l.servico_id ? d.servicos.find(x => x.id === l.servico_id)?.nome : nomeTipo(l.tipo)} <span className="suave p">{dt(l.data)}{l.prestador_id && `, ${d.prestadores.find(x => x.id === l.prestador_id)?.nome}`}{l.litros ? `, ${nu(l.litros)} litros` : ''}</span> {l.comprovante && <button type="button" className="bt txt" onClick={async () => setFoto(await api.linkComprovante(l.comprovante!) ?? 'x')}>Ver comprovante</button>}</div><span className="num">{rs2(l.valor)}</span></div>)}{foto && (foto === 'x' ? <p className="nota">Comprovante indisponível.</p> : <img src={foto} alt="Comprovante" style={{ maxWidth: '100%' }} />)}</div>}
+    {ls.length > 0 && <div><h3 style={{ marginBottom: 8 }}>Lançados pelo motorista</h3>{ls.map(l => <div className="fila via" key={l.id}><div>{l.servico_id ? d.servicos.find(x => x.id === l.servico_id)?.nome : nomeTipo(l.tipo)} <span className="suave p">{dt(l.data)}{l.prestador_id && `, ${d.prestadores.find(x => x.id === l.prestador_id)?.nome}`}{l.litros ? `, ${nu(l.litros)} litros` : ''}, pago {l.pago_por === 'motorista' ? 'por ele' : 'pela empresa'}{l.vencimento && `, vence ${dt(l.vencimento)}`}</span> {l.comprovante && <button type="button" className="bt txt" onClick={async () => setFoto(await api.linkComprovante(l.comprovante!) ?? 'x')}>Ver comprovante</button>}</div><span className="num">{rs2(l.valor)}</span></div>)}{foto && (foto === 'x' ? <p className="nota">Comprovante indisponível.</p> : <img src={foto} alt="Comprovante" style={{ maxWidth: '100%' }} />)}</div>}
     {editar && <button type="button" className="bt" onClick={editar}>Editar viagem</button>}
   </Janela>
 }
 
 function FormViagem({ v, base, fechar }: { v?: Viagem; base?: Partial<Record<string, string>>; fechar(): void }) {
   const { d, api, fazer } = useApp(), at = d.atribuicoes.find(a => !a.fim)
-  const f = useForm({ caminhao: v?.caminhao_id ?? at?.caminhao_id ?? d.caminhoes[0]?.id ?? '', motorista: v?.motorista_id ?? at?.motorista_id ?? d.motoristas[0]?.id ?? '', origem: v?.origem ?? 'Curitiba, PR', destino: v?.destino ?? '', carga: v?.carga ?? '', data: v?.data_saida ?? hoje(), dias: escreve(v?.dias_previstos ?? 1), km: escreve(v?.km_previsto), vazio: escreve(v?.km_vazio ?? 0), pedagio: escreve(v?.pedagio_previsto ?? 0), frete: escreve(d.fretes.find(x => x.viagem_id === v?.id)?.valor), status: v?.status ?? 'planejada', forma: d.fretes.find(x => x.viagem_id === v?.id)?.forma_pagamento ?? '', ...base } as Record<string, string>)
+  const f = useForm({ caminhao: v?.caminhao_id ?? at?.caminhao_id ?? d.caminhoes[0]?.id ?? '', motorista: v?.motorista_id ?? at?.motorista_id ?? d.motoristas[0]?.id ?? '', origem: v?.origem ?? 'Curitiba, PR', destino: v?.destino ?? '', carga: v?.carga ?? '', data: v?.data_saida ?? hoje(), dias: escreve(v?.dias_previstos ?? 1), km: escreve(v?.km_previsto), vazio: escreve(v?.km_vazio ?? 0), pedagio: escreve(v?.pedagio_previsto ?? 0), status: v?.status ?? 'planejada', ...base } as Record<string, string>)
+  const [fretes, setFretes] = useState(() => { const x = v ? fretesDe(d, v.id).map(y => linhaFrete(y)) : []; return x.length ? x : [linhaFrete(undefined, base?.frete)] })
   const troca = (id: string) => f.setV(x => ({ ...x, caminhao: id, motorista: d.atribuicoes.find(a => a.caminhao_id === id && !a.fim)?.motorista_id ?? x.motorista }))
   return <Janela titulo={v ? `Editar viagem ${v.numero}` : 'Nova viagem'} fechar={fechar} enviar={async () => {
     if (!f.v.caminhao || !f.v.motorista) throw new Error('Cadastre um caminhão e um motorista antes.')
     const x: Viagem = { ...(v ?? { id: crypto.randomUUID(), numero: 0, data_chegada: null, km_inicial: null, km_final: null }), caminhao_id: f.v.caminhao, motorista_id: f.v.motorista, origem: f.txt('origem', 'Saída'), destino: f.txt('destino', 'Destino'), carga: f.v.carga.trim() || null, status: f.v.status as Viagem['status'], data_saida: f.txt('data', 'Data de saída'), dias_previstos: Math.round(f.num('dias', 'Dias', 1, 90)), km_previsto: Math.round(f.num('km', 'Km carregado', 1, 20000)), km_vazio: Math.round(f.num('vazio', 'Km vazio', 0, 20000)), pedagio_previsto: f.num('pedagio', 'Pedágio previsto') }
-    if (f.v.forma && !f.v.frete.trim()) throw new Error('Informe o valor do frete para registrar a forma de pagamento.')
-    await fazer(() => api.salvarViagem(x, f.v.frete.trim() ? { valor: f.num('frete', 'Valor do frete'), forma: (f.v.forma || null) as FormaPagamento | null } : null), 'Viagem salva')
+    const fs = lerFretes(fretes, x.id)
+    await fazer(() => api.salvarViagem(x, fs), 'Viagem salva')
   }}>
     <div className="duas"><Campo r="Caminhão"><select id="f-cam" value={f.v.caminhao} onChange={e => troca(e.target.value)}>{d.caminhoes.filter(c => c.ativo || c.id === v?.caminhao_id).map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>
       <Campo r="Motorista"><select {...f.liga('motorista')}>{d.motoristas.filter(m => m.ativo || m.id === v?.motorista_id).map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></Campo>
       <Campo r="Saída"><input {...f.liga('origem')} /></Campo><Campo r="Destino"><input {...f.liga('destino')} placeholder="Cidade, UF" /></Campo>
       <Campo r="Km carregado"><Num {...f.liga('km')} /></Campo><Campo r="Km vazio (retorno)"><Num {...f.liga('vazio')} /></Campo>
-      <Campo r="Pedágio previsto"><Num {...f.liga('pedagio')} rs /></Campo><Campo r="Valor do frete"><Num {...f.liga('frete')} rs /></Campo>
-      <Campo r="Forma de pagamento do frete"><select {...f.liga('forma')}><option value="">Não definida</option>{FORMAS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>
+      <Campo r="Pedágio previsto"><Num {...f.liga('pedagio')} rs /></Campo>
       <Campo r="Data de saída"><input type="date" {...f.liga('data')} /></Campo><Campo r="Dias de viagem"><Num {...f.liga('dias')} /></Campo>
       <Campo r="Carga"><input {...f.liga('carga')} /></Campo>{v && <Campo r="Situação" dica="Iniciar e concluir é feito pelo motorista, com o km do painel."><select {...f.liga('status')}><option value={v.status}>{SIT[v.status]}</option>{v.status !== 'cancelada' && <option value="cancelada">Cancelada</option>}</select></Campo>}</div>
+    <EditorFretes xs={fretes} muda={setFretes} />
   </Janela>
 }
 const SIT = { planejada: 'Planejada', em_andamento: 'Em andamento', concluida: 'Concluída', cancelada: 'Cancelada' }

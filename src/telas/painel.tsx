@@ -2,7 +2,7 @@ import './painel.css'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { hoje } from '../dados/api'
-import { GRUPOS, consumoReal, situacao, type AnaliseViagem, type Grupo } from '../dominio/custos'
+import { GRUPOS, aVencer, consumoReal, situacao, type AnaliseViagem, type Grupo } from '../dominio/custos'
 import { agrupar, altaDiesel, anterior, custoVazio, dieselExtra, faltou, janela, maisDias, noPeriodo, oficina, parados, parteVazia, porque, resumo, rotas, semanas, type Resumo } from '../dominio/analise'
 import { haQuanto, retornos } from '../dominio/oficina'
 import { PAINEIS, PAINEIS_PADRAO, type Dados, type PainelId } from '../dominio/tipos'
@@ -128,6 +128,7 @@ function alertas(d: Dados) {
     ...d.motoristas.filter(m => m.ativo && m.cnh_validade && m.cnh_validade < maisDias(h, 30)).map(m => ({ k: m.id, i: 'limite', t: `CNH de ${m.nome}`, s: `${m.cnh_validade! < h ? 'Venceu' : 'Vence'} em ${dt(m.cnh_validade!)}`, p: '/motoristas' })),
     ...d.caminhoes.filter(c => c.ativo).flatMap(c => { const r = consumoReal(d.lancamentos.filter(l => l.caminhao_id === c.id)); return r && r < c.consumo_kml * .92 ? [{ k: c.id, i: 'combustivel', t: `${c.placa} gasta mais diesel`, s: `${nu(r, 2)} km/l. Esperado ${nu(c.consumo_kml, 2)}`, p: '/frota' }] : [] }),
     ...d.financiamentos.flatMap(f => { const s = situacao(f, h); return s.proximo && s.proximo <= maisDias(h, 5) ? [{ k: 'f' + f.caminhao_id, i: 'painel', t: `Parcela do ${placa(f.caminhao_id)}`, s: `${rs(s.parcela)} em ${dt(s.proximo)}`, p: '/frota' }] : [] }),
+    ...aVencer(d, h).filter(l => l.vencimento! <= maisDias(h, 5)).map(l => ({ k: 'v' + l.id, i: l.tipo, t: `Conta de ${rs2(l.valor)} vence em ${dt(l.vencimento!)}`, s: `${placa(l.caminhao_id)}${l.descricao ? `, ${l.descricao}` : ''}`, p: '/viagens' })),
   ]
 }
 
