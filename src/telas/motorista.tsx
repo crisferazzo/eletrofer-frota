@@ -4,6 +4,8 @@ import { compararRotas, consumoDe } from '../dominio/custos'
 import type { Lancamento, OpcaoRota, Pagador, TipoLancamento, Viagem } from '../dominio/tipos'
 import { hoje } from '../dados/api'
 import { Campo, Icone, Janela, Nav, Num, Placa, Seg, dt, escreve, ler, nu, rs, rs2, tempo, useApp, useForm } from '../ui'
+import { CaixaAvisos, ConviteAvisos } from '../avisos'
+import { Cabecalho } from '../cabecalho'
 import { nomeForma, peso } from './ficha'
 import { Aviso, Consulta, Escolha, ordena, type Item } from './oficina'
 
@@ -126,8 +128,8 @@ function Gastos() {
 }
 
 export function AppMotorista() {
-  const { sair } = useApp(), { pathname } = useLocation()
-  return <div className="mot"><header className="cab"><img src="./logo-clara.svg" alt="Eletrofer" /><button onClick={sair} aria-label="Sair"><Icone n="sair" /></button></header>
-    <main className="miolo" key={pathname}><Routes><Route path="/" element={<Inicio />} /><Route path="/rota" element={<Rota />} /><Route path="/gastos" element={<Gastos />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main>
-    <Nav itens={[['/', 'Viagem', 'viagem'], ['/rota', 'Rota', 'rota'], ['/gastos', 'Gastos', 'lista']]} /></div>
+  const { pathname } = useLocation()
+  return <div className="mot"><Cabecalho />
+    <main className="miolo" key={pathname}>{pathname === '/' && <ConviteAvisos />}<Routes><Route path="/" element={<Inicio />} /><Route path="/rota" element={<Rota />} /><Route path="/gastos" element={<Gastos />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main>
+    <Nav itens={[['/', 'Viagem', 'viagem'], ['/rota', 'Rota', 'rota'], ['/gastos', 'Gastos', 'lista']]} /><CaixaAvisos /></div>
 }

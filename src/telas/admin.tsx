@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { GRUPOS, analisarViagem, fretesDe, parcelaNoMes, situacao, calcular, consumoDe, consumoReal, precoDiesel, provisaoKm, semCustoCaminhao, semCustoMotorista, type Resultado } from '../dominio/custos'
 import { PAINEIS, PAINEIS_PADRAO, type PainelId } from '../dominio/tipos'
 import type { Caminhao, Dados, Financiamento, Motorista, Viagem } from '../dominio/tipos'
 import { hoje } from '../dados/api'
 import { BarraCusto, Campo, Icone, Janela, Legenda, Nav, Num, Placa, Seg, Selo, Valor, dt, escreve, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
+import { CaixaAvisos, ConviteAvisos } from '../avisos'
+import { Cabecalho, Quem } from '../cabecalho'
 import { EditorFretes, Ficha, lerFretes, linhaFrete } from './ficha'
 import { nomeTipo } from './motorista'
 import { Oficinas } from './oficina'
@@ -56,6 +58,9 @@ const SIT = { planejada: 'Planejada', em_andamento: 'Em andamento', concluida: '
 
 function Viagens() {
   const { d } = useApp(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [ab, setAb] = useState<Viagem | null>(null), [ed, setEd] = useState<Viagem | 'nova' | null>(null), [n, setN] = useState(40)
+  const [ps, setPs] = useSearchParams(), pedida = ps.get('v')
+  // Aberta por uma notificação: /viagens?v=id
+  useEffect(() => { if (!pedida) return; const v = d.viagens.find(x => x.id === pedida); if (v) setAb(v); setPs({}, { replace: true }) }, [pedida]) // eslint-disable-line
   const vs = useMemo(() => d.viagens.filter(v => (st === 'todas' ? v.status !== 'cancelada' : v.status === st) && `${v.destino} ${v.origem} ${camDe(d, v.caminhao_id)?.placa} ${nomeDe(d, v.motorista_id)} ${v.numero}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.data_saida.localeCompare(a.data_saida)), [d, st, q])
   return <><div className="linha entre"><h1>Viagens</h1><button className="bt forte" onClick={() => setEd('nova')}><Icone n="mais" />Nova</button></div>
     <div className="linha"><div style={{ flex: '1 1 330px' }}><Seg<string> rotulo="Situação" v={st} muda={setSt} itens={[['todas', 'Todas'], ['planejada', 'Planejadas'], ['em_andamento', 'Rodando'], ['concluida', 'Concluídas']]} /></div><input id="busca" type="search" aria-label="Buscar viagem" placeholder="Buscar destino, placa ou motorista" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 240px', width: 'auto' }} /></div>
@@ -161,8 +166,8 @@ function Ajustes() {
 }
 
 export function Admin() {
-  const { s, sair } = useApp(), { pathname } = useLocation()
-  return <div className="adm"><header className="cab"><img src="./logo-clara.svg" alt="Eletrofer" /><button onClick={sair} aria-label="Sair"><Icone n="sair" /></button></header>
-    <Nav itens={[['/', 'Painel', 'painel'], ['/viagens', 'Viagens', 'rota'], ['/simular', 'Simular', 'simular'], ['/frota', 'Frota', 'viagem', '/motoristas /oficinas'], ['/ajustes', 'Ajustes', 'ajustes']]}><div className="quem">{s.email}<button onClick={sair}>Sair</button></div></Nav>
-    <main className="miolo" key={pathname}><Routes><Route path="/" element={<Painel />} /><Route path="/viagens" element={<Viagens />} /><Route path="/simular" element={<Simulador />} /><Route path="/frota" element={<Caminhoes />} /><Route path="/motoristas" element={<Motoristas />} /><Route path="/oficinas" element={<Oficinas abas={<AbasFrota />} />} /><Route path="/ajustes" element={<Ajustes />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main></div>
+  const { pathname } = useLocation()
+  return <div className="adm"><Cabecalho />
+    <Nav itens={[['/', 'Painel', 'painel'], ['/viagens', 'Viagens', 'rota'], ['/simular', 'Simular', 'simular'], ['/frota', 'Frota', 'viagem', '/motoristas /oficinas'], ['/ajustes', 'Ajustes', 'ajustes']]}><Quem /></Nav>
+    <main className="miolo" key={pathname}>{pathname === '/' && <ConviteAvisos />}<Routes><Route path="/" element={<Painel />} /><Route path="/viagens" element={<Viagens />} /><Route path="/simular" element={<Simulador />} /><Route path="/frota" element={<Caminhoes />} /><Route path="/motoristas" element={<Motoristas />} /><Route path="/oficinas" element={<Oficinas abas={<AbasFrota />} />} /><Route path="/ajustes" element={<Ajustes />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main><CaixaAvisos /></div>
 }
