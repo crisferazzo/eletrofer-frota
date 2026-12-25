@@ -16,10 +16,10 @@ export async function rodar(rpc: Rpc, segredo: string | null, dia: boolean, site
 
   const novos: (NovoAviso & { email: string })[] = []
   // Quem provocou o evento não precisa ser avisado dele
-  const para = (a: NovoAviso, autor: string | null) => { for (const p of x.acessos) if (a.para === 'autor' ? p.user_id === autor : (a.para === 'admins' ? p.papel === 'admin' : p.motorista_id === a.para && p.papel === 'motorista') && (!autor || p.user_id !== autor)) novos.push({ ...a, email: p.email }) }
+  const para = (a: NovoAviso, autor: string | null) => { for (const p of x.acessos) if (a.para === 'autor' ? p.user_id === autor : (a.para === 'admins' ? p.papel === 'admin' : p.motorista_id === a.para && p.papel === 'motorista') && (!autor || a.mesmoAutor || p.user_id !== autor)) novos.push({ ...a, email: p.email }) }
   // Um dado estranho não pode travar a fila: registra e segue
   const tenta = (f: () => void) => { try { f() } catch (e) { console.error('aviso', String(e)) } }
-  for (const e of x.eventos) tenta(() => deEvento(e, x.dados).forEach(a => para(a, e.autor)))
+  for (const e of x.eventos) tenta(() => deEvento(e, x.dados, hojeEm(agora)).forEach(a => para(a, e.autor)))
   if (dia) tenta(() => doDia(x.dados, hojeEm(agora)).forEach(a => para(a, null)))
   await rpc('avisos_gravar', { p_avisos: novos, p_eventos: x.eventos.map(e => e.id) })
 
