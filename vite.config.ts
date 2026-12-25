@@ -33,6 +33,8 @@ export default defineConfig(({ mode }) => ({
       importScripts: ['avisos-sw.js'], // notificações com o app fechado
       // Foto do cabeçalho também sem sinal
       runtimeCaching: [{ urlPattern: /^https:\/\/lh3\.googleusercontent\.com\//, handler: 'CacheFirst', options: { cacheName: 'foto', expiration: { maxEntries: 4, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [0, 200] } } },
+        // Ícones 3D: só baixa o estilo que a pessoa escolheu, e ele fica guardado para uso sem sinal
+        { urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('.webp'), handler: 'CacheFirst', options: { cacheName: 'icones', expiration: { maxEntries: 24 }, cacheableResponse: { statuses: [200] } } },
         // Pedaços do mapa já vistos: aparecem sem sinal e não pesam no servidor do OpenStreetMap
         { urlPattern: /^https:\/\/tile\.openstreetmap\.org\//, handler: 'CacheFirst', options: { cacheName: 'mapa', expiration: { maxEntries: 500, maxAgeSeconds: 30 * 86400, purgeOnQuotaError: true }, cacheableResponse: { statuses: [200] } } }],
     },

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { hoje } from './dados/api'
 import { aPagar } from './dominio/custos'
 import { aReceber } from './dominio/dinheiro'
+import { IconeMenu } from './icones3d'
 import { Icone, useApp } from './ui'
 
 /* Peças que só existem no computador (960 px ou mais). O celular nunca monta nada deste arquivo. */
@@ -24,10 +25,10 @@ export function Lateral() {
   useLayoutEffect(() => { scrollTo(0, 0); document.querySelector('.lateral nav [aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [pathname]) // cada tela começa do topo, com o item dela à vista no menu; com chaves, porque scrollTo devolve uma promessa
   const n = useMemo<Record<string, number>>(() => { const h = hoje(); return { '/dinheiro': aReceber(d, h).filter(x => x.situacao === 'atrasado').length, '/pagar': aPagar(d).filter(l => l.vencimento! < h).length } }, [d])
   const troca = () => { try { localStorage.setItem(CH, curta ? '0' : '1') } catch { /* vale só até fechar */ } setCurta(!curta) }
-  const item = ([p, nome, ic]: [string, string, string]) => <Link key={p} to={p} title={curta ? nome : undefined} aria-label={n[p] ? `${nome}, ${n[p]} em atraso` : nome} aria-current={p === pathname ? 'page' : undefined}><Icone n={ic} /><span>{nome}</span>{n[p] > 0 && <b title={`${n[p]} em atraso`}>{n[p]}</b>}</Link>
+  const item = ([p, nome, ic]: [string, string, string]) => <Link key={p} to={p} title={curta ? nome : undefined} aria-label={n[p] ? `${nome}, ${n[p]} em atraso` : nome} aria-current={p === pathname ? 'page' : undefined}><IconeMenu n={ic} /><span>{nome}</span>{n[p] > 0 && <b title={`${n[p]} em atraso`}>{n[p]}</b>}</Link>
   return <aside className={'lateral' + (curta ? ' curta' : '')}><img className="marca" src={curta ? './simbolo-claro.svg' : './logo-clara.svg'} alt="Eletrofer" />
     <nav aria-label="Menu">{MENU.map(([g, l]) => <div key={g}>{g && <p>{g}</p>}{l.map(item)}</div>)}</nav>
-    <div>{item(['/ajustes', 'Ajustes', 'ajustes'])}<button type="button" onClick={troca} aria-expanded={!curta} title={curta ? 'Abrir menu' : undefined}><Icone n={curta ? 'abre' : 'recolhe'} /><span>Recolher menu</span></button></div></aside>
+    <div>{item(['/ajustes', 'Ajustes', 'ajustes'])}<button type="button" onClick={troca} aria-expanded={!curta} title={curta ? 'Abrir menu' : undefined}><IconeMenu n={curta ? 'abre' : 'recolhe'} /><span>Recolher menu</span></button></div></aside>
 }
 
 export interface Indicador { n: ReactNode; v: ReactNode; s?: ReactNode; ruim?: boolean; bom?: boolean; ir?: () => void }

@@ -1,5 +1,5 @@
 import './estilo.css'
-import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, MemoryRouter } from 'react-router-dom'
 import { DEMO, type Api } from './dados/api'
@@ -8,6 +8,7 @@ import { Admin } from './telas/admin'
 import { Login } from './telas/login'
 import { AppMotorista } from './telas/motorista'
 import { Guia } from './guia'
+import { lerEstilo } from './icones3d'
 import { Instalar } from './instalar'
 import { Espera } from './logo'
 import { escutaToques } from './movimento'
@@ -49,6 +50,8 @@ function App({ api, modo, recado = '', sairDaqui }: { api: Api; modo?: Modo; rec
   useEffect(() => { if (aberto && recado) avisar(recado) }, [aberto, recado, avisar])
   useEffect(() => { if (chave && !api.demo) void api.renovarAvisos(chave).catch(() => { /* tenta na próxima abertura */ }) }, [chave, api])
 
+  const email = s && s !== 'sem_acesso' ? s.email : ''
+  useLayoutEffect(() => { if (email) lerEstilo(email) }, [email])
   if (erro) return <div className="miolo"><div className="papel pilha"><h2>Não deu para abrir</h2><p className="erro">{erro}</p><button className="bt forte" onClick={entrar}>Tentar de novo</button></div></div>
   if (s === undefined) return <Espera />
   if (!s || s === 'sem_acesso' || !d) return <Login api={api} semAcesso={s === 'sem_acesso'} />

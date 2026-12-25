@@ -8,6 +8,7 @@ import { decodifica, onde } from '../dominio/rota'
 import type { Lancamento, Pagador, TipoLancamento, Viagem } from '../dominio/tipos'
 import { hoje } from '../dados/api'
 import { RotaCartao } from '../mapa'
+import { IconeMenu } from '../icones3d'
 import { Campo, Icone, Janela, Nav, Num, Seg, dt, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Cidade } from '../cidade'
 import { Veiculo } from '../veiculo'
@@ -105,7 +106,7 @@ function Inicio() {
     {!cam && <p className="nota">Nenhum caminhão está atribuído a você. Fale com o administrador da frota.</p>}
     {atual && <section className="atual"><Trajeto v={atual} /><p className="suave">{atual.carga ?? 'Carga não informada'}, {nu(atual.km_previsto + atual.km_vazio)} km ida e volta. Gastos lançados: {rs(gasto)}</p>{rota && <RotaCartao rota={rota} viagem={atual.id} titulo={`${cidade(atual.origem)} a ${cidade(atual.destino)}`} caminhao={atual.caminhao_id} h={140} />}<Cargas v={atual} />{(adiantado > 0 || pago > 0) && <div className="duas"><div><p className="suave p">Adiantado a você</p><b className="num">{rs2(adiantado)}</b></div><div><p className="suave p">Você já pagou</p><b className="num">{rs2(pago)}</b></div></div>}<div className="linha"><button className="bt forte" style={{ flex: 1 }} onClick={() => setKm(atual)}>Concluir viagem</button><button className="bt" onClick={() => ir('/rota')}>{rota ? 'Ver rota' : 'Escolher rota'}</button></div></section>}
     {atual && <CartaoDiesel v={atual} />}
-    {cam && <section className="pilha"><h2>Lançar gasto</h2><div className="gastos">{TIPOS.map(([t, n]) => <button key={t} onClick={() => setTipo(t)}><Icone n={t} />{n}</button>)}</div><button className="bt" onClick={() => setVer(true)}><Icone n="mecanica" />Vai consertar? Compare mecânicos</button></section>}
+    {cam && <section className="pilha"><h2>Lançar gasto</h2><div className="gastos">{TIPOS.map(([t, n]) => <button key={t} onClick={() => setTipo(t)}><IconeMenu n={t} />{n}</button>)}</div><button className="bt" onClick={() => setVer(true)}><Icone n="mecanica" />Vai consertar? Compare mecânicos</button></section>}
     <section className="papel entra"><h2 style={{ marginBottom: 10 }}>Próximas viagens</h2>{proximas.length ? proximas.map(v => <div className="fila via" key={v.id}><div><h3>{v.destino}</h3><p className="suave p">Sai {dt(v.data_saida)}, {nu(v.km_previsto)} km{v.carga && `, ${v.carga}`}</p><Cargas v={v} /></div>{!atual && <button className="bt forte" onClick={() => setKm(v)}>Iniciar</button>}</div>) : <p className="suave">Nenhuma viagem programada.</p>}</section>
     {ver && cam && <Janela titulo="Antes do conserto" fechar={() => setVer(false)}><Consulta cam={cam.id} /></Janela>}{tipo && <Lancar tipo={tipo} fechar={() => setTipo(null)} />}{km && <KmJanela v={km} fechar={() => setKm(null)} />}{aberto && <MeuAcerto a={aberto} fechar={() => setAc(null)} />}
   </>

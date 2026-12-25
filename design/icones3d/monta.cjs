@@ -1,0 +1,6 @@
+// Junta os desenhos de cada estilo em uma imagem só. Uso, na raiz do projeto: node design/icones3d/monta.cjs
+const s = require('sharp'), D = 'design/icones3d/', P = 'src/icones3d/', T = 144
+const N = ['painel', 'rota', 'simular', 'dinheiro', 'outros', 'acerto', 'data', 'clientes', 'viagem', 'volante', 'mecanica', 'combustivel', 'ajustes', 'recolhe', 'pedagio', 'pneus', 'abre']
+const E = { colorido: 'colorido', materiais: 'real', laranja: 'laranja', 'grafite-claro': 'claro', 'grafite-escuro': 'escuro', 'neutro-claro': 'mono-claro', 'neutro-escuro': 'mono-escuro', selecionado: 'sel' }, A = ['viagem', 'dinheiro', 'mecanica', 'combustivel'], L = Object.values(E).slice(0, 7)
+const folha = async (nome, col, lin, t, q) => s({ create: { width: col * t, height: lin * t, channels: 4, background: '#0000' } }).composite(await Promise.all(q.map(async ([f, x, y]) => ({ input: await s(D + f + '.png').resize(t).toBuffer(), left: x * t, top: y * t })))).webp({ quality: 84 }).toFile(P + nome + '.webp')
+Promise.all([...Object.entries(E).map(([n, p]) => folha(n, N.length, 1, T, N.map((x, i) => [p + '/' + x, i, 0]))), folha('amostras', 4, 7, 96, L.flatMap((p, y) => A.map((a, x) => [p + '/' + a, x, y])))])

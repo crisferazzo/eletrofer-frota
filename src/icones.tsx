@@ -1,7 +1,7 @@
 /* Ícones do app, em grade de 24, só com traço.
    Os do menu e dos gastos vêm de bibliotecas abertas, com a espessura igualada:
    Solar (480 Design, CC BY 4.0), Hugeicons, Iconoir e Phosphor (MIT), Lucide (ISC). */
-const I: Record<string, string> = {
+export const I: Record<string, string> = {
   painel: 'M14 20.4v-5.8a.6.6 0 0 1 .6-.6h5.8a.6.6 0 0 1 .6.6v5.8a.6.6 0 0 1-.6.6h-5.8a.6.6 0 0 1-.6-.6Zm-11 0v-5.8a.6.6 0 0 1 .6-.6h5.8a.6.6 0 0 1 .6.6v5.8a.6.6 0 0 1-.6.6H3.6a.6.6 0 0 1-.6-.6Zm11-11V3.6a.6.6 0 0 1 .6-.6h5.8a.6.6 0 0 1 .6.6v5.8a.6.6 0 0 1-.6.6h-5.8a.6.6 0 0 1-.6-.6Zm-11 0V3.6a.6.6 0 0 1 .6-.6h5.8a.6.6 0 0 1 .6.6v5.8a.6.6 0 0 1-.6.6H3.6a.6.6 0 0 1-.6-.6Z',
   rota: 'M20 19H7.5C5.57 19 4 17.43 4 15.5C4 13.57 5.57 12 7.5 12H16.5C18.43 12 20 10.43 20 8.5C20 6.57 18.43 5 16.5 5H8M18 21L20 19L18 17M4 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   // Mesma calculadora, um pouco menor para acompanhar os outros

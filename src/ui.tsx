@@ -4,6 +4,7 @@ import { GRUPOS, type Resultado, type Veredito } from './dominio/custos'
 import type { Dados, Sessao } from './dominio/tipos'
 import type { Api } from './dados/api'
 import { Icone } from './icones'
+import { IconeMenu } from './icones3d'
 import { calmo, nascer } from './movimento'
 
 export interface Contexto { d: Dados; s: Sessao; api: Api; fazer(f: () => Promise<void>, aviso?: string): Promise<void>; sair(): void; verGuia(): void; modo?: Modo }
@@ -83,7 +84,7 @@ export function Nav({ itens }: { itens: [string, string, string, string?][] }) {
   useEffect(() => { scrollTo(0, 0) }, [pathname])
   // A tela nova entra pelo lado da aba tocada, como no iOS
   const lado = (k: number) => { if (k === i) return; document.documentElement.dataset.vai = k > i ? 'dir' : 'esq'; navigator.vibrate?.(6) }
-  return <nav className="nav" style={{ '--n': itens.length, '--i': i } as CSSProperties}>{i >= 0 && <i><b key={i} /></i>}{itens.map(([p, n, ic], k) => <Link key={p} to={p} className={k === i ? 'on' : ''} aria-current={k === i ? 'page' : undefined} onClick={() => lado(k)}><Icone n={ic} />{n}</Link>)}</nav>
+  return <nav className="nav" style={{ '--n': itens.length, '--i': i } as CSSProperties}>{i >= 0 && <i><b key={i} /></i>}{itens.map(([p, n, ic], k) => <Link key={p} to={p} className={k === i ? 'on' : ''} aria-current={k === i ? 'page' : undefined} onClick={() => lado(k)}><IconeMenu n={ic} />{n}</Link>)}</nav>
 }
 
 /** Folha que sobe no celular (arraste para baixo para fechar) e gaveta à direita no computador. */
