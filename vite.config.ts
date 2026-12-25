@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [react(), VitePWA({
     disable: mode === 'demo',
     registerType: 'autoUpdate',
+    injectRegister: null, // quem registra é prepararSemSinal, que tenta de novo se falhar
     includeAssets: ['*.svg', 'apple-touch-icon.png'],
     manifest: {
       name: 'Eletrofer Frota', short_name: 'Frota', description: 'Gestão de custos da frota Eletrofer Máquinas', lang: 'pt-BR',
@@ -15,6 +16,7 @@ export default defineConfig(({ mode }) => ({
       icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
     },
     workbox: {
+      skipWaiting: true, clientsClaim: true,
       globPatterns: ['**/*.{js,css,html,svg,woff2}'],
       importScripts: ['avisos-sw.js'], // notificações com o app fechado
       // Foto do cabeçalho também sem sinal
