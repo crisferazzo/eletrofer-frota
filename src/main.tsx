@@ -1,5 +1,5 @@
 import './estilo.css'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, MemoryRouter } from 'react-router-dom'
 import { DEMO, type Api } from './dados/api'
@@ -13,6 +13,15 @@ import { Espera } from './logo'
 import { escutaToques } from './movimento'
 import { Ctx, Icone, Janela, type Modo } from './ui'
 import './web.css'
+
+/** Um dado inesperado mostra este recado, em vez de deixar a tela em branco. */
+class Protege extends Component<{ children: ReactNode }, { caiu: boolean }> {
+  state = { caiu: false }
+  static getDerivedStateFromError() { return { caiu: true } }
+  render() {
+    return this.state.caiu ? <div className="miolo"><div className="papel pilha"><h2>Algo deu errado nesta tela</h2><p>Nada do que você lançou foi perdido. Abra o app de novo. Se continuar, avise o administrador.</p><button className="bt forte" onClick={() => { location.hash = ''; location.reload() }}>Abrir de novo</button></div></div> : this.props.children
+  }
+}
 
 function App({ api, modo, recado = '', sairDaqui }: { api: Api; modo?: Modo; recado?: string; sairDaqui?: () => void }) {
   const [s, setS] = useState<Sessao | 'sem_acesso' | null | undefined>(undefined)
@@ -105,6 +114,8 @@ addEventListener('pointerdown', e => {
 }, { passive: true })
 
 const raiz = createRoot(document.getElementById('app')!)
-if (import.meta.env.VITE_DEMO === '1') void import('./dados/demo').then(m => raiz.render(<App api={m.api} />))
-else void import('./dados/supabase').then(m => raiz.render(m.configurado ? <><Raiz real={m.api} /><Instalar /></>
+if (import.meta.env.VITE_DEMO === '1') void import('./dados/demo').then(m => raiz.render(<Protege><App api={m.api} /></Protege>))
+// Dentro da página de outro site, alguém poderia induzir toques em botões invisíveis: o app real não abre assim
+else if (window.top !== window.self) raiz.render(<div className="miolo"><div className="papel pilha"><h2>Abra o app direto</h2><p>Por segurança, o Eletrofer Frota não funciona dentro de outra página.</p></div></div>)
+else void import('./dados/supabase').then(m => raiz.render(m.configurado ? <Protege><Raiz real={m.api} /><Instalar /></Protege>
   : <div className="miolo"><div className="papel pilha"><h2>Falta configurar o Supabase</h2><p>Defina VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY antes de publicar. O passo a passo está no README.</p></div></div>))

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Info, T } from '../ajuda'
 import { hoje } from '../dados/api'
-import { acertar } from '../dominio/custos'
+import { acertar, analisarViagem } from '../dominio/custos'
 import { FORMAS, type AcertoFechado, type FormaPagamento, type Viagem } from '../dominio/tipos'
 import { entregar, pdf, type Linha } from '../pdf'
 import { Campo, Icone, Janela, dt, nu, rs2, useApp, useForm } from '../ui'
@@ -41,13 +41,14 @@ export function Acertar({ v }: { v: Viagem }) {
   const { d, api, fazer } = useApp(), a = acertar(v, d), x = d.acertos.find(y => y.viagem_id === v.id), f = useForm({ em: hoje(), forma: '' })
   const [erro, setErro] = useState(''), [indo, setIndo] = useState(false), [certeza, setCerteza] = useState(false), [paga, setPaga] = useState(false)
   const vai = async (g: () => Promise<void>, m: string) => { if (indo) return; setErro(''); setIndo(true); try { await fazer(g, m); setPaga(false); setCerteza(false) } catch (e) { setErro((e as Error).message) } finally { setIndo(false) } }
-  const { comissaoPct, ...conta } = a, muda = x && Math.abs(x.saldo - a.saldo) >= .01
+  const { comissaoPct, ...conta } = a, dias = analisarViagem(v, d).dias, muda = x && Math.abs(x.saldo - a.saldo) >= .01
   return <section className="pilha" style={{ gap: 12 }}><div className="linha entre"><T h={3} k="acerto" t={`Acerto do motorista${v.status === 'em_andamento' ? ', até agora' : ''}`} />{x && <SeloAcerto a={x} />}</div>
     <TabelaAcerto a={x ?? a} comissao={x?.frete != null && !muda ? `Comissão, ${nu(x.comissao_pct!, x.comissao_pct! % 1 ? 1 : 0)}% de ${rs2(x.frete)}` : x ? 'Comissão' : `Comissão, ${nu(comissaoPct, comissaoPct % 1 ? 1 : 0)}% de ${rs2(a.frete)}`} />
     {x?.concorda === false && <p className="nota forte"><b>O motorista não concordou.</b>{x.motivo && ` "${x.motivo}"`} Reabra, corrija e feche de novo.</p>}
     {x && muda && <p className="nota">Algo mudou depois do fechamento. Hoje a conta daria <b>{rs2(Math.abs(a.saldo))}</b> ({fecho(a.saldo, false).toLowerCase()}). Reabra se quiser usar o valor novo.</p>}
     {x && <p className="suave p">Fechado em {dt(dia(x.fechado_em))}.{x.concorda && ` Confirmado por ele em ${dt(dia(x.respondido_em!))}.`}{x.pago_em && ` ${x.saldo < 0 ? 'Quitado' : 'Pago'} em ${dt(x.pago_em)}${x.forma_pagamento ? `, ${nomeForma(x.forma_pagamento)!.toLowerCase()}` : ''}.`}</p>}
     {erro && <p className="erro" role="alert">{erro}</p>}
+    {!x && v.status === 'concluida' && dias > v.dias_previstos && a.diarias > 0 && <p className="nota">São <b>{dias} diárias</b>, e a viagem estava prevista para {v.dias_previstos} {v.dias_previstos === 1 ? 'dia' : 'dias'}. As datas vêm do motorista: confira de {dt(v.data_saida)} a {dt(v.data_chegada!)} antes de fechar.</p>}
     {!x && v.status === 'concluida' && <div className="linha" style={{ gap: 4 }}><button type="button" className="bt forte" disabled={indo} onClick={() => vai(() => api.fecharAcerto({ viagem_id: v.id, motorista_id: v.motorista_id, ...conta, comissao_pct: comissaoPct, fechado_em: new Date().toISOString(), pago_em: null, forma_pagamento: null, respondido_em: null, concorda: null, motivo: null }), 'Acerto fechado e enviado ao motorista')}>{indo && <span className="gira" />}Fechar acerto</button><Info k="acerto_fechar" /></div>}
     {!x && v.status === 'em_andamento' && <p className="suave p">Dá para fechar quando a viagem terminar.</p>}
     {x && paga && <div className="pilha"><div className="duas"><Campo r="Data"><input type="date" {...f.liga('em')} /></Campo><Campo r="Forma"><select {...f.liga('forma')}><Formas /></select></Campo></div><div className="linha"><button type="button" className="bt forte" disabled={indo} onClick={() => vai(() => api.pagarAcerto(v.id, f.v.em || hoje(), (f.v.forma || null) as FormaPagamento | null), 'Pagamento registrado')}>Registrar</button><button type="button" className="bt txt" onClick={() => setPaga(false)}>Cancelar</button></div></div>}

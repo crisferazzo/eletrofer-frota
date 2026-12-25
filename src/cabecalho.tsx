@@ -22,7 +22,7 @@ function Eu() {
       {s.papel === 'admin' && <button type="button" onClick={vai(() => ir('/ajustes'))}><Icone n="ajustes" />Ajustes</button>}
       <button type="button" onClick={vai(verGuia)}><Icone n="livro" />Como usar o app</button>
       {modo && <label className="check"><Icone n="tela" /><span>Modo de demonstração</span><input type="checkbox" checked={modo.ligado} onChange={e => { const liga = e.target.checked; fecha(); modo.muda(liga) }} /></label>}
-      {certeza && <p className="nota" style={{ margin: '6px 0' }}>{faltam === 1 ? '1 gasto ainda não foi enviado' : `${faltam} gastos ainda não foram enviados`}. Espere ter sinal antes de sair.</p>}
+      {certeza && <p className="nota" style={{ margin: '6px 0' }}>{faltam === 1 ? '1 gasto ainda não foi enviado' : `${faltam} gastos ainda não foram enviados`}. Espere ter sinal antes de sair. Se sair agora, ficam guardados neste aparelho, com as fotos, até você entrar de novo.</p>}
       <button type="button" className="sair" onClick={() => faltam && !certeza ? setCerteza(true) : vai(sair)()}><Icone n="sair" />{certeza ? 'Sair mesmo assim' : 'Sair'}</button></div></>
 }
 /** Barra do topo no celular. */
