@@ -93,6 +93,26 @@ it('comprovante só na própria pasta', async () => {
   await expect(como(A, `insert into storage.objects (bucket_id,name) values ('comprovantes','${MB}/1.jpg')`)).rejects.toThrow()
   expect(await como(B, 'select * from storage.objects')).toHaveLength(0)
 })
+it('mecânico incluído pelo motorista fica na base, sem duplicar, e o histórico não mostra valores', async () => {
+  const [P1, P2, S1] = [41, 42, 51].map(n => `00000000-0000-0000-0000-0000000000${n}`), res = (u: string | null, p: string, nome: string, s = 'carburador') => como(u, `select * from resolver_oficina('${p}','${nome}','${S1}','${s}')`)
+  const [a] = await res(A, P1, ' Oficina  do Zé '), [b] = await res(B, P2, 'oficina do zé')
+  expect(a.prestador_id).toBe(P1); expect(b).toEqual(a) // mesmo nome: usa o primeiro cadastro, e o serviço que já existia
+  expect((await como(B, 'select nome from prestadores'))).toEqual([{ nome: 'Oficina do Zé' }])
+  await como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,prestador_id,servico_id) values ('${CA}','${MA}','mecanica',777,'${P1}','${a.servico_id}')`)
+  await expect(como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,prestador_id) values ('${CA}','${MA}','pedagio',5,'${P1}')`)).rejects.toThrow()
+  const h = (await como(B, 'select historico_oficina() h'))[0].h
+  expect(h).toHaveLength(1); expect(h[0]).toMatchObject({ caminhao_id: CA, prestador_id: P1 }); expect(JSON.stringify(h)).not.toContain('777')
+  await expect(res(null, P2, 'Outro')).rejects.toThrow(); await expect(res(X, P2, 'Outro')).rejects.toThrow()
+  expect((await como(X, 'select historico_oficina() h'))[0].h).toEqual([])
+  await expect(como(A, `insert into prestadores (nome) values ('Direto')`)).rejects.toThrow(); expect(await como(A, `update prestadores set nome='Zero'`)).toHaveLength(0)
+  expect(await como(A, `update servicos set retorno_dias=1`)).toHaveLength(0); expect(await como(ADM, `update prestadores set ativo=false where id='${P1}'`)).toHaveLength(1)
+})
+it('cada administrador escolhe os próprios painéis', async () => {
+  expect((await como(ADM, `select paineis from acessos where email='chefe@x.com'`))[0].paineis).toEqual(['saldo', 'decisoes'])
+  expect(await como(ADM, `update acessos set paineis='{mapa}' where email='chefe@x.com'`)).toHaveLength(1)
+  for (const p of ['{}', '{outro}']) await expect(como(ADM, `update acessos set paineis='${p}' where email='chefe@x.com'`)).rejects.toThrow()
+  expect(await como(A, `update acessos set paineis='{mapa}'`)).toHaveLength(0)
+})
 it('troca de motorista encerra os vínculos anteriores; acesso desativado perde tudo', async () => {
   await como(ADM, `select atribuir_caminhao('${CA}','${MB}')`)
   expect(await como(ADM, `select * from atribuicoes where fim is null`)).toHaveLength(1)

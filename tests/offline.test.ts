@@ -13,9 +13,12 @@ vi.stubGlobal('navigator', { get onLine() { return sinal || finge } })
 vi.stubGlobal('fetch', async (u: any, o: any = {}) => {
   if (!sinal) throw new TypeError('Failed to fetch')
   const url = String(u.url ?? u), corpo = typeof o.body === 'string' ? JSON.parse(o.body) : o.body
+  if (url.includes('/auth/v1/settings')) return R({ external: { google: false } })
   if (url.includes('/auth/v1/verify')) return R({ access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 999999, expires_at: 4102444800, user: { id: 'u1', email: 'a@x.com', aud: 'authenticated' } })
   if (url.includes('/rpc/meu_acesso')) return R([{ papel: 'motorista', motorista_id: 'm1' }])
   if (url.includes('/rpc/preco_diesel')) return R(6.3)
+  if (url.includes('/rpc/historico_oficina')) return R([])
+  if (url.includes('/rpc/resolver_oficina') && !recusa) { chegou.push({ url, corpo }); return R([{ prestador_id: 'p-do-servidor', servico_id: corpo.p_servico }]) }
   if (o.method === 'POST') { if (recusa) return R({ code: '42501', message: recusa }, 403); chegou.push({ url, corpo }); return url.includes('/storage/') ? R({ Key: 'x', Id: '1' }) : new Response(null, { status: url.includes('/rpc/') ? 204 : 201 }) }
   if (url.includes('/viagens?')) return R([{ id: 'v1', status: 'planejada', data_saida: '2026-12-01' }])
   return R([])
@@ -57,3 +60,14 @@ it('abre sem internet com os últimos dados e limpa tudo ao sair', async () => {
   expect((await api.carregar(s)).viagens).toHaveLength(1)
   await api.sair(); expect([...memoria.keys()].filter(k => k.startsWith('frota:'))).toEqual([])
 })
+
+it('mecânico novo sem sinal: entra na lista na hora e usa o id do servidor ao enviar', async () => {
+  await api.validarCodigo('a@x.com', '123456'); s = await api.sessao(); await api.carregar(s); sinal = false
+  const o = { prestador: { id: 'p-local', nome: 'Oficina do Zé' }, servico: { id: 's1', nome: 'Carburador' } }
+  for (const id of ['m1', 'm2']) await api.lancar({ ...l(id), tipo: 'mecanica', prestador_id: 'p-local', servico_id: 's1' }, null, o)
+  const d = await api.carregar(s)
+  expect(d.prestadores).toEqual([{ id: 'p-local', nome: 'Oficina do Zé', ativo: true }]); expect(d.oficina).toHaveLength(2)
+  sinal = true; chegou.length = 0; expect(await api.sincronizar()).toBe(2)
+  expect(chegou.filter(x => x.url.includes('/lancamentos')).map(x => x.corpo.prestador_id)).toEqual(['p-do-servidor', 'p-do-servidor'])
+})
+it('Google desligado no Supabase: avisa dentro do app', async () => { await expect(api.entrarGoogle()).rejects.toThrow('ainda não foi ligado') })
