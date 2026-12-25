@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { analisarViagem, parcelaNoMes, situacao, somaMeses, calcular, compararRotas, consumoReal, diasEntre, precoDiesel } from './custos'
+import { aVencer, acertar, analisarViagem, parcelaNoMes, situacao, somaMeses, calcular, compararRotas, consumoReal, diasEntre, precoDiesel } from './custos'
 import type { Dados, Lancamento, Viagem } from './tipos'
 
 const parametros = { dias_operacao_ano: 240, preco_diesel: 6, margem_alvo_pct: 15 }
 const caminhao = { caminhao_id: 'c', ipva_anual: 4800, seguro_anual: 19200, outros_anual: 0, pneus_valor_jogo: 20000, pneus_vida_km: 100000, manutencao_km: 0.3 }
 const motorista = { motorista_id: 'm', salario_mensal: 3000, encargos_pct: 60, comissao_pct: 10, diaria: 60 }
 const base = { km: 800, kmVazio: 200, dias: 2, pedagioDespesas: 300, frete: 6000, consumo: 2.5, precoDiesel: 6, caminhao, motorista, parametros, parcelaMes: 0 }
-const l = (o: Partial<Lancamento>): Lancamento => ({ id: Math.random() + '', caminhao_id: 'c', motorista_id: 'm', viagem_id: null, tipo: 'combustivel', data: '2026-01-01', valor: 600, litros: 100, km: null, tanque_cheio: true, descricao: null, comprovante: null, ...o })
+const l = (o: Partial<Lancamento>): Lancamento => ({ id: Math.random() + '', caminhao_id: 'c', motorista_id: 'm', viagem_id: null, tipo: 'combustivel', data: '2026-01-01', valor: 600, litros: 100, km: null, tanque_cheio: true, descricao: null, comprovante: null, pago_por: 'empresa', vencimento: null, ...o })
 
 describe('custo do frete', () => {
   it('soma todos os grupos (conta feita à mão)', () => {
@@ -63,13 +63,31 @@ describe('consumo e preço', () => {
 })
 describe('viagem', () => {
   const v: Viagem = { id: 'v', numero: 1, caminhao_id: 'c', motorista_id: 'm', origem: 'a', destino: 'b', carga: null, status: 'concluida', data_saida: '2026-01-01', data_chegada: '2026-01-02', dias_previstos: 1, km_previsto: 800, km_vazio: 200, pedagio_previsto: 300, km_inicial: 0, km_final: 1000 }
-  const d = (ls: Lancamento[]) => ({ caminhoes: [{ id: 'c', consumo_kml: 2.5 }], caminhaoCustos: [caminhao], motoristaCustos: [motorista], fretes: [{ viagem_id: 'v', valor: 6000 }], lancamentos: ls, parametros, financiamentos: [] }) as unknown as Dados
+  const d = (ls: Lancamento[], fretes: object[] = [{ viagem_id: 'v', valor: 6000, vale_pedagio: 0 }], adiantamentos: object[] = []) => ({ caminhoes: [{ id: 'c', consumo_kml: 2.5 }], caminhaoCustos: [caminhao], motoristaCustos: [motorista], fretes, adiantamentos, lancamentos: ls, parametros, financiamentos: [] }) as unknown as Dados
   it('hodômetro não soma o vazio de novo e pedágio não lançado usa o previsto', () => {
     const r = analisarViagem(v, d([])); expect(r.km).toBe(1000); expect(r.pedagioEstimado).toBe(true); expect(r.total).toBeCloseTo(4600)
   })
   it('nota da oficina não conta em dobro na margem', () => {
     const r = analisarViagem(v, d([l({ viagem_id: 'v', tipo: 'mecanica', valor: 9999, litros: null }), l({ viagem_id: 'v', tipo: 'pedagio', valor: 350, litros: null })]))
     expect(r.total).toBeCloseTo(4650)
+  })
+  it('soma os fretes da viagem, e o vale-pedágio abate só o pedágio', () => {
+    const fs = [{ viagem_id: 'v', valor: 4000, vale_pedagio: 100 }, { viagem_id: 'v', valor: 2000, vale_pedagio: 0 }, { viagem_id: 'outra', valor: 9999, vale_pedagio: 0 }]
+    const r = analisarViagem(v, d([], fs)); expect(r.frete).toBe(6000); expect(r.total).toBeCloseTo(4500)
+    const outros = l({ viagem_id: 'v', tipo: 'outros', valor: 80, litros: null })
+    expect(analisarViagem(v, d([outros], [{ viagem_id: 'v', valor: 6000, vale_pedagio: 5000 }])).grupos.pedagio).toBe(80)
+    expect(analisarViagem(v, d([], [])).frete).toBeNull()
+  })
+  it('acerto: comissão sobre o frete bruto, gastos dele, adiantamento e frete recebido (conta à mão)', () => {
+    const fs = [{ viagem_id: 'v', valor: 7455.62, vale_pedagio: 300, recebido_por: 'empresa' }, { viagem_id: 'v', valor: 1000, vale_pedagio: 0, recebido_por: 'motorista' }]
+    const ls = [l({ viagem_id: 'v', valor: 250, pago_por: 'motorista' }), l({ viagem_id: 'v', valor: 900 }), l({ valor: 70, pago_por: 'motorista' })]
+    const a = acertar(v, d(ls, fs, [{ viagem_id: 'v', valor: 500 }, { viagem_id: 'x', valor: 9 }]))
+    // 10% de 8455,62 = 845,56 + 2 diárias de 60 + 250 - 500 - 1000
+    expect(a).toMatchObject({ frete: 8455.62, comissao: 845.56, diarias: 120, gastos: 250, adiantado: 500, recebido: 1000, saldo: -284.44 })
+  })
+  it('contas a vencer: só as que faltam, da mais próxima', () => {
+    const c = (id: string, vencimento: string | null) => l({ id, vencimento })
+    expect(aVencer(d([c('a', '2026-02-10'), c('b', null), c('c', '2026-01-31'), c('d', '2026-02-01')]), '2026-02-01').map(x => x.id)).toEqual(['d', 'a'])
   })
 })
 it('rotas: ordena por custo e põe pedágio desconhecido no fim', () => {

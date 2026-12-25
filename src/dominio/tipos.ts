@@ -21,6 +21,8 @@ export interface Lancamento {
   id: string; caminhao_id: string; motorista_id: string | null; viagem_id: string | null; tipo: TipoLancamento; data: string
   valor: number; litros: number | null; km: number | null; tanque_cheio: boolean; descricao: string | null; comprovante: string | null
   prestador_id?: string | null; servico_id?: string | null
+  /** Quem tirou do bolso. vencimento: compra a prazo, só quando a empresa paga. */
+  pago_por: Pagador; vencimento: string | null
   pendente?: boolean
 }
 export interface Prestador { id: string; nome: string; ativo: boolean }
@@ -37,11 +39,19 @@ export type PainelId = (typeof PAINEIS)[number][0]
 export const PAINEIS_PADRAO: PainelId[] = ['saldo', 'decisoes']
 export const FORMAS = [['cheque', 'Cheque'], ['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['carta_frete', 'Carta-frete']] as const
 export type FormaPagamento = (typeof FORMAS)[number][0]
-export interface Frete { viagem_id: string; valor: number; forma_pagamento: FormaPagamento | null }
+export type Pagador = 'motorista' | 'empresa'
+/** valor é o frete bruto, sem o vale-pedágio. Com peso e valor_t, é a multiplicação dos dois. */
+export interface Frete {
+  id: string; viagem_id: string; trecho: string | null; peso_t: number | null; valor_t: number | null; valor: number; vale_pedagio: number
+  forma_pagamento: FormaPagamento | null; recebido_por: Pagador; visivel_motorista: boolean; ordem: number
+}
+/** O frete como o motorista recebe: tudo que é dinheiro vem nulo até o administrador liberar. */
+export type Carga = Pick<Frete, 'id' | 'viagem_id' | 'trecho' | 'peso_t' | 'valor_t' | 'forma_pagamento'> & { valor: number | null; vale_pedagio: number | null }
+export interface Adiantamento { id: string; viagem_id: string; data: string; valor: number; forma_pagamento: FormaPagamento | null }
 
 export interface Dados {
   motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]
-  atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; lancamentos: Lancamento[]; acessos: Acesso[]; prestadores: Prestador[]; servicos: Servico[]; oficina: FeitoOficina[]; parametros: Parametros
+  atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; cargas: Carga[]; adiantamentos: Adiantamento[]; lancamentos: Lancamento[]; acessos: Acesso[]; prestadores: Prestador[]; servicos: Servico[]; oficina: FeitoOficina[]; parametros: Parametros
 }
 export interface Sessao { papel: Papel; motorista_id: string | null; email: string; userId: string }
 export interface OpcaoRota {

@@ -1,4 +1,4 @@
-import type { Caminhao, CaminhaoCustos, Dados, Financiamento, Lancamento, MotoristaCustos, OpcaoRota, Parametros, Viagem } from './tipos'
+import type { Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, MotoristaCustos, OpcaoRota, Parametros, Viagem } from './tipos'
 
 /** Grupos de custo, na ordem fixa em que aparecem em todas as telas. */
 export const GRUPOS = [
@@ -102,7 +102,11 @@ export function precoDiesel(ls: Lancamento[], padrao: number, ate = '9999'): num
 export const diasEntre = (a: string, b: string) => Math.max(1, Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1)
 export const consumoDe = (c: Caminhao, ls: Lancamento[]) => consumoReal(ls) ?? c.consumo_kml
 
-export interface AnaliseViagem extends Resultado { viagem: Viagem; pedagioEstimado: boolean }
+export interface AnaliseViagem extends Resultado { viagem: Viagem; pedagioEstimado: boolean; dias: number }
+
+const some = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0)
+export const fretesDe = (d: Dados, viagem: string) => d.fretes.filter(f => f.viagem_id === viagem)
+export const arredonda = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
 export function analisarViagem(v: Viagem, d: Dados): AnaliseViagem {
   const doCam = d.lancamentos.filter(l => l.caminhao_id === v.caminhao_id)
@@ -110,19 +114,21 @@ export function analisarViagem(v: Viagem, d: Dados): AnaliseViagem {
   const daViagem = doCam.filter(l => l.viagem_id === v.id)
   const soma = (t: string) => daViagem.filter(l => l.tipo === t).reduce((s, l) => s + l.valor, 0)
   const pedagioReal = soma('pedagio')
-  const fim = v.status === 'concluida'
+  const fretes = fretesDe(d, v.id), fim = v.status === 'concluida'
+  const dias = fim && v.data_chegada ? diasEntre(v.data_saida, v.data_chegada) : v.dias_previstos
   // Em andamento ainda falta pedágio; concluída sem nenhum lançado usa o previsto e avisa.
   const pedagioEstimado = fim ? pedagioReal === 0 && v.pedagio_previsto > 0 : pedagioReal < v.pedagio_previsto
   const pedagio = pedagioEstimado ? v.pedagio_previsto : pedagioReal
   const rodado = fim && v.km_final != null && v.km_inicial != null ? v.km_final - v.km_inicial : null
   return {
-    viagem: v, pedagioEstimado,
+    viagem: v, pedagioEstimado, dias,
     ...calcular({
       // o hodômetro cobre o que rodou de fato; o vazio previsto só soma quando ainda não há leitura
       km: rodado ?? v.km_previsto, kmVazio: rodado == null ? v.km_vazio : 0,
-      dias: fim && v.data_chegada ? diasEntre(v.data_saida, v.data_chegada) : v.dias_previstos,
-      pedagioDespesas: pedagio + soma('outros'),
-      frete: d.fretes.find(f => f.viagem_id === v.id)?.valor ?? null,
+      dias,
+      // o vale-pedágio é pago pelo contratante, à parte do frete: abate só o pedágio
+      pedagioDespesas: Math.max(0, pedagio - some(fretes, f => f.vale_pedagio)) + soma('outros'),
+      frete: fretes.length ? some(fretes, f => f.valor) : null,
       consumo: consumoDe(cam, doCam), precoDiesel: precoDiesel(doCam, d.parametros.preco_diesel, v.data_chegada ?? undefined),
       caminhao: d.caminhaoCustos.find(c => c.caminhao_id === cam.id) ?? semCustoCaminhao(),
       motorista: d.motoristaCustos.find(m => m.motorista_id === v.motorista_id) ?? semCustoMotorista(),
@@ -131,6 +137,22 @@ export function analisarViagem(v: Viagem, d: Dados): AnaliseViagem {
     }),
   }
 }
+
+export interface Acerto { frete: number; comissaoPct: number; comissao: number; diarias: number; gastos: number; adiantado: number; recebido: number; saldo: number }
+/**
+ * Acerto do motorista em uma viagem. Comissão sobre o frete bruto (soma dos fretes, sem vale-pedágio e sem descontar gastos).
+ * saldo positivo: a empresa paga ao motorista. Negativo: ele devolve.
+ */
+export function acertar(v: Viagem, d: Dados): Acerto {
+  const m = d.motoristaCustos.find(x => x.motorista_id === v.motorista_id) ?? semCustoMotorista(), fs: Frete[] = fretesDe(d, v.id)
+  const frete = arredonda(some(fs, f => f.valor)), comissao = arredonda(frete * m.comissao_pct / 100), diarias = m.diaria * analisarViagem(v, d).dias
+  const gastos = some(d.lancamentos.filter(l => l.viagem_id === v.id && l.pago_por === 'motorista'), l => l.valor)
+  const adiantado = some(d.adiantamentos.filter(a => a.viagem_id === v.id), a => a.valor), recebido = some(fs.filter(f => f.recebido_por === 'motorista'), f => f.valor)
+  return { frete, comissaoPct: m.comissao_pct, comissao, diarias, gastos, adiantado, recebido, saldo: arredonda(comissao + diarias + gastos - adiantado - recebido) }
+}
+
+/** Compras a prazo que ainda vão vencer, da mais próxima para a mais distante. */
+export const aVencer = (d: Dados, hoje: string) => d.lancamentos.filter(l => l.vencimento && l.vencimento >= hoje).sort((a, b) => a.vencimento!.localeCompare(b.vencimento!))
 
 /** Ordena rotas pelo que custam (diesel + pedágio), não pelo tempo. Pedágio desconhecido vai para o fim. */
 export function compararRotas(rs: OpcaoRota[], consumo: number, diesel: number) {
