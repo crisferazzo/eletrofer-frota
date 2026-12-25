@@ -1,0 +1,4 @@
+project_id = "djdxqinuxlapdsekjmps"
+
+[functions.avisos]
+verify_jwt = false # quem chama é o banco, com senha própria conferida em avisos_ler
