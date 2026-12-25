@@ -122,3 +122,7 @@ As contas estão em `src/dominio/diesel.ts`.
 - Rotas: openrouteservice, em modo caminhão, com as medidas do cadastro (`servidor/rotas.ts`). O mapa é o OpenStreetMap, colaborativo: pode faltar restrição, e o app diz para seguir as placas. Trocar de fornecedor é trocar esse arquivo.
 - Pedágio da rota: média do que a frota já pagou no mesmo destino, por eixo. Sem histórico, o app diz que falta o valor.
 - O navegador para de receber a posição com a tela apagada. Por isso o mapa mantém a tela ligada e os avisos com o app fechado saem no início da viagem, no abastecimento e às 8h.
+
+## Créditos dos ícones
+
+[Solar](https://github.com/480-Design/Solar-Icon-Set) por 480 Design (CC BY 4.0, traço ajustado), [Hugeicons](https://hugeicons.com), [Iconoir](https://iconoir.com), [Phosphor](https://phosphoricons.com) e [Lucide](https://lucide.dev).
