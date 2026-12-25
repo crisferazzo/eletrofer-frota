@@ -1,0 +1,59 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { Lancamento } from '../src/dominio/tipos'
+
+// Servidor de mentira: guarda o que chega; "sinal" liga e desliga a internet.
+let sinal = true, finge = false, recusa = ''; const chegou: { url: string; corpo: any }[] = []
+const memoria = new Map<string, string>()
+const R = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json' } })
+const jwt = ['{"alg":"HS256"}', '{"sub":"u1","exp":4102444800}', 'x'].map(x => Buffer.from(x).toString('base64url')).join('.')
+vi.stubEnv('VITE_SUPABASE_URL', 'http://falso.test'); vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'k')
+vi.stubGlobal('localStorage', { getItem: (k: string) => memoria.get(k) ?? null, setItem: (k: string, v: string) => memoria.set(k, v), removeItem: (k: string) => memoria.delete(k) })
+vi.stubGlobal('navigator', { get onLine() { return sinal || finge } })
+vi.stubGlobal('fetch', async (u: any, o: any = {}) => {
+  if (!sinal) throw new TypeError('Failed to fetch')
+  const url = String(u.url ?? u), corpo = typeof o.body === 'string' ? JSON.parse(o.body) : o.body
+  if (url.includes('/auth/v1/verify')) return R({ access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 999999, expires_at: 4102444800, user: { id: 'u1', email: 'a@x.com', aud: 'authenticated' } })
+  if (url.includes('/rpc/meu_acesso')) return R([{ papel: 'motorista', motorista_id: 'm1' }])
+  if (url.includes('/rpc/preco_diesel')) return R(6.3)
+  if (o.method === 'POST') { if (recusa) return R({ code: '42501', message: recusa }, 403); chegou.push({ url, corpo }); return url.includes('/storage/') ? R({ Key: 'x', Id: '1' }) : new Response(null, { status: url.includes('/rpc/') ? 204 : 201 }) }
+  if (url.includes('/viagens?')) return R([{ id: 'v1', status: 'planejada', data_saida: '2026-12-01' }])
+  return R([])
+})
+const { api } = await import('../src/dados/supabase')
+const l = (id: string, foto = false) => ({ id, caminhao_id: 'c1', motorista_id: 'm1', viagem_id: null, tipo: 'pedagio', data: '2026-12-01', valor: 10, comprovante: foto ? `m1/${id}.jpg` : null }) as Lancamento
+let s: any
+beforeEach(async () => { sinal = true; recusa = ''; chegou.length = 0; await api.validarCodigo('a@x.com', '123456'); s = await api.sessao(); await api.sincronizar(); chegou.length = 0 })
+
+it('entra com código e carrega o perfil de motorista', async () => {
+  expect(s).toMatchObject({ papel: 'motorista', motorista_id: 'm1', userId: 'u1' })
+  expect((await api.carregar(s)).parametros.preco_diesel).toBe(6.3)
+})
+it('sem sinal: guarda, mostra como pendente e envia uma vez, na ordem', async () => {
+  await api.carregar(s); sinal = false
+  await api.iniciarViagem('v1', 1000); await api.lancar(l('a', true), new Blob(['foto'])); await api.concluirViagem('v1', 1500)
+  const d = await api.carregar(s)
+  expect(d.lancamentos[0]).toMatchObject({ id: 'a', pendente: true }); expect(d.viagens[0].status).toBe('concluida')
+  expect(await api.sincronizar()).toBe(0)
+  sinal = true
+  expect((await Promise.all([api.sincronizar(), api.sincronizar()]))[0]).toBe(3)
+  expect(chegou.map(x => x.url.split('/').slice(5).join('/').split('?')[0])).toEqual(['rpc/iniciar_viagem', 'object/comprovantes/m1/a.jpg', 'lancamentos', 'rpc/concluir_viagem'].map(x => expect.stringContaining(x.split('/').at(-1)!)))
+  expect(chegou.find(x => x.url.includes('lancamentos'))!.corpo).not.toHaveProperty('pendente')
+  expect(await api.sincronizar()).toBe(0)
+})
+it('aparelho diz que tem internet, mas o envio falha: guarda na fila', async () => {
+  sinal = false; finge = true
+  await api.lancar(l('z'), null)
+  finge = false; sinal = true
+  expect(await api.sincronizar()).toBe(1); expect(chegou).toHaveLength(1)
+})
+it('recusa do servidor vira erro na hora e não fica reenviando', async () => {
+  recusa = 'new row violates row-level security policy'
+  await expect(api.lancar(l('b'), null)).rejects.toThrow('permissão')
+  recusa = ''; expect(await api.sincronizar()).toBe(0)
+})
+it('abre sem internet com os últimos dados e limpa tudo ao sair', async () => {
+  await api.carregar(s); sinal = false
+  expect((await api.carregar(s)).viagens).toHaveLength(1)
+  await api.sair(); expect([...memoria.keys()].filter(k => k.startsWith('frota:'))).toEqual([])
+})

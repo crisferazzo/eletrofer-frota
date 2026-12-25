@@ -1,0 +1,101 @@
+import { PGlite } from '@electric-sql/pglite'
+import { readFileSync, readdirSync } from 'node:fs'
+import { beforeAll, expect, it } from 'vitest'
+
+let db: PGlite
+const [ADM, A, B, X] = [1, 2, 3, 4].map(n => `00000000-0000-0000-0000-00000000000${n}`)
+const [MA, MB, CA, CB, VA, VB] = [11, 12, 21, 22, 31, 32].map(n => `00000000-0000-0000-0000-0000000000${n}`)
+
+async function como<T = any>(uid: string | null, sql: string): Promise<T[]> {
+  await db.exec(`begin; set local role ${uid ? 'authenticated' : 'anon'}; set local "app.uid" = '${uid ?? ''}'`)
+  try { const r = await db.query<T>(sql); await db.exec('commit'); return r.rows.length ? r.rows : Array(r.affectedRows ?? 0).fill({}) }
+  catch (e) { await db.exec('rollback'); throw e }
+}
+const lanca = (uid: string, m: string, c: string, extra = '') =>
+  como(uid, `insert into lancamentos (caminhao_id, motorista_id, tipo, valor ${extra ? ', viagem_id' : ''}) values ('${c}','${m}','pedagio',10 ${extra})`)
+
+beforeAll(async () => {
+  db = new PGlite()
+  await db.exec(`create role anon; create role authenticated; create schema auth; create schema storage;
+    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
+    grant usage on schema auth, storage, public to anon, authenticated;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text);
+    alter table storage.objects enable row level security; grant all on storage.objects to authenticated, anon;
+    create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n, '/') $$;
+    alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant execute on functions to anon, authenticated;`)
+  for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync('supabase/migrations/' + f, 'utf8'))
+  await db.exec(`insert into auth.users values ('${ADM}','Chefe@x.com',now()),('${A}','a@x.com',now()),('${B}','b@x.com',now()),('${X}','naoconfirmado@x.com',null);
+    insert into motoristas (id,nome) values ('${MA}','A'),('${MB}','B');
+    insert into motorista_custos (motorista_id,salario_mensal) values ('${MA}',3000);
+    insert into acessos (email,papel,motorista_id) values ('chefe@x.com','admin',null),('a@x.com','motorista','${MA}'),('b@x.com','motorista','${MB}'),('naoconfirmado@x.com','admin',null);
+    insert into caminhoes (id,placa,modelo,consumo_kml,km_atual) values ('${CA}','ABC1D23','X',2.5,1000),('${CB}','ABC1234','Y',2.5,1000);
+    insert into atribuicoes (caminhao_id,motorista_id) values ('${CA}','${MA}'),('${CB}','${MB}');
+    insert into viagens (id,caminhao_id,motorista_id,origem,destino,data_saida,km_previsto) values ('${VA}','${CA}','${MA}','o','d',current_date,100),('${VB}','${CB}','${MB}','o','d',current_date,100);
+    insert into viagem_fretes values ('${VA}',5000,'carta_frete');
+    insert into financiamentos values ('${CA}',480000,20,40,'2027-01-10');`)
+  for (const u of [ADM, A, B]) await como(u, 'select * from meu_acesso()')
+}, 60000)
+
+it('vincula pelo e-mail verificado e ignora não verificado', async () => {
+  expect((await como(ADM, 'select * from meu_acesso()'))[0].papel).toBe('admin')
+  expect(await como(X, 'select * from meu_acesso()')).toHaveLength(0)
+  expect(await como(X, 'select * from caminhoes')).toHaveLength(0)
+})
+it('anônimo não lê tabelas nem executa funções', async () => {
+  for (const t of ['caminhoes', 'viagens', 'acessos', 'parametros']) await expect(como(null, `select * from ${t}`)).rejects.toThrow()
+  await expect(como(null, 'select * from meu_acesso()')).rejects.toThrow()
+  await expect(como(null, 'select preco_diesel()')).rejects.toThrow()
+})
+it('motorista só vê o que é dele e nunca valores sigilosos', async () => {
+  for (const t of ['caminhoes', 'viagens', 'motoristas', 'atribuicoes']) expect(await como(A, `select * from ${t}`), t).toHaveLength(1)
+  for (const t of ['viagem_fretes', 'motorista_custos', 'caminhao_custos', 'financiamentos', 'parametros', 'acessos']) expect(await como(A, `select * from ${t}`), t).toHaveLength(0)
+  await expect(como(A, `insert into financiamentos values ('${CB}',1,0,1,'2027-01-10')`)).rejects.toThrow()
+  expect(await como(ADM, 'select * from financiamentos')).toHaveLength(1)
+  expect((await como(ADM, 'select * from viagem_fretes'))[0].forma_pagamento).toBe('carta_frete')
+  await expect(como(ADM, `update viagem_fretes set forma_pagamento='boleto'`)).rejects.toThrow()
+})
+it('motorista não vira admin nem altera viagem ou cadastro', async () => {
+  expect(await como(A, `update acessos set papel='admin'`)).toHaveLength(0)
+  await expect(como(A, `insert into acessos (email,papel) values ('z@x.com','admin')`)).rejects.toThrow()
+  expect(await como(A, `update viagens set km_previsto=1`)).toHaveLength(0)
+  expect(await como(A, `update caminhoes set km_atual=0`)).toHaveLength(0)
+  await expect(como(A, `select atribuir_caminhao('${CB}','${MA}')`)).rejects.toThrow()
+})
+it('motorista lança só no próprio caminhão e viagem', async () => {
+  await lanca(A, MA, CA); await lanca(A, MA, CA, `,'${VA}'`)
+  await expect(lanca(A, MA, CB)).rejects.toThrow()
+  await expect(lanca(A, MB, CB)).rejects.toThrow()
+  await expect(lanca(A, MA, CA, `,'${VB}'`)).rejects.toThrow()
+  expect(await como(B, 'select * from lancamentos')).toHaveLength(0)
+  expect(await como(ADM, 'select * from lancamentos')).toHaveLength(2)
+})
+it('apaga o próprio lançamento só em 24h', async () => {
+  await db.exec(`update lancamentos set criado_em = now() - interval '2 days' where viagem_id is null`)
+  expect(await como(A, 'delete from lancamentos')).toHaveLength(1)
+})
+it('inicia e conclui a viagem, tolera reenvio, protege a alheia', async () => {
+  await expect(como(A, `select iniciar_viagem('${VB}',1)`)).rejects.toThrow()
+  await como(A, `select iniciar_viagem('${VA}',1000)`)
+  await expect(como(A, `select concluir_viagem('${VA}',900)`)).rejects.toThrow()
+  for (let i = 0; i < 2; i++) await como(A, `select concluir_viagem('${VA}',1120)`)
+  expect((await como(ADM, `select status, km_final from viagens where id='${VA}'`))[0]).toEqual({ status: 'concluida', km_final: 1120 })
+  expect((await como(ADM, `select km_atual from caminhoes where id='${CA}'`))[0].km_atual).toBe(1120)
+})
+it('hodômetro ignora salto absurdo', async () => {
+  for (const km of [1300, 999999]) await como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,litros,km) values ('${CA}','${MA}','combustivel',10,2,${km})`)
+  expect((await como(ADM, `select km_atual from caminhoes where id='${CA}'`))[0].km_atual).toBe(1300)
+})
+it('comprovante só na própria pasta', async () => {
+  await como(A, `insert into storage.objects (bucket_id,name) values ('comprovantes','${MA}/1.jpg')`)
+  await expect(como(A, `insert into storage.objects (bucket_id,name) values ('comprovantes','${MB}/1.jpg')`)).rejects.toThrow()
+  expect(await como(B, 'select * from storage.objects')).toHaveLength(0)
+})
+it('troca de motorista encerra os vínculos anteriores; acesso desativado perde tudo', async () => {
+  await como(ADM, `select atribuir_caminhao('${CA}','${MB}')`)
+  expect(await como(ADM, `select * from atribuicoes where fim is null`)).toHaveLength(1)
+  await como(ADM, `update acessos set ativo=false where email='b@x.com'`)
+  expect(await como(B, 'select * from viagens')).toHaveLength(0)
+})
