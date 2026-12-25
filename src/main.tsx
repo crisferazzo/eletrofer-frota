@@ -3,19 +3,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, MemoryRouter } from 'react-router-dom'
 import { DEMO, type Api } from './dados/api'
-import type { Dados, Sessao } from './dominio/tipos'
+import type { Dados, Papel, Sessao } from './dominio/tipos'
 import { Admin } from './telas/admin'
 import { Login } from './telas/login'
 import { AppMotorista } from './telas/motorista'
 import { Guia } from './guia'
 import { Instalar } from './instalar'
 import { Espera } from './logo'
-import { Ctx, Icone } from './ui'
+import { escutaToques } from './movimento'
+import { Ctx, Icone, Janela, type Modo } from './ui'
 import './web.css'
 
-function App({ api }: { api: Api }) {
+function App({ api, modo, recado = '', sairDaqui }: { api: Api; modo?: Modo; recado?: string; sairDaqui?: () => void }) {
   const [s, setS] = useState<Sessao | 'sem_acesso' | null | undefined>(undefined)
-  const [d, setD] = useState<Dados | null>(null), [erro, setErro] = useState(''), [aviso, setAviso] = useState(''), [guia, setGuia] = useState(false)
+  const [d, setD] = useState<Dados | null>(null), [erro, setErro] = useState(''), [aviso, setAviso] = useState(''), [guia, setGuia] = useState(false), [explica, setExplica] = useState(!!modo?.ligado)
   const t = useRef(0)
   const avisar = useCallback((m: string) => { setAviso(m); clearTimeout(t.current); t.current = window.setTimeout(() => setAviso(''), 4000) }, [])
   const entrar = useCallback(async () => {
@@ -35,25 +36,68 @@ function App({ api }: { api: Api }) {
     addEventListener('online', sobe); document.addEventListener('visibilitychange', volta)
     return () => { clearInterval(cada); navigator.serviceWorker?.removeEventListener('message', recado); removeEventListener('online', sobe); document.removeEventListener('visibilitychange', volta) }
   }, [s, api, avisar])
-  const chave = d?.chavePush
+  const chave = d?.chavePush, aberto = !!d
+  useEffect(() => { if (aberto && recado) avisar(recado) }, [aberto, recado, avisar])
   useEffect(() => { if (chave && !api.demo) void api.renovarAvisos(chave).catch(() => { /* tenta na próxima abertura */ }) }, [chave, api])
 
   if (erro) return <div className="miolo"><div className="papel pilha"><h2>Não deu para abrir</h2><p className="erro">{erro}</p><button className="bt forte" onClick={entrar}>Tentar de novo</button></div></div>
   if (s === undefined) return <Espera />
   if (!s || s === 'sem_acesso' || !d) return <Login api={api} semAcesso={s === 'sem_acesso'} />
-  const fazer = async (f: () => Promise<void>, m?: string) => { await f(); navigator.vibrate?.(12); setD(await api.carregar(s)); if (m) avisar(navigator.onLine || api.demo ? m : 'Guardado no celular. Será enviado quando houver sinal.') }
+  const fazer = async (f: () => Promise<void>, m?: string) => { await f(); navigator.vibrate?.(12); setD(await api.carregar(s)); if (m) avisar(modo?.ligado ? `${m} na demonstração` : navigator.onLine || api.demo ? m : 'Guardado no celular. Será enviado quando houver sinal.') }
   const primeira = !d.guiaVisto
   const fechaGuia = () => { setGuia(false); if (primeira) { setD({ ...d, guiaVisto: true }); void api.marcarGuia().catch(() => { /* sem sinal: o guia volta na próxima abertura */ }) } }
   const outro = s.papel === 'admin' ? 'motorista' : 'admin'
   const R = DEMO ? MemoryRouter : HashRouter
-  return <Ctx.Provider value={{ d, s, api, fazer, sair: () => void api.sair(), verGuia: () => setGuia(true) }}>
-    {api.demo && <div className="demo"><span>Protótipo, dados fictícios</span><button onClick={() => api.entrarDemo!(outro)}>Ver como {outro === 'admin' ? 'administrador' : 'motorista'}</button></div>}
+  return <Ctx.Provider value={{ d, s, api, fazer, sair: sairDaqui ?? (() => void api.sair()), verGuia: () => setGuia(true), modo }}>
+    {api.demo && !modo && <div className="demo"><span>Protótipo, dados fictícios</span><button onClick={() => api.entrarDemo!(outro)}>Ver como {outro === 'admin' ? 'administrador' : 'motorista'}</button></div>}
+    {modo?.ligado && <div className="demo fixa" role="status"><span><b>Modo de demonstração. </b>Dados fictícios</span>{sairDaqui && <VerComo papel={s.papel} api={api} />}<button onClick={() => modo.muda(false)}>Desligar</button></div>}
     <R key={s.papel}>{s.papel === 'admin' ? <Admin /> : <AppMotorista />}</R>
     {(guia || primeira) && <Guia papel={s.papel} nome={d.motoristas.find(m => m.id === s.motorista_id)?.nome ?? s.nome ?? ''} fechar={fechaGuia} />}
+    {explica && modo?.ligado && <Janela titulo="Modo de demonstração ligado" classe="busca" fechar={() => setExplica(false)} enviar={async () => {}} acao="Entendi">
+      <p>A partir de agora, <b>todos os dados na tela são fictícios</b>. Eles servem só para mostrar como o app funciona.</p>
+      <p>Toque em tudo, crie viagens e lance gastos. Nada do que você fizer aqui muda os dados reais.</p>
+      <p className="nota"><b>Para voltar aos dados reais:</b> toque na sua foto, no alto da tela, e desligue o Modo de demonstração.</p></Janela>}
     {aviso && <div className="aviso-fixo" role="status"><Icone n="ok" />{aviso}</div>}
   </Ctx.Provider>
 }
 
+/** O administrador pode ver o que o motorista vê. O motorista fica só na tela dele. */
+const VerComo = ({ papel, api }: { papel: Papel; api: Api }) => { const [adm] = useState(papel === 'admin'); if (!adm) return null; const outro = papel === 'admin' ? 'motorista' : 'admin'; return <button onClick={() => { location.hash = '#/'; void api.entrarDemo!(outro) }}>Ver como {outro === 'admin' ? 'administrador' : 'motorista'}</button> }
+
+const CH = 'frota:demonstracao'
+const lembrar = (v: boolean) => { try { if (v) localStorage.setItem(CH, '1'); else localStorage.removeItem(CH) } catch { /* vale até fechar o app */ } }
+const lembrada = () => { try { return localStorage.getItem(CH) === '1' } catch { return false } }
+/** App real com o modo de demonstração. Ligado, a tela inteira passa a usar os dados fictícios de dados/demo.ts, que não falam com o servidor. */
+function Raiz({ real }: { real: Api }) {
+  const [demo, setDemo] = useState<Api | null>(null), [pronto, setPronto] = useState(!lembrada()), [recado, setRecado] = useState('')
+  const liga = useCallback(async (papel: Papel, novos: boolean) => { const m = await import('./dados/demo'); await m.comecar(papel, novos); lembrar(true); setRecado(''); setDemo(m.api) }, [])
+  const desliga = useCallback((m: string) => { lembrar(false); location.hash = '#/'; setRecado(m); setDemo(null) }, [])
+  // Continua ligado ao reabrir o app, até a pessoa desligar. Quem abre por uma notificação quer o dado real.
+  useEffect(() => {
+    if (pronto) return
+    if (location.hash.includes('?')) { lembrar(false); setRecado('Modo de demonstração desligado'); setPronto(true); return }
+    void real.sessao().then(s => s && s !== 'sem_acesso' ? liga(s.papel, false) : lembrar(false)).catch(() => lembrar(false)).finally(() => setPronto(true))
+  }, []) // eslint-disable-line
+  useEffect(() => {
+    if (!demo) return
+    const abre = (e: MessageEvent) => { if (e.data?.ir) { desliga('Modo de demonstração desligado'); location.hash = '#' + e.data.ir } }
+    const envia = () => { if (navigator.onLine) void real.sincronizar().catch(() => {}) }, cada = window.setInterval(envia, 60000) // gastos reais que esperavam sinal continuam seguindo
+    envia(); addEventListener('online', envia); navigator.serviceWorker?.addEventListener('message', abre)
+    return () => { clearInterval(cada); removeEventListener('online', envia); navigator.serviceWorker?.removeEventListener('message', abre) }
+  }, [demo, real, desliga])
+  const sairDaqui = async () => {
+    try {
+      const s = await real.sessao(), d = s && s !== 'sem_acesso' ? await real.carregar(s) : null
+      if (d?.lancamentos.some(l => l.pendente)) return desliga('Há gastos reais para enviar. Espere ter sinal antes de sair')
+      await real.sair(); desliga('')
+    } catch { desliga('Não deu para sair agora. Tente de novo') }
+  }
+  if (!pronto) return <Espera />
+  if (demo) return <App key="demo" api={demo} modo={{ ligado: true, muda: v => { if (!v) desliga('Dados reais de volta') } }} sairDaqui={() => void sairDaqui()} />
+  return <App key="real" api={real} recado={recado} modo={{ ligado: false, muda: v => { if (v) { location.hash = '#/'; void real.sessao().then(s => s && s !== 'sem_acesso' ? liga(s.papel, true) : undefined).catch(() => setRecado('Não deu para abrir a demonstração. Tente de novo')) } } }} />
+}
+
+escutaToques()
 // O brilho do vidro nasce onde o dedo toca
 addEventListener('pointerdown', e => {
   const b = (e.target as Element).closest?.<HTMLElement>('.bt,.nav a,.gastos button'); if (!b) return
@@ -62,5 +106,5 @@ addEventListener('pointerdown', e => {
 
 const raiz = createRoot(document.getElementById('app')!)
 if (import.meta.env.VITE_DEMO === '1') void import('./dados/demo').then(m => raiz.render(<App api={m.api} />))
-else void import('./dados/supabase').then(m => raiz.render(m.configurado ? <><App api={m.api} /><Instalar /></>
+else void import('./dados/supabase').then(m => raiz.render(m.configurado ? <><Raiz real={m.api} /><Instalar /></>
   : <div className="miolo"><div className="papel pilha"><h2>Falta configurar o Supabase</h2><p>Defina VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY antes de publicar. O passo a passo está no README.</p></div></div>))

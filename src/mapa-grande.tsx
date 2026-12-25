@@ -1,3 +1,4 @@
+import { nascer } from './movimento'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -25,8 +26,9 @@ export default function MapaGrande({ titulo, rota, caminhao, viagem, fechar }: V
   const volta = !!sen.current?.volta, falta_ = n && !longe ? volta ? n.feito * total : n.faltaKm : null, feito = n && !longe ? Math.round(n.feito * total) : null
   const plano = useMemo(() => { const p = v && dieselDaViagem(d, v, hoje(), feito == null ? undefined : { feitoKm: feito, voltando: volta }); return p && typeof p !== 'string' ? p : null }, [d, v, feito, volta]), dica = plano && recado(plano)
 
+  const mov = useRef<ReturnType<typeof nascer>>(null), some = () => setTimeout(fechar, mov.current?.fechar() ?? 0)
   useEffect(() => {
-    jan.current!.showModal(); document.documentElement.style.overflow = 'hidden'
+    jan.current!.showModal(); const mv = mov.current = nascer(jan.current!); document.documentElement.style.overflow = 'hidden'
     const m = mapa.current = L.map(caixa.current!, { zoomControl: false, attributionControl: true }), cor = getComputedStyle(document.documentElement).getPropertyValue('--laranja')
     m.attributionControl.setPrefix(false).addAttribution('© <a href="https://openrouteservice.org" target="_blank" rel="noreferrer">openrouteservice</a> por HeiGIT, dados © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>')
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true }).addTo(m)
@@ -36,7 +38,7 @@ export default function MapaGrande({ titulo, rota, caminhao, viagem, fechar }: V
     m.fitBounds(L.latLngBounds(ps), { padding: [30, 30], animate: false })
     m.on('dragstart', () => { preso.current = false; setSolto(true) })
     const o = new ResizeObserver(() => m.invalidateSize({ animate: false })); o.observe(caixa.current!)
-    return () => { o.disconnect(); m.remove(); mapa.current = null; if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' }
+    return () => { mv.desfazer(); o.disconnect(); m.remove(); mapa.current = null; if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' }
   }, [ps])
 
   // Alertas: ao abrir e a cada 15 minutos enquanto o mapa acompanha a viagem. A resposta fica só nesta tela.
@@ -90,8 +92,8 @@ export default function MapaGrande({ titulo, rota, caminhao, viagem, fechar }: V
 
   const centra = () => { preso.current = true; setSolto(false); if (pos) mapa.current?.setView(pos, Math.max(13, mapa.current.getZoom())) }
   const rumo = volta ? [...ps].reverse() : ps, resto = pos && !longe ? restante(rumo, pos) : rumo, pior = tr?.alertas.find(a => a.tipo === 'acidente' || a.tipo === 'bloqueio') ?? tr?.alertas[0]
-  return <dialog ref={jan} className="mapao" aria-label={titulo} onCancel={e => { e.preventDefault(); fechar() }}>
-    <header><div><h2>{titulo}</h2><p className="suave p">{rota.nome}</p></div><button type="button" className="bt" aria-label="Fechar o mapa" onClick={fechar}><Icone n="x" /></button></header>
+  return <dialog ref={jan} className="mapao" aria-label={titulo} onCancel={e => { e.preventDefault(); some() }}>
+    <header><div><h2>{titulo}</h2><p className="suave p">{rota.nome}</p></div><button type="button" className="bt" aria-label="Fechar o mapa" onClick={some}><Icone n="x" /></button></header>
     <div className="area"><div ref={caixa} className="tela-mapa" />{segue && solto && pos && <button type="button" className="bt forte volta" onClick={centra}>Voltar para mim</button>}</div>
     <footer>
       <div className="linha entre"><div><p className="suave p">{falta_ != null ? volta ? 'Faltam, na volta' : 'Faltam' : 'Percurso'}</p><b className="num">{falta_ != null ? falta(falta_) : nu(rota.km)} km</b></div><div><p className="suave p">Tempo sem trânsito</p><b className="num">{tempo(Math.round(rota.minutos * (falta_ != null ? falta_ / total : 1)))}</b></div>{!!tr && <div><p className="suave p">Trânsito</p><b className="num" style={{ color: tr.atraso >= 10 ? 'var(--ruim)' : undefined }}>{tr.atraso ? `+${tr.atraso} min` : 'Livre'}</b></div>}</div>

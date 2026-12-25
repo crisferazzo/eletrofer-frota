@@ -4,9 +4,9 @@ import { BARRAS, LETRAS, TELHADO } from './logo-partes'
 /** Logo viva: as barras se erguem, o telhado abre a partir da cumeeira e o nome sobe letra a letra. */
 export function LogoAnimada({ indo, soSimbolo }: { indo?: boolean; soSimbolo?: boolean }) {
   return <svg className={'marca-a' + (indo ? ' indo' : '')} viewBox={soSimbolo ? '343 249 282 252' : '38 249 892 393'} role="img" aria-label="Eletrofer">
-    {BARRAS.map((d, i) => <g key={i} className="gb" style={{ animationDelay: i * 90 + 'ms' }}><path className="b" d={d} fill="#fff" style={{ animationDelay: i * -230 + 'ms' }} /></g>)}
+    {BARRAS.map((d, i) => <g key={i} className="gb" style={{ animationDelay: i * 25 + 'ms' }}><path className="b" d={d} fill="#fff" style={{ animationDelay: i * -230 + 'ms' }} /></g>)}
     <g className="gt"><path className="t" d={TELHADO} fill="#f15a29" /></g>
-    {!soSimbolo && <g transform="translate(30 515)">{LETRAS.map((d, i) => <path key={i} className="l" fillRule="evenodd" d={d} fill="#fff" style={{ animationDelay: 780 + i * 45 + 'ms' }} />)}</g>}
+    {!soSimbolo && <g transform="translate(30 515)">{LETRAS.map((d, i) => <path key={i} className="l" fillRule="evenodd" d={d} fill="#fff" style={{ animationDelay: 220 + i * 15 + 'ms' }} />)}</g>}
   </svg>
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { hoje } from './dados/api'
 import { aPagar } from './dominio/custos'
@@ -21,6 +21,7 @@ const CH = 'frota:menu-curto', lembra = () => { let x: string | null = null; try
 /** Menu lateral com todas as telas. Recolhido, mostra só os ícones. */
 export function Lateral() {
   const { d } = useApp(), { pathname } = useLocation(), [curta, setCurta] = useState(lembra)
+  useLayoutEffect(() => { scrollTo(0, 0) }, [pathname]) // cada tela começa do topo; com chaves, porque scrollTo devolve uma promessa
   const n = useMemo<Record<string, number>>(() => { const h = hoje(); return { '/dinheiro': aReceber(d, h).filter(x => x.situacao === 'atrasado').length, '/pagar': aPagar(d).filter(l => l.vencimento! < h).length } }, [d])
   const troca = () => { try { localStorage.setItem(CH, curta ? '0' : '1') } catch { /* vale só até fechar */ } setCurta(!curta) }
   const item = ([p, nome, ic]: [string, string, string]) => <Link key={p} to={p} title={curta ? nome : undefined} aria-label={n[p] ? `${nome}, ${n[p]} em atraso` : nome} aria-current={p === pathname ? 'page' : undefined}><Icone n={ic} /><span>{nome}</span>{n[p] > 0 && <b title={`${n[p]} em atraso`}>{n[p]}</b>}</Link>

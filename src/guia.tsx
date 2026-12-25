@@ -28,7 +28,7 @@ const ADMIN: Passo[] = [
   { t: 'Pergunte com suas palavras', x: 'No Painel, toque em Pergunte e escreva como se falasse com alguém.', arte: <div className="g-fala"><p>Qual cliente deu mais lucro em março?</p><p>Quanto gastei de diesel no mês passado?</p></div>,
     l: [['O que fazer', 'O Painel também lista onde dá para ganhar mais, do maior valor para o menor.'], ['Postos', 'Em Frota, veja quem vende diesel mais barato, pelos preços que a sua frota pagou.'], ['Do seu jeito', 'Em Ajustes, você escolhe quais painéis quer ver.']] },
   { t: 'Ficou em dúvida?', x: 'A ajuda está sempre por perto.', arte: <Itens i={[['info', 'Explicação', true], ['sino', 'Avisos'], ['livro', 'Como usar o app']]} />,
-    l: [['Ícone (i)', <>Toque em <I n="info" /> ao lado de uma palavra difícil para ver o que ela quer dizer.</>], ['Sino', 'Reúne os avisos. Ali você liga as notificações deste aparelho.'], ['Sua foto', 'Abre os Ajustes, este guia e a opção de sair.']] },
+    l: [['Ícone (i)', <>Toque em <I n="info" /> ao lado de uma palavra difícil para ver o que ela quer dizer.</>], ['Sino', 'Reúne os avisos. Ali você liga as notificações deste aparelho.'], ['Sua foto', 'Abre os Ajustes, este guia e a opção de sair.'], ['Quer treinar?', 'Toque na sua foto e ligue o Modo de demonstração. Os dados viram exemplos e você pode mexer à vontade.']] },
 ]
 const MOTORISTA: Passo[] = [
   { t: 'Bem-vindo', x: 'Aqui você registra a viagem e os gastos. Leva menos de um minuto por vez e evita guardar papel.', arte: <Itens i={[['viagem', 'Iniciar', true], ['combustivel', 'Lançar', true], ['ok', 'Concluir', true]]} />,
@@ -50,7 +50,7 @@ const MOTORISTA: Passo[] = [
   { t: 'Onde abastecer mais barato', x: 'O app calcula quanto diesel você ainda tem e indica o melhor posto do caminho, antes de o tanque baixar demais.', arte: <Itens i={[['combustivel', 'Daqui a 169 km', true], ['rota', 'Ver no mapa']]} />,
     l: [['O mapa', 'Mostra a rota do seu caminhão e o preço de cada posto. Para ver onde você está, deixe a tela ligada.'], ['A conta não bate?', 'Toque em Corrigir o diesel e marque o que o painel mostra.'], ['Siga as placas', 'O mapa pode não conhecer toda ponte baixa ou proibição.']] },
   { t: 'Mais ajuda na estrada', x: 'O app também ajuda a economizar e a não esquecer nada.', arte: <Itens i={[['rota', 'Rota mais barata', true], ['mecanica', 'Compare mecânicos'], ['sino', 'Avisos']]} />,
-    l: [['Rota', 'Compara diesel e pedágio de cada caminho.'], ['Ícone (i)', <>Toque em <I n="info" /> para ver uma explicação simples.</>], ['Sua foto', 'Abre este guia de novo e a opção de sair.']] },
+    l: [['Rota', 'Compara diesel e pedágio de cada caminho.'], ['Ícone (i)', <>Toque em <I n="info" /> para ver uma explicação simples.</>], ['Sua foto', 'Abre este guia de novo e o Modo de demonstração, para treinar com dados de exemplo.']] },
 ]
 
 /** Passo a passo do primeiro acesso, em tela cheia. Arraste para o lado ou use os botões. */

@@ -17,6 +17,8 @@ export const AJUDA = {
   ritmo: ['Cada viagem contra o mínimo', 'Cada bolinha é uma viagem. À esquerda da linha "mínimo", o frete não pagou os custos. À direita da linha "meta", deixou a margem desejada.'],
   faltou: ['Faltou cobrar', 'Quanto a mais os fretes precisavam ter custado para todos chegarem à margem desejada.'],
   parado: ['Parado custou', 'Salário, IPVA, seguro e parcela continuam correndo com o caminhão parado. Este é o valor dos dias em que ele deveria ter rodado e não rodou.'],
+  km_ida: ['Ida com carga', 'São os km que o caminhão roda carregado, da cidade de saída até a entrega. De Curitiba a São Paulo, por exemplo, são uns 400 km. Se ele voltar com outra carga, some aqui também os km da volta.'],
+  km_volta: ['Volta sem carga', 'São os km que ele roda vazio, quase sempre para voltar à base. Gastam diesel, pneu e oficina e nenhum cliente paga por eles. Por isso entram no custo da viagem. O app repete os km da ida. Se ele voltar carregado, ponha 0.'],
   vazio: ['Volta vazia', 'Diesel, pneus e oficina dos km rodados sem carga. Uma carga de retorno ajuda a pagar essa parte.'],
   acerto: ['Acerto do motorista', 'Soma a comissão, as diárias e o que ele pagou do bolso. Desconta o adiantamento e os fretes que ele recebeu. Se sobra, a empresa paga a ele. Se falta, ele devolve.'],
   acerto_fechar: ['Fechar o acerto', 'Guarda os valores de hoje e envia ao motorista para confirmar. Ele vê a comissão em reais, mas não vê o percentual nem o valor do frete. Se algo mudar depois, o app avisa.'],

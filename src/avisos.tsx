@@ -29,13 +29,13 @@ export function Sino() {
 }
 
 export function CaixaAvisos() {
-  const { d } = useApp(), { search } = useLocation(), novos = d.avisos.filter(a => !a.lido_em).length
-  useEffect(() => { const n = navigator as { setAppBadge?(n: number): Promise<void>; clearAppBadge?(): Promise<void> }; void (novos ? n.setAppBadge?.(novos) : n.clearAppBadge?.())?.catch(() => {}) }, [novos])
+  const { d, modo } = useApp(), { search } = useLocation(), novos = d.avisos.filter(a => !a.lido_em).length
+  useEffect(() => { if (modo?.ligado) return; const n = navigator as { setAppBadge?(n: number): Promise<void>; clearAppBadge?(): Promise<void> }; void (novos ? n.setAppBadge?.(novos) : n.clearAppBadge?.())?.catch(() => {}) }, [novos])
   return new URLSearchParams(search).has('avisos') ? <Lista /> : null
 }
 
 function Lista() {
-  const { d, s, api, fazer } = useApp(), ir = useNavigate(), { pathname } = useLocation(), ap = useAparelho()
+  const { d, s, api, fazer, modo } = useApp(), ir = useNavigate(), { pathname } = useLocation(), ap = useAparelho()
   const [novos] = useState(() => new Set(d.avisos.filter(a => !a.lido_em).map(a => a.id))), [off, setOff] = useState(d.avisosOff), [erro, setErro] = useState(''), fila = useRef(Promise.resolve())
   useEffect(() => { if (novos.size) void fazer(() => api.lerAvisos()).catch(() => { /* sem sinal: marca na próxima vez */ }) }, []) // eslint-disable-line
   const troca = (g: string) => {
@@ -44,7 +44,7 @@ function Lista() {
     fila.current = fila.current.then(() => fazer(() => api.silenciarAvisos(n))).catch(e => { setErro((e as Error).message); setOff(d.avisosOff) })
   }
   return <Janela titulo="Avisos" fechar={() => ir(pathname, { replace: true })}>
-    {ap.e === 'ligado' ? <div className="linha entre"><p className="suave" style={{ flex: '1 1 160px' }}>Notificações ligadas {ONDE()}.</p><button type="button" className="bt" disabled={ap.indo} onClick={() => ap.muda(false)}>Desligar</button></div>
+    {modo?.ligado ? <p className="nota">Estes avisos são exemplos. Para ligar as notificações de verdade, desligue o modo de demonstração.</p> : ap.e === 'ligado' ? <div className="linha entre"><p className="suave" style={{ flex: '1 1 160px' }}>Notificações ligadas {ONDE()}.</p><button type="button" className="bt" disabled={ap.indo} onClick={() => ap.muda(false)}>Desligar</button></div>
       : ap.e === 'desligado' ? <div className="linha entre"><p style={{ flex: '1 1 180px' }}>Receba os avisos {ONDE()}, mesmo com o app fechado.</p><button type="button" className="bt forte" disabled={ap.indo} onClick={() => ap.muda(true)}>{ap.indo && <span className="gira" />}Ligar</button></div>
       : ap.e === 'instalar' ? <p className="nota">No iPhone, as notificações só chegam com o app instalado. No Safari, toque em Compartilhar e em "Adicionar à Tela de Início". Depois abra pelo ícone e ligue aqui.</p>
       : ap.e === 'bloqueado' ? <p className="nota">As notificações estão bloqueadas {ONDE()}. Libere este app nas configurações de notificação e volte aqui.</p>
@@ -59,8 +59,8 @@ const CH = 'frota:convite-avisos', MES = 30 * 864e5
 const adiado = () => { try { return Date.now() - Number(localStorage.getItem(CH) ?? 0) < MES } catch { return false } }
 /** Convida a ligar as notificações. No navegador do celular quem aparece é o convite de instalar, nunca os dois. */
 export function ConviteAvisos() {
-  const { s, api } = useApp(), ap = useAparelho(), [fora, setFora] = useState(adiado)
-  if (fora || ap.e !== 'desligado' || (!api.demo && !instalado() && modoDe(navigator.userAgent, navigator.maxTouchPoints))) return ap.erro ? <p className="erro" role="alert">{ap.erro}</p> : null
+  const { s, api, modo } = useApp(), ap = useAparelho(), [fora, setFora] = useState(adiado)
+  if (fora || modo?.ligado || ap.e !== 'desligado' || (!api.demo && !instalado() && modoDe(navigator.userAgent, navigator.maxTouchPoints))) return ap.erro ? <p className="erro" role="alert">{ap.erro}</p> : null
   return <section className="papel convite"><Icone n="sino" /><div><h3>Receba avisos {ONDE()}</h3><p className="suave p">{s.papel === 'admin' ? 'Saída e chegada das viagens, contas a vencer e gastos de oficina.' : 'Nova viagem, mudanças, adiantamentos e lembretes.'} Mesmo com o app fechado.</p></div>
     {ap.erro && <p className="erro" role="alert">{ap.erro}</p>}
     <div className="acoes"><button className="bt forte" disabled={ap.indo} onClick={() => ap.muda(true)}>{ap.indo && <span className="gira" />}Ligar avisos</button><button className="bt" onClick={() => { try { localStorage.setItem(CH, String(Date.now())) } catch { /* pergunta de novo */ } setFora(true) }}>Agora não</button></div></section>
