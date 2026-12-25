@@ -1,6 +1,7 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Sino } from './avisos'
+import { Perguntar } from './telas/perguntar'
 import { Icone, useApp } from './ui'
 
 const iniciais = (n: string) => { const p = n.split(/[\s.@_-]+/).filter(Boolean); return ((p[0]?.[0] ?? '') + (p.length > 1 && !n.includes('@') ? p.at(-1)![0] : '')).toUpperCase() }
@@ -23,6 +24,15 @@ function Eu() {
       {certeza && <p className="nota" style={{ margin: '6px 0' }}>{faltam === 1 ? '1 gasto ainda não foi enviado' : `${faltam} gastos ainda não foram enviados`}. Espere ter sinal antes de sair.</p>}
       <button type="button" className="sair" onClick={() => faltam && !certeza ? setCerteza(true) : vai(sair)()}><Icone n="sair" />{certeza ? 'Sair mesmo assim' : 'Sair'}</button></div></>
 }
-/** Barra do topo no celular. No computador, os mesmos dados ficam no pé do menu lateral (Quem). */
+/** Barra do topo no celular. */
 export const Cabecalho = () => <header className="cab"><img className="simbolo" src="./simbolo-claro.svg" alt="Eletrofer" width="40" height="36" /><Eu /></header>
-export const Quem = () => <div className="quem"><div><Eu /></div></div>
+/** Barra do topo no computador: busca (Ctrl K), avisos e conta. */
+export function TopoWeb() {
+  const [ab, setAb] = useState(false)
+  useEffect(() => {
+    const t = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) setAb(true) } }
+    addEventListener('keydown', t); return () => removeEventListener('keydown', t)
+  }, [])
+  useEffect(() => { if (ab) document.querySelector<HTMLInputElement>('dialog.busca input')?.focus() }, [ab])
+  return <header className="topo-web"><button type="button" className="busca-web" onClick={() => setAb(true)}><Icone n="lupa" />Pergunte: quem está me devendo?<kbd>Ctrl K</kbd></button><div className="conta"><Eu /></div>{ab && <Perguntar fechar={() => setAb(false)} />}</header>
+}

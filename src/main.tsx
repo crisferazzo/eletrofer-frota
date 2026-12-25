@@ -11,6 +11,7 @@ import { Guia } from './guia'
 import { Instalar } from './instalar'
 import { Espera } from './logo'
 import { Ctx, Icone } from './ui'
+import './web.css'
 
 function App({ api }: { api: Api }) {
   const [s, setS] = useState<Sessao | 'sem_acesso' | null | undefined>(undefined)
