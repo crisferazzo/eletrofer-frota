@@ -49,11 +49,15 @@ export interface Frete {
 export type Carga = Pick<Frete, 'id' | 'viagem_id' | 'trecho' | 'peso_t' | 'valor_t' | 'forma_pagamento'> & { valor: number | null; vale_pedagio: number | null }
 export interface Adiantamento { id: string; viagem_id: string; data: string; valor: number; forma_pagamento: FormaPagamento | null }
 
+/** Notificação guardada na lista do app. link é uma rota: /viagens?v=... */
+export interface Aviso { id: string; titulo: string; corpo: string; link: string; criado_em: string; lido_em: string | null }
+
 export interface Dados {
   motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]
   atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; cargas: Carga[]; adiantamentos: Adiantamento[]; lancamentos: Lancamento[]; acessos: Acesso[]; prestadores: Prestador[]; servicos: Servico[]; oficina: FeitoOficina[]; parametros: Parametros
+  avisos: Aviso[]; avisosOff: string[]; chavePush: string | null
 }
-export interface Sessao { papel: Papel; motorista_id: string | null; email: string; userId: string }
+export interface Sessao { papel: Papel; motorista_id: string | null; email: string; userId: string; nome?: string; foto?: string }
 export interface OpcaoRota {
   nome: string; km: number; minutos: number; pedagio: number | null; temPedagio: boolean; caminhao: boolean
 }
