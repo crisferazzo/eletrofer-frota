@@ -2,19 +2,22 @@ import { useEffect, useMemo, useState } from 'react'
 import { Info } from '../ajuda'
 import { compararRotas, consumoDe } from '../dominio/custos'
 import { comPedagio, pedagioPorEixo } from '../dominio/rota'
-import type { Caminhao, ConsultaRota, OpcaoRota, RotaViagem } from '../dominio/tipos'
+import type { Caminhao, ConsultaRota, Dados, OpcaoRota, RotaViagem } from '../dominio/tipos'
 import { MapaGrande, Miniatura } from '../mapa'
 import { Janela, nu, rs, rs2, tempo, useApp } from '../ui'
 
 export const nomeRota = (o: OpcaoRota) => (o.vias ? `${o.nome}, ${o.vias}` : o.nome).slice(0, 80)
 export const paraViagem = (o: OpcaoRota, viagem_id: string): RotaViagem => ({ viagem_id, nome: nomeRota(o), km: o.km, minutos: o.minutos, tem_pedagio: o.temPedagio, linha: o.linha })
 
+/** Rotas da mais barata para a mais cara, com diesel e pedágio deste caminhão. */
+export const porCusto = (d: Dados, cam: Caminhao, rotas: OpcaoRota[], porEixo: number | null) => compararRotas(comPedagio(rotas, porEixo, cam.eixos), consumoDe(cam, d.lancamentos.filter(l => l.caminhao_id === cam.id)), d.parametros.preco_diesel)
+
 /** Busca as rotas do caminhão e mostra a mais barata primeiro. */
 export function Comparar({ cam, origem, destino, acao, escolher }: { cam: Caminhao; origem: string; destino: string; acao?: string; escolher?: (o: OpcaoRota) => Promise<void> | void }) {
   const { api, d } = useApp(), [r, setR] = useState<ConsultaRota | null>(null), [erro, setErro] = useState(''), [i, setI] = useState(0), [ab, setAb] = useState(false), [indo, setIndo] = useState(false), [n, setN] = useState(0)
   useEffect(() => { let vivo = true; setErro(''); setR(null); setI(0); api.rotas(origem, destino, cam).then(x => { if (vivo) setR(x) }, e => { if (vivo) setErro((e as Error).message) }); return () => { vivo = false } }, [origem, destino, cam.id, n]) // eslint-disable-line
   const consumo = consumoDe(cam, d.lancamentos.filter(l => l.caminhao_id === cam.id)), hist = useMemo(() => pedagioPorEixo(d, origem, destino), [d, origem, destino])
-  const ord = useMemo(() => r && compararRotas(comPedagio(r.rotas, hist?.valor ?? null, cam.eixos), consumo, d.parametros.preco_diesel), [r, hist, consumo, cam, d])
+  const ord = useMemo(() => r && porCusto(d, cam, r.rotas, hist?.valor ?? null), [r, hist, cam, d])
   if (erro) return <div className="pilha"><p className="erro" role="alert">{erro}</p><button type="button" className="bt" onClick={() => setN(n + 1)}>Tentar de novo</button></div>
   if (!r || !ord) return <div className="pilha" role="status"><div className="recorte esqueleto" style={{ height: 190 }} /><p className="suave"><span className="gira" /> Calculando o caminho para o caminhão</p></div>
   const certas = ord.filter(x => !x.incerto), eco = certas.length > 1 ? certas.at(-1)!.custo - certas[0].custo : 0, max = Math.max(...ord.map(x => x.custo), 1), sel = ord[i], tit = `${r.de} a ${r.para}`

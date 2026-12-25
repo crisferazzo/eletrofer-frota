@@ -4,6 +4,8 @@ import { Info } from '../ajuda'
 import { arredonda, fretesDe } from '../dominio/custos'
 import type { FormaPagamento, Frete, Pagador, Viagem } from '../dominio/tipos'
 import { Campo, Icone, Num, Seg, dt, escreve, ler, rs2, useApp, useForm } from '../ui'
+import { Cidade } from '../cidade'
+import { escreveTrecho, partesDoTrecho, trechos } from '../dominio/cidades'
 import { Acertar, Formas, nomeForma } from './acerto'
 import { Escolha, ordena, type Item } from './oficina'
 
@@ -14,30 +16,34 @@ export interface LinhaFrete { id: string; trecho: string; peso: string; valorT: 
 export const linhaFrete = (f?: Frete, valor = '', cliente: Item | null = null, vale = ''): LinhaFrete => ({ id: f?.id ?? crypto.randomUUID(), trecho: f?.trecho ?? '', peso: escreve(f?.peso_t), valorT: escreve(f?.valor_t), valor: escreve(f?.valor) || valor, vale: f?.vale_pedagio ? escreve(f.vale_pedagio) : vale, cliente, vence: f?.vencimento ?? '', forma: f?.forma_pagamento ?? '', recebido: f?.recebido_por ?? 'empresa', visivel: f?.visivel_motorista ?? false })
 /** Peso e R$/t preenchidos mandam no total. */
 const total = (x: LinhaFrete) => { const p = ler(x.peso), t = ler(x.valorT); return p > 0 && t > 0 ? arredonda(p * t) : null }
-const vazia = (x: LinhaFrete) => ![x.trecho, x.peso, x.valorT, x.valor, x.vale].some(t => t.trim())
+/** Com um frete só, o trecho é o da viagem e não precisa ser repetido. Texto livre, de antes, fica como está. */
+const textoTrecho = (t: string, auto: [string, string], varios: boolean) => t.trim() && !partesDoTrecho(t) ? t.trim() : varios || t.trim() ? escreveTrecho(auto) : ''
+const vazia = (x: LinhaFrete) => ![x.trecho.replace('→', ''), x.peso, x.valorT, x.valor, x.vale].some(t => t.trim())
 
-export function lerFretes(xs: LinhaFrete[], viagem_id: string): Frete[] {
-  return xs.filter(x => !vazia(x)).map((x, ordem, todos) => {
+export function lerFretes(xs: LinhaFrete[], viagem_id: string, origem: string, destino: string): Frete[] {
+  const usados = xs.filter(x => !vazia(x)), ts = trechos(usados.map(x => x.trecho), origem, destino)
+  return usados.map((x, ordem, todos) => {
     const qual = todos.length > 1 ? ` do frete ${ordem + 1}` : ' do frete'
     const num = (t: string, nome: string, min: number, max: number) => { const n = ler(t); if (!(n >= min && n <= max)) throw new Error(`Confira ${nome}${qual}.`); return n }
     const peso_t = x.peso.trim() ? num(x.peso, 'o peso', .001, 99) : null, valor_t = x.valorT.trim() ? num(x.valorT, 'o valor por tonelada', .01, 1e6) : null
     if (valor_t && !peso_t) throw new Error(`Informe o peso${qual} para usar o valor por tonelada.`)
-    return { id: x.id, viagem_id, trecho: x.trecho.trim() || null, peso_t, valor_t, valor: total(x) ?? num(x.valor, 'o valor', 0, 1e8), vale_pedagio: x.vale.trim() ? num(x.vale, 'o vale-pedágio', 0, 1e6) : 0, forma_pagamento: (x.forma || null) as FormaPagamento | null, recebido_por: x.recebido, visivel_motorista: x.visivel, ordem, cliente_id: x.cliente?.id ?? null, vencimento: x.vence || null }
+    return { id: x.id, viagem_id, trecho: textoTrecho(x.trecho, ts[ordem], todos.length > 1) || null, peso_t, valor_t, valor: total(x) ?? num(x.valor, 'o valor', 0, 1e8), vale_pedagio: x.vale.trim() ? num(x.vale, 'o vale-pedágio', 0, 1e6) : 0, forma_pagamento: (x.forma || null) as FormaPagamento | null, recebido_por: x.recebido, visivel_motorista: x.visivel, ordem, cliente_id: x.cliente?.id ?? null, vencimento: x.vence || null }
   })
 }
 
-export function EditorFretes({ xs, muda }: { xs: LinhaFrete[]; muda(f: (a: LinhaFrete[]) => LinhaFrete[]): void }) {
-  const { d } = useApp(), [aberto, setAberto] = useState(xs.length === 1 ? xs[0].id : ''), soma = xs.reduce((s, x) => s + (total(x) ?? (ler(x.valor) || 0)), 0)
+export function EditorFretes({ xs, muda, origem, destino }: { xs: LinhaFrete[]; origem: string; destino: string; muda(f: (a: LinhaFrete[]) => LinhaFrete[]): void }) {
+  const { d } = useApp(), [aberto, setAberto] = useState(xs.length === 1 ? xs[0].id : ''), soma = xs.reduce((s, x) => s + (total(x) ?? (ler(x.valor) || 0)), 0), ts = trechos(xs.map(x => x.trecho), origem, destino)
   const inclui = () => { const n = linhaFrete(); muda(a => [...a, n]); setAberto(n.id) }
   return <section className="fretes"><div className="linha entre"><h3>Fretes da viagem</h3>{xs.length > 1 && <b className="num">{rs2(soma)}</b>}</div>
     {xs.map((x, i) => {
       const liga = (k: Exclude<keyof LinhaFrete, 'cliente'>) => ({ id: `fr-${k}-${i}`, value: k === 'valor' && total(x) != null ? escreve(total(x)) : String(x[k]), onChange: (e: { target: { value: string } }) => muda(a => a.map(y => y.id === x.id ? { ...y, [k]: e.target.value } : y)) })
-      const por = (o: Partial<LinhaFrete>) => muda(a => a.map(y => y.id === x.id ? { ...y, ...o } : y)), on = aberto === x.id
+      const por = (o: Partial<LinhaFrete>) => muda(a => a.map(y => y.id === x.id ? { ...y, ...o } : y)), on = aberto === x.id, livre = !!x.trecho.trim() && !partesDoTrecho(x.trecho), lado = x.trecho ? partesDoTrecho(x.trecho) ?? ['', ''] : ts[i], nomeia = textoTrecho(x.trecho, ts[i], true)
       return <div className="frete" key={x.id}>
-        {xs.length > 1 && <button type="button" className="fila via" aria-expanded={on} onClick={() => setAberto(on ? '' : x.id)}><div><h3>{x.trecho || `Frete ${i + 1}`}</h3></div><b className="num">{rs2(total(x) ?? (ler(x.valor) || 0))}</b></button>}
+        {xs.length > 1 && <button type="button" className="fila via" aria-expanded={on} onClick={() => setAberto(on ? '' : x.id)}><div><h3>{nomeia || `Frete ${i + 1}`}</h3></div><b className="num">{rs2(total(x) ?? (ler(x.valor) || 0))}</b></button>}
         <div className={'dobra' + (on || xs.length === 1 ? ' aberta' : '')}><div className="pilha">
           <Escolha r="Cliente" dica="Buscar ou incluir" itens={ordena(d.clientes)} todos={d.clientes} v={x.cliente} muda={cliente => por({ cliente })} incluir="s" />
-          <Campo r="Trecho ou carga (opcional)"><input {...liga('trecho')} placeholder="Curitiba → São Paulo" /></Campo>
+          {livre ? <Campo r="Trecho deste frete"><input {...liga('trecho')} /></Campo> : (xs.length > 1 || x.trecho) && <><div className="duas"><Cidade id={`fr-de-${i}`} r="Carrega em" v={lado[0]} muda={a => por({ trecho: `${a} → ${lado[1]}` })} /><Cidade id={`fr-para-${i}`} r="Entrega em" v={lado[1]} muda={b => por({ trecho: `${lado[0]} → ${b}` })} /></div>
+            <p className="suave p">Preenchido pelo caminho da viagem. Mude só se este frete for para outra cidade.</p></>}
           <div className="duas"><Campo r="Peso (toneladas)"><Num {...liga('peso')} /></Campo><Campo r="Valor por tonelada"><Num {...liga('valorT')} rs /></Campo>
             <Campo r="Valor do frete" dica={total(x) != null ? 'Peso × valor por tonelada.' : 'Ou preencha peso e valor por tonelada.'}><Num {...liga('valor')} rs /></Campo>
             <Campo r="Vale-pedágio" i={<Info k="vale_pedagio" />}><Num {...liga('vale')} rs /></Campo></div>
@@ -47,7 +53,7 @@ export function EditorFretes({ xs, muda }: { xs: LinhaFrete[]; muda(f: (a: Linha
           {xs.length > 1 && <div><button type="button" className="bt" onClick={() => muda(a => a.filter(y => y.id !== x.id))}>Remover este frete</button></div>}
         </div></div></div>
     })}
-    <div><button type="button" className="bt" onClick={inclui}><Icone n="mais" />Incluir outro frete</button></div></section>
+    <div><button type="button" className="bt" onClick={inclui}><Icone n="mais" />Incluir outro frete</button><p className="suave p" style={{ marginTop: 8 }}>Use quando a viagem leva carga de mais de um cliente ou volta carregada.</p></div></section>
 }
 
 /* Consulta: fretes, adiantamentos e acerto dentro do detalhe da viagem. */

@@ -90,7 +90,7 @@ function Decisoes({ m, abre }: { m: M; abre: Abre }) {
     ...(o && o.gasto > o.reserva ? [{ v: o.gasto - o.reserva, i: 'mecanica', t: `Rever a oficina do ${o.c.placa}`, s: `${rs(o.gasto)}, reserva ${rs(o.reserva)}`, a: o.reserva / o.gasto, ir: () => abre({ tema: 'oficina' as const }) }] : []),
     ...(fin ? [{ v: -fin.lucro, i: 'painel', t: `${fin.c.placa} não paga a parcela`, s: `Sobram ${rs(fin.lucro + fin.g.financiamento)} de ${rs(fin.g.financiamento)}`, a: Math.max(0, 1 + fin.lucro / fin.g.financiamento), ir: () => abre({ cam: fin.k }) }] : []),
   ].sort((a, b) => b.v - a.v)
-  return <section className="dec"><T k="decisoes" t="O que fazer" />{!l.length && <p className="papel suave">Nada pendente no período.</p>}{l.map((x, i) => <button key={x.t} className="toque" style={{ animationDelay: i * 50 + 'ms' }} onClick={x.ir}><span className="anel" style={{ '--a': x.a } as CSSProperties}><Icone n={x.i} /></span><div><h3>{x.t}</h3><p className="p suave">{x.s}</p></div><b className="num">{rs(x.v)}</b></button>)}{l.length > 1 && <p className="p suave">Os valores se sobrepõem. Não some um com o outro.</p>}</section>
+  return <section className="dec"><T k="decisoes" t="O que fazer" />{!l.length && <p className="papel suave">Nada pendente no período.</p>}{l.map((x, i) => <button key={x.t} className="toque" style={{ animationDelay: i * 12 + 'ms' }} onClick={x.ir}><span className="anel" style={{ '--a': x.a } as CSSProperties}><Icone n={x.i} /></span><div><h3>{x.t}</h3><p className="p suave">{x.s}</p></div><b className="num">{rs(x.v)}</b></button>)}{l.length > 1 && <p className="p suave">Os valores se sobrepõem. Não some um com o outro.</p>}</section>
 }
 
 /* 3. Mapa: rota x caminhão, a cor é a margem */

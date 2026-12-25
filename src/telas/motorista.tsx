@@ -9,6 +9,7 @@ import type { Lancamento, Pagador, TipoLancamento, Viagem } from '../dominio/tip
 import { hoje } from '../dados/api'
 import { RotaCartao } from '../mapa'
 import { Campo, Icone, Janela, Nav, Num, Seg, dt, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
+import { Cidade } from '../cidade'
 import { Veiculo } from '../veiculo'
 import { CaixaAvisos, ConviteAvisos } from '../avisos'
 import { Cabecalho } from '../cabecalho'
@@ -114,13 +115,13 @@ function Rota() {
   const { api, d, fazer } = useApp(), { atual, cam, proximas } = useMeu(), v = atual ?? proximas[0], r = d.rotas.find(x => x.viagem_id === v?.id)
   const f = useForm({ origem: v?.origem ?? '', destino: v?.destino ?? '' }), [q, setQ] = useState<{ o: string; d: string; n: number } | null>(null), [erro, setErro] = useState(''), [outra, setOutra] = useState(false)
   const igual = (a: string, b: string) => semAcento(cidade(a)) === semAcento(cidade(b)), daViagem = !!v && !!q && igual(q.o, v.origem) && igual(q.d, v.destino)
-  const buscar = () => { try { const o = f.txt('origem', 'Saída'), de = f.txt('destino', 'Destino'); setErro(''); setQ({ o, d: de, n: (q?.n ?? 0) + 1 }) } catch (e) { setErro((e as Error).message) } }
+  const buscar = () => { try { const o = f.txt('origem', 'Cidade de saída'), de = f.txt('destino', 'Cidade de destino'); setErro(''); setQ({ o, d: de, n: (q?.n ?? 0) + 1 }) } catch (e) { setErro((e as Error).message) } }
   if (!cam) return <p className="nota">Você precisa de um caminhão atribuído para comparar rotas.</p>
   return <>
     <h1>Rota</h1>
     {v && r && <section className="papel pilha"><div><h2>{v.destino}</h2><p className="suave p">{v === atual ? 'Viagem de agora' : `Sai ${dt(v.data_saida)}`}</p></div><RotaCartao rota={r} viagem={v.id} titulo={`${cidade(v.origem)} a ${cidade(v.destino)}`} caminhao={v.caminhao_id} h={220} /></section>}
     {v && r && <CartaoDiesel v={v} />}
-    {r && !outra ? <button className="bt" onClick={() => setOutra(true)}>Comparar outro caminho</button> : <form className="papel pilha" onSubmit={e => { e.preventDefault(); buscar() }}><div><h2>Qual caminho sai mais barato?</h2><p className="suave p" style={{ marginTop: 4 }}>A conta usa a altura, o peso e o consumo do seu caminhão.</p></div><Campo r="Saída"><input {...f.liga('origem')} placeholder="Cidade, UF" /></Campo><Campo r="Destino"><input {...f.liga('destino')} placeholder="Cidade, UF" /></Campo>{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">Comparar rotas</button></form>}
+    {r && !outra ? <button className="bt" onClick={() => setOutra(true)}>Comparar outro caminho</button> : <form className="papel pilha" onSubmit={e => { e.preventDefault(); buscar() }}><div><h2>Qual caminho sai mais barato?</h2><p className="suave p" style={{ marginTop: 4 }}>A conta usa a altura, o peso e o consumo do seu caminhão.</p></div><Cidade id="f-origem" r="Cidade de saída" v={f.v.origem} muda={x => f.setV(a => ({ ...a, origem: x }))} /><Cidade id="f-destino" r="Cidade de destino" v={f.v.destino} muda={x => f.setV(a => ({ ...a, destino: x }))} />{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">Comparar rotas</button></form>}
     {q && <section className="papel"><Comparar key={q.n} cam={cam} origem={q.o} destino={q.d} acao="Usar nesta viagem" escolher={daViagem ? async o => { await fazer(() => api.escolherRota(paraViagem(o, v!.id)), 'Rota escolhida'); setQ(null); setOutra(false); scrollTo({ top: 0, behavior: 'smooth' }) } : undefined} /></section>}
   </>
 }
