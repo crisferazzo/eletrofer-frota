@@ -1,15 +1,22 @@
-import { FORMAS, type Aviso, type Dados, type Frete, type Lancamento, type OpcaoRota, type Papel, type Sessao, type Viagem } from '../dominio/tipos'
+import { FORMAS, type Aviso, type Dados, type Frete, type Lancamento, type Papel, type PostoMapa, type RotaViagem, type Sessao, type Viagem } from '../dominio/tipos'
 import { deEvento, doDia, type Evento, type NovoAviso } from '../dominio/avisos'
 import { acertar, valorParcela } from '../dominio/custos'
+import { decodifica, distKm, onde, type Alerta, type Ponto } from '../dominio/rota'
 import { hoje, vazio, type Api } from './api'
 import type { EstadoPush } from './aparelho'
-import { anotar } from './fila'
+import { anotar, anotarPosto } from './fila'
+import { ROTAS } from './rotas-demo'
 
 // Dados fictícios. Semente fixa: a demonstração é sempre igual, com datas relativas a hoje.
 let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
 const entre = (a: number, b: number) => a + rnd() * (b - a)
 const frete = (viagem_id: string, valor: number, o: Partial<Frete> = {}): Frete => ({ id: 'f' + viagem_id + (o.ordem ?? 0), viagem_id, trecho: null, peso_t: null, valor_t: null, valor, vale_pedagio: 0, forma_pagamento: null, recebido_por: 'empresa', visivel_motorista: false, ordem: 0, ...o })
 const dia = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE') }
+
+const plano = (t: string) => t.split(',')[0].trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** Ponto a tantos por cento do caminho. */
+const noKm = (linha: string, parte: number): Ponto => { const ps = decodifica(linha), alvo = onde(ps, ps[0]).faltaKm * parte; let km = 0; for (let i = 1; i < ps.length; i++) { km += distKm(ps[i - 1], ps[i]); if (km >= alvo) return ps[i] } return ps.at(-1)! }
+const guardaRota = (d: Dados, r: RotaViagem) => { d.rotas = d.rotas.filter(x => x.viagem_id !== r.viagem_id).concat({ ...r, postos: [.07, .16, .27, .36, .49, .58, .69, .78, .9].map((k): PostoMapa => ['Posto', ...noKm(r.linha, k)]) }) }
 
 function criar(): Dados {
   const d = vazio(); d.parametros = { dias_operacao_ano: 264, preco_diesel: 6.12, margem_alvo_pct: 15 }
@@ -26,7 +33,7 @@ function criar(): Dados {
   })
   d.acessos.push({ email: 'admin@exemplo.com', papel: 'admin', motorista_id: null, ativo: true })
   frota.forEach(([placa, modelo, ano, eixos, kml, ipva, seguro, pneus, man], i) => {
-    d.caminhoes.push({ id: 'c' + i, placa, modelo, ano, eixos, km_atual: 0, consumo_kml: kml, altura_m: i < 2 ? 4.2 : 3.6, largura_m: 2.6, comprimento_m: i < 2 ? 18.6 : 10.5, peso_kg: [41500, 41500, 23000, 23000, 23000, 10700][i], ativo: true, tanque_litros: [900, 900, 720, 720, 720, 400][i], revisao_cada_km: 40000, revisao_ultima_km: null })
+    d.caminhoes.push({ id: 'c' + i, placa, modelo, ano, eixos, km_atual: 0, consumo_kml: kml, altura_m: i < 2 ? 4.2 : 3.6, largura_m: 2.6, comprimento_m: i < 2 ? 18.6 : 10.5, peso_kg: [41500, 41500, 23000, 23000, 23000, 10700][i], ativo: true, cor: ['#c3161c', '#14284f', '#f4f5f6', '#b9bdc2', '#f2b705', '#1c5fc4'][i], carroceria: (['prancha', 'sider', 'guindaste', 'carga_seca', 'basculante', 'bau'] as const)[i], cabine: null, tanque_litros: [900, 900, 720, 720, 720, 400][i], revisao_cada_km: 40000, revisao_ultima_km: null })
     ;([['licenciamento', 40 + i * 47], ['seguro', [96, 21, 200, 140, 5, 260][i]], ['tacografo', 90 + i * 60]] as const).forEach(([tipo, n]) => d.documentos.push({ caminhao_id: 'c' + i, tipo, validade: dia(n) }))
     d.caminhaoCustos.push({ caminhao_id: 'c' + i, ipva_anual: ipva, seguro_anual: seguro, outros_anual: 2400, pneus_valor_jogo: pneus, pneus_vida_km: 95000, manutencao_km: man })
     d.atribuicoes.push({ id: 'a' + i, caminhao_id: 'c' + i, motorista_id: 'm' + i, inicio: dia(-300), fim: null })
@@ -84,7 +91,7 @@ function criar(): Dados {
     frete(at.id, 1240, { trecho: 'Registro → Curitiba', forma_pagamento: 'dinheiro', recebido_por: 'motorista', visivel_motorista: true, ordem: 2 }))
   d.adiantamentos.push({ id: 'ad1', viagem_id: at.id, data: at.data_saida, valor: 800, forma_pagamento: 'pix' })
   add({ caminhao_id: at.caminhao_id, motorista_id: at.motorista_id, viagem_id: at.id, tipo: 'pedagio', data: at.data_saida, valor: 142.6, descricao: 'BR-116' })
-  add({ caminhao_id: at.caminhao_id, motorista_id: at.motorista_id, viagem_id: at.id, tipo: 'combustivel', data: at.data_saida, valor: 1836, litros: 300, km: at.km_inicial, tanque_cheio: false, descricao: 'Posto BR-376', vencimento: dia(12) })
+  add({ caminhao_id: at.caminhao_id, motorista_id: at.motorista_id, viagem_id: at.id, tipo: 'combustivel', data: at.data_saida, valor: 612, litros: 100, km: at.km_inicial, tanque_cheio: false, descricao: 'Posto BR-376', vencimento: dia(12) })
   nova(2, 'em_andamento', 1, 0, 2, 2700, 'Andaimes'); nova(4, 'planejada', 5, 2, 3, 4300, 'Betoneiras')
   // Os acertos antigos saem da mesma conta que o app faz; o mais recente do primeiro motorista espera a confirmação dele
   for (const a of d.acertos) { const v = d.viagens.find(x => x.id === a.viagem_id)!, { comissaoPct, ...c } = acertar(v, d); Object.assign(a, c, { comissao_pct: comissaoPct }) }
@@ -95,9 +102,15 @@ function criar(): Dados {
   add({ caminhao_id: 'c1', motorista_id: 'm1', tipo: 'pneus', data: dia(-24), valor: 3150, descricao: 'Pneus, 2ª de 2', vencimento: dia(6) })
   const dup = d.lancamentos.filter(l => l.caminhao_id === 'c2' && l.tipo === 'combustivel').at(-1)!
   add({ caminhao_id: 'c2', motorista_id: 'm2', tipo: 'combustivel', data: dup.data, valor: dup.valor, litros: dup.litros, km: dup.km, descricao: dup.descricao })
+  // Postos fictícios em pontos reais das rotas. O caminhão da viagem em andamento saiu com menos de meio tanque.
+  const postos: [string, string, number, number, number, number][] = [['Posto da base', 'São Paulo, SP', .004, 6.12, 5, 14], ['Posto Serra Verde', 'São Paulo, SP', .2, 6.34, 9, 4], ['Auto Posto Ribeira', 'São Paulo, SP', .43, 5.79, 3, 7], ['Posto Três Irmãos', 'São Paulo, SP', .74, 6.49, 12, 2], ['Posto Boa Parada', 'São Paulo, SP', .93, 5.69, 6, 3], ['Posto Beira Mar', 'Florianópolis, SC', .55, 5.95, 4, 5], ['Posto do Planalto', 'Londrina, PR', .5, 5.88, 8, 3], ['Posto Campos Novos', 'Ponta Grossa, PR', .6, 6.05, 60, 1]]
+  postos.forEach(([nome, destino, parte, preco, ha, n], i) => { const [lat, lon] = noKm(ROTAS[destino][0][2], parte); d.postos.push({ id: 'po' + i, nome, lat, lon, ativo: true, preco, em: dia(-ha), n }) })
+  d.lancamentos.filter(l => l.tipo === 'combustivel').forEach((l, i) => { l.posto_id = ['po0', 'po2', 'po0', 'po1', 'po5'][i % 5]; l.descricao = d.postos.find(p => p.id === l.posto_id)!.nome })
+  for (const v of d.viagens) if (v.status === 'em_andamento') { const [km, minutos, linha, vias] = ROTAS[v.destino][0]; guardaRota(d, { viagem_id: v.id, nome: `Principal, ${vias}`, km, minutos, tem_pedagio: true, linha }) }
+  Object.assign(d.caminhoes[0], { medidor_km: d.caminhoes[0].km_atual, medidor_litros: 260, medidor_em: new Date().toISOString() })
   return d
 }
-const CH = 'frota-demo9-' + hoje()
+const CH = 'frota-demo11-' + hoje()
 let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
 let sessao: Sessao | null = null
 // Avisos de cada pessoa, com as mesmas regras do servidor
@@ -140,7 +153,7 @@ export const api: Api = {
     // Mesmo recorte que as regras do banco aplicam ao motorista
     const m = q.motorista_id, vs = d.viagens.filter(v => v.motorista_id === m), at = d.atribuicoes.filter(a => a.motorista_id === m)
     const meus = new Set(vs.map(v => v.id)), cargas = d.fretes.filter(f => meus.has(f.viagem_id)).map(({ id, viagem_id, trecho, peso_t, visivel_motorista: ve, ...f }) => ({ id, viagem_id, trecho, peso_t, valor: ve ? f.valor : null, valor_t: ve ? f.valor_t : null, forma_pagamento: ve ? f.forma_pagamento : null, vale_pedagio: ve ? f.vale_pedagio : null }))
-    return { ...vazio(), avisos: d.avisos, avisosOff: d.avisosOff, cargas, guiaVisto: d.guiaVisto, acertos: d.acertos.filter(a => a.motorista_id === m).map(({ frete: _f, comissao_pct: _c, ...a }) => a), adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
+    return { ...vazio(), postos: d.postos, rotas: d.rotas.filter(r => vs.some(v => v.id === r.viagem_id && (v.status === 'planejada' || v.status === 'em_andamento'))), avisos: d.avisos, avisosOff: d.avisosOff, cargas, guiaVisto: d.guiaVisto, acertos: d.acertos.filter(a => a.motorista_id === m).map(({ frete: _f, comissao_pct: _c, ...a }) => a), adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
   },
   salvarMotorista: (m, c, email) => muda(() => {
     por(dados.motoristas, m, x => x.id === m.id); por(dados.motoristaCustos, c, x => x.motorista_id === m.id)
@@ -148,7 +161,7 @@ export const api: Api = {
   }),
   async salvarCaminhao(c, k, f, docs) {
     if (dados.caminhoes.some(x => x.placa === c.placa && x.id !== c.id)) throw new Error('Já existe um caminhão com essa placa.')
-    await muda(() => { por(dados.caminhoes, c, x => x.id === c.id); por(dados.caminhaoCustos, k, x => x.caminhao_id === c.id)
+    await muda(() => { por(dados.caminhoes, { ...dados.caminhoes.find(x => x.id === c.id), ...c }, x => x.id === c.id); por(dados.caminhaoCustos, k, x => x.caminhao_id === c.id)
       dados.financiamentos = dados.financiamentos.filter(x => x.caminhao_id !== c.id); if (f) dados.financiamentos.push(f); dados.documentos = dados.documentos.filter(x => x.caminhao_id !== c.id).concat(docs) })
   },
   atribuir: (c, m) => muda(() => {
@@ -156,7 +169,9 @@ export const api: Api = {
     dados.atribuicoes.forEach(a => { if (!a.fim && (a.caminhao_id === c || a.motorista_id === m)) a.fim = hoje() })
     if (m) dados.atribuicoes.push({ id: crypto.randomUUID(), caminhao_id: c, motorista_id: m, inicio: hoje(), fim: null })
   }),
-  salvarViagem: (v, fretes) => muda(() => {
+  salvarViagem: (v, fretes, rota) => muda(() => {
+    const a = dados.viagens.find(x => x.id === v.id); if (a && (a.origem !== v.origem || a.destino !== v.destino || a.caminhao_id !== v.caminhao_id)) dados.rotas = dados.rotas.filter(x => x.viagem_id !== v.id)
+    if (rota) guardaRota(dados, rota)
     if (!v.numero) v = { ...v, numero: Math.max(0, ...dados.viagens.map(x => x.numero)) + 1 }
     const antes = new Map(dados.fretes.map(f => [f.id, f]))
     por(dados.viagens, v, x => x.id === v.id); dados.fretes = dados.fretes.filter(f => f.viagem_id !== v.id)
@@ -181,8 +196,9 @@ export const api: Api = {
   salvarPaineis: (email, paineis) => muda(() => { Object.assign(dados.acessos.find(a => a.email === email)!, { paineis }) }),
   async salvarPrestador(p) { if (dados.prestadores.some(x => x.id !== p.id && x.nome.toLowerCase() === p.nome.toLowerCase())) throw new Error('Já existe um cadastro com esse nome.'); await muda(() => por(dados.prestadores, p, x => x.id === p.id)) },
   async salvarServico(p) { if (dados.servicos.some(x => x.id !== p.id && x.nome.toLowerCase() === p.nome.toLowerCase())) throw new Error('Já existe um cadastro com esse nome.'); await muda(() => por(dados.servicos, p, x => x.id === p.id)) },
-  lancar: (l, foto, oficina) => muda(() => {
-    if (oficina) anotar(dados, l, oficina)
+  lancar: (l, foto, junto) => muda(() => {
+    if (junto?.oficina) anotar(dados, l, junto.oficina)
+    if (junto?.posto) { l = { ...l, posto_id: junto.posto.id }; anotarPosto(dados, l, junto.posto) }
     dados.lancamentos.unshift(l); if (foto && l.comprovante) fotos.set(l.comprovante, URL.createObjectURL(foto))
     const c = dados.caminhoes.find(x => x.id === l.caminhao_id)!; if (l.km && l.km > c.km_atual && l.km - c.km_atual < 10000) c.km_atual = l.km
   }),
@@ -201,14 +217,19 @@ export const api: Api = {
   async lerAvisos() { caixa.get(sessao!.userId)?.forEach(a => { a.lido_em ??= hoje() }) },
   async silenciarAvisos(g) { calados.set(sessao!.userId, g) },
   async linkComprovante(p) { return fotos.get(p) ?? null },
-  async rotas(o, de, c): Promise<OpcaoRota[]> {
-    await new Promise(r => setTimeout(r, 500))
-    const v = dados.viagens.find(x => x.origem === o && x.destino === de)
-    const km = v?.km_previsto ?? 150 + [...(o + de)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 700
-    const ped = (km * .066) * c.eixos, m = (k: number, vel: number) => Math.round(k / vel * 60)
-    return [
-      { nome: 'Rodovia principal', km, minutos: m(km, 68), pedagio: Math.round(ped), temPedagio: true, caminhao: true },
-      { nome: 'Rodovia alternativa', km: Math.round(km * 1.07), minutos: m(km * 1.07, 62), pedagio: Math.round(ped * .42), temPedagio: true, caminhao: true },
-      { nome: 'Sem pedágio', km: Math.round(km * 1.24), minutos: m(km * 1.24, 52), pedagio: 0, temPedagio: false, caminhao: false }]
+  async rotas(o, de, c) {
+    await new Promise(r => setTimeout(r, 900))
+    const para = Object.keys(ROTAS).find(k => plano(k) === plano(de))
+    if (plano(o) !== 'curitiba' || !para) throw new Error(`Na demonstração, as rotas saem de Curitiba para ${Object.keys(ROTAS).map(k => k.split(',')[0]).join(', ')}.`)
+    return { de: 'Curitiba, PR', para, semMedidas: !c.altura_m || !c.peso_kg, rotas: ROTAS[para].map(([km, minutos, linha, vias], i) => ({ nome: i ? 'Menos pedágio' : 'Principal', vias, km, minutos, temPedagio: true, kmPedagio: Math.round(km * (i ? .3 : .8)), kmTerra: 0, pedagio: null, linha })) }
+  },
+  salvarPosto: p => muda(() => por(dados.postos, p, x => x.id === p.id)),
+  informarTanque: (id, km, litros) => muda(() => { const c = dados.caminhoes.find(x => x.id === id)!; Object.assign(c, { medidor_km: km, medidor_litros: litros, medidor_em: new Date().toISOString(), km_atual: Math.max(c.km_atual, km) }) }),
+  escolherRota: r => muda(() => guardaRota(dados, r)),
+  async transito(linha, pos) {
+    await new Promise(r => setTimeout(r, 700))
+    const ps = decodifica(linha), feito = pos ? onde(ps, pos).feito : 0, total = onde(ps, ps[0]).faltaKm
+    const em = (k: number, a: Omit<Alerta, 'km' | 'ponto'>) => k > feito ? [{ ...a, km: Math.round((k - feito) * total), ponto: ps[Math.floor(k * (ps.length - 1))] }] : []
+    return { atraso: feito < .4 ? 22 : 6, alertas: [...em(.4, { tipo: 'acidente', titulo: 'Acidente', atraso: 16 }), ...em(.72, { tipo: 'obra', titulo: 'Obra na pista', atraso: 6 })] }
   },
 }

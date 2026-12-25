@@ -1,4 +1,5 @@
-import type { Acesso, AcertoFechado, Adiantamento, Cliente, Documento, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, Motorista, MotoristaCustos, Oficina, OpcaoRota, PainelId, Papel, Parametros, Prestador, Servico, Sessao, Viagem } from '../dominio/tipos'
+import type { Acesso, AcertoFechado, Adiantamento, Cliente, Documento, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, Motorista, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Parametros, Posto, PostoNovo, Prestador, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
+import type { Ponto, Transito } from '../dominio/rota'
 import type { EstadoPush } from './aparelho'
 
 export interface Api {
@@ -15,7 +16,7 @@ export interface Api {
   salvarCaminhao(c: Caminhao, k: CaminhaoCustos, f: Financiamento | null, docs: Documento[]): Promise<void>
   atribuir(caminhao: string, motorista: string | null): Promise<void>
   /** A lista substitui os fretes da viagem. O que já foi recebido não muda por aqui. */
-  salvarViagem(v: Viagem, fretes: Frete[]): Promise<void>
+  salvarViagem(v: Viagem, fretes: Frete[], rota?: RotaViagem): Promise<void>
   mostrarFrete(id: string, visivel: boolean): Promise<void>
   salvarAdiantamento(a: Adiantamento): Promise<void>
   excluirAdiantamento(id: string): Promise<void>
@@ -38,7 +39,7 @@ export interface Api {
   salvarPrestador(p: Prestador): Promise<void>
   salvarServico(s: Servico): Promise<void>
   /** Estas quatro funcionam sem sinal: entram na fila do aparelho e seguem quando a internet volta. */
-  lancar(l: Lancamento, foto: Blob | null, oficina?: Oficina): Promise<void>
+  lancar(l: Lancamento, foto: Blob | null, junto?: { oficina?: Oficina; posto?: PostoNovo }): Promise<void>
   iniciarViagem(id: string, km: number): Promise<void>
   concluirViagem(id: string, km: number): Promise<void>
   sincronizar(): Promise<number>
@@ -52,8 +53,14 @@ export interface Api {
   lerAvisos(): Promise<void>
   silenciarAvisos(grupos: string[]): Promise<void>
   linkComprovante(caminho: string): Promise<string | null>
-  rotas(origem: string, destino: string, c: Caminhao): Promise<OpcaoRota[]>
+  rotas(origem: string, destino: string, c: Caminhao): Promise<ConsultaRota>
+  salvarPosto(p: Posto): Promise<void>
+  /** O que o motorista leu no marcador. */
+  informarTanque(caminhao: string, km: number, litros: number): Promise<void>
+  escolherRota(r: RotaViagem): Promise<void>
+  /** null: os alertas não foram ligados neste app. A resposta não pode ser guardada. */
+  transito(linha: string, pos: Ponto | null, caminhao: string): Promise<Transito | null>
 }
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const hoje = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do aparelho
-export const vazio = (): Dados => ({ motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })
+export const vazio = (): Dados => ({ motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })

@@ -9,7 +9,7 @@ export const configurado = Boolean(url && chave)
 const sb = createClient(url || 'http://localhost', chave || 'x', {
   auth: { flowType: 'pkce' },
   // Sinal fraco: desiste em 15 s e deixa a fila cuidar. Fotos ganham mais tempo.
-  global: { fetch: (u, o) => fetch(u, { ...o, signal: o?.signal ?? AbortSignal.timeout(String(u).includes('/storage/') ? 60000 : 15000) }) },
+  global: { fetch: (u, o) => fetch(u, { ...o, signal: o?.signal ?? AbortSignal.timeout(String(u).includes('/storage/') ? 60000 : String(u).includes('/functions/') ? 45000 : 15000) }) },
 })
 
 const CACHE = 'frota:dados', QUEM = 'frota:sessao'
@@ -57,6 +57,11 @@ async function enviar(a: Acao): Promise<string> {
         const o = a.oficina, x = await sb.rpc('resolver_oficina', { p_prestador: o.prestador.id, p_prestador_nome: o.prestador.nome, p_servico: o.servico.id, p_servico_nome: o.servico.nome })
         if (x.error) return classifica(x)
         Object.assign(l, x.data[0]) // o servidor pode já ter esse nome com outro id
+      }
+      if (a.posto) {
+        const p = a.posto, x = await sb.rpc('resolver_posto', { p_id: p.id, p_nome: p.nome, p_lat: p.lat, p_lon: p.lon })
+        if (x.error) return classifica(x)
+        l.posto_id = x.data
       }
       return classifica(await sb.from('lancamentos').insert(l))
     }
@@ -121,10 +126,12 @@ export const api: Api = {
       const d: Dados = vazio()
       const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)
       const adm = s.papel === 'admin'
-      const [m, c, a, v, l, pr, se, ad, of, av] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), tudo('adiantamentos', 'id'), sb.rpc('historico_oficina'), sb.rpc('meus_avisos')])
+      const [m, c, a, v, l, pr, se, ad, of, av, ro, po] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), tudo('adiantamentos', 'id'), sb.rpc('historico_oficina'), sb.rpc('meus_avisos'), sb.from('viagem_rotas').select('viagem_id,nome,km,minutos,tem_pedagio,linha,postos,viagens!inner(status)').in('viagens.status', ['planejada', 'em_andamento']), sb.rpc('postos_da_frota')])
       if (of.error) throw new Error(traduz(of.error.message))
       Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l, prestadores: pr, servicos: se, adiantamentos: ad, oficina: of.data })
       if (av.data) Object.assign(d, { avisos: av.data.avisos, avisosOff: av.data.off ?? [], chavePush: av.data.chave, guiaVisto: av.data.guia !== false }) // sem os avisos, o resto do app funciona igual
+      d.postos = po.data ?? []
+      d.rotas = (ro.data ?? []).map(({ viagens: _, ...r }) => r) // sem o mapa, o resto do app funciona igual
       if (adm) {
         const [cl, dc, at, mc, cc, fi, f, ac, p] = await Promise.all([tudo('clientes', 'id'), tudo('documentos', 'caminhao_id'), tudo('acertos', 'viagem_id'), tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
         Object.assign(d, { clientes: cl, documentos: dc, acertos: at, motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
@@ -159,12 +166,13 @@ export const api: Api = {
     await ok(docs.length ? sobra.not('tipo', 'in', `(${docs.map(x => x.tipo).join(',')})`) : sobra)
   },
   atribuir: (c, m) => ok(sb.rpc('atribuir_caminhao', { p_caminhao: c, p_motorista: m })),
-  async salvarViagem({ numero: _, ...v }, fretes) {
+  async salvarViagem({ numero: _, ...v }, fretes, rota) {
     await ok(sb.from('viagens').upsert(v))
     // recebido fica de fora: esta tela pode ter sido aberta antes de alguém registrar o pagamento
     if (fretes.length) await ok(sb.from('viagem_fretes').upsert(fretes.map(({ recebido: _r, recebido_em: _e, ...f }) => f)))
     const sobra = sb.from('viagem_fretes').delete().eq('viagem_id', v.id)
     await ok(fretes.length ? sobra.not('id', 'in', `(${fretes.map(f => f.id).join(',')})`) : sobra)
+    if (rota) await api.escolherRota(rota) // por último: mudar o trajeto apaga a rota antiga
   },
   mostrarFrete: (id, visivel_motorista) => ok(sb.from('viagem_fretes').update({ visivel_motorista }).eq('id', id)),
   salvarAdiantamento: a => ok(sb.from('adiantamentos').upsert(a)),
@@ -195,7 +203,7 @@ export const api: Api = {
   salvarPrestador: p => ok(sb.from('prestadores').upsert({ id: p.id, nome: p.nome, ativo: p.ativo })),
   salvarServico: x => ok(sb.from('servicos').upsert({ id: x.id, nome: x.nome, retorno_dias: x.retorno_dias, ativo: x.ativo, conta_revisao: x.conta_revisao ?? false })),
 
-  lancar: (l, foto, oficina) => agir({ tipo: 'lancar', id: l.id, user: eu(), l, foto, oficina }),
+  lancar: (l, foto, junto) => agir({ tipo: 'lancar', id: l.id, user: eu(), l, foto, ...junto }),
   iniciarViagem: (viagem, km) => agir({ tipo: 'iniciar', id: 'i' + viagem, user: eu(), viagem, km, data: hoje() }),
   concluirViagem: (viagem, km) => agir({ tipo: 'concluir', id: 'c' + viagem, user: eu(), viagem, km, data: hoje() }),
   sincronizar() {
@@ -234,7 +242,23 @@ export const api: Api = {
   async rotas(origem, destino, c) {
     const { data, error } = await sb.functions.invoke('rotas', { body: { origem, destino, caminhao_id: c.id } })
     if (error) { const r = await (error as any).context?.json?.().catch(() => null); throw new Error(r?.erro ?? 'Não foi possível consultar as rotas. Verifique a internet.') }
-    return data.rotas
+    return data
+  },
+  salvarPosto: p => ok(sb.from('postos').upsert({ id: p.id, nome: p.nome, ativo: p.ativo, lat: p.lat, lon: p.lon })),
+  async informarTanque(p_caminhao, p_km, p_litros) {
+    if (!navigator.onLine) throw new Error('Para informar o diesel, é preciso ter internet.')
+    await ok(sb.rpc('informar_tanque', { p_caminhao, p_km, p_litros }))
+  },
+  async escolherRota(r) {
+    if (!navigator.onLine) throw new Error('Para escolher a rota, é preciso ter internet.')
+    // Os postos do mapa são um extra: sem eles, a rota vale do mesmo jeito
+    const { data } = await sb.functions.invoke('rotas', { body: { acao: 'postos', linha: r.linha } }).catch(() => ({ data: null }))
+    await ok(sb.from('viagem_rotas').upsert({ ...r, postos: data?.postos ?? [], em: new Date().toISOString() }))
+  },
+  async transito(linha, pos, caminhao_id) {
+    const { data, error } = await sb.functions.invoke('rotas', { body: { acao: 'alertas', linha, pos, caminhao_id } })
+    if (error) { const r = await (error as any).context?.json?.().catch(() => null); throw new Error(r?.erro ?? 'Sem sinal para ver os alertas.') }
+    return data.ligado ? data : null
   },
 }
 
