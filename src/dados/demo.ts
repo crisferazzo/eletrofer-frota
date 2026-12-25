@@ -1,6 +1,8 @@
-import { FORMAS, type Dados, type Frete, type Lancamento, type OpcaoRota, type Papel, type Sessao, type Viagem } from '../dominio/tipos'
+import { FORMAS, type Aviso, type Dados, type Frete, type Lancamento, type OpcaoRota, type Papel, type Sessao, type Viagem } from '../dominio/tipos'
+import { deEvento, doDia, type Evento, type NovoAviso } from '../dominio/avisos'
 import { valorParcela } from '../dominio/custos'
 import { hoje, vazio, type Api } from './api'
+import type { EstadoPush } from './aparelho'
 import { anotar } from './fila'
 
 // Dados fictícios. Semente fixa: a demonstração é sempre igual, com datas relativas a hoje.
@@ -80,9 +82,23 @@ function criar(): Dados {
   nova(2, 'em_andamento', 1, 0, 2, 2700, 'Andaimes'); nova(4, 'planejada', 5, 2, 3, 4300, 'Betoneiras')
   return d
 }
-const CH = 'frota-demo6-' + hoje()
+const CH = 'frota-demo7-' + hoje()
 let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
 let sessao: Sessao | null = null
+// Avisos de cada pessoa, com as mesmas regras do servidor
+const caixa = new Map<string, Aviso[]>(), calados = new Map<string, string[]>()
+let push: EstadoPush = 'desligado'
+function avisosDe(q: Sessao): Aviso[] {
+  if (caixa.has(q.userId)) return caixa.get(q.userId)!
+  const at = dados.viagens.find(v => v.status === 'em_andamento')!, ult = dados.viagens.filter(v => v.status === 'concluida').sort((a, b) => b.data_chegada!.localeCompare(a.data_chegada!)), pior = dados.lancamentos.filter(l => l.tipo === 'mecanica').sort((a, b) => b.data.localeCompare(a.data))
+  const ev = (tipo: Evento['tipo'], ref: string): Evento => ({ id: 0, tipo, ref, motorista_id: 'm0', autor: null })
+  const xs: NovoAviso[] = q.papel === 'admin'
+    ? [ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id), ev('gasto', pior[0].id)].flatMap(e => deEvento(e, dados)).concat(doDia(dados, hoje())).filter(a => a.para === 'admins')
+    : [ev('frete_liberado', dados.fretes.find(f => f.visivel_motorista)!.id), ev('adiantamento', 'ad1'), ev('viagem_nova', dados.viagens.find(v => v.status === 'planejada')!.id)].flatMap(e => deEvento(e, dados)).concat(doDia(dados, hoje())).filter(a => a.para === q.motorista_id)
+  const r = xs.map((a, i) => ({ id: 'av' + i, titulo: a.titulo, corpo: a.corpo, link: a.link, criado_em: new Date(Date.now() - (i * 47 + 3) * 6e4 * (1 + i / 3)).toISOString(), lido_em: i < 3 ? null : hoje() }))
+  caixa.set(q.userId, r)
+  return r
+}
 const ouvintes = new Set<() => void>()
 const muda = async (f: () => void) => { f(); try { sessionStorage.setItem(CH, JSON.stringify(dados)) } catch { /* segue em memória */ } }
 const por = <T,>(a: T[], x: T, igual: (y: T) => boolean) => { const i = a.findIndex(igual); if (i < 0) a.unshift(x); else a[i] = x }
@@ -96,17 +112,18 @@ export const api: Api = {
   async enviarCodigo() { /* nenhum e-mail é enviado na demonstração */ },
   async validarCodigo() { await api.entrarDemo!('motorista') },
   async entrarDemo(papel: Papel) {
-    sessao = { papel, motorista_id: papel === 'admin' ? null : 'm0', email: papel === 'admin' ? 'admin@exemplo.com' : 'motorista1@exemplo.com', userId: papel }
+    sessao = { papel, motorista_id: papel === 'admin' ? null : 'm0', email: papel === 'admin' ? 'admin@exemplo.com' : 'motorista1@exemplo.com', userId: papel, nome: papel === 'admin' ? 'Marina Duarte' : undefined }
     ouvintes.forEach(f => f())
   },
   async sair() { sessao = null; ouvintes.forEach(f => f()) },
   async carregar(q) {
     const d = structuredClone(dados)
+    Object.assign(d, { avisos: structuredClone(avisosDe(q)), avisosOff: calados.get(q.userId) ?? [] })
     if (q.papel === 'admin') return d
     // Mesmo recorte que as regras do banco aplicam ao motorista
     const m = q.motorista_id, vs = d.viagens.filter(v => v.motorista_id === m), at = d.atribuicoes.filter(a => a.motorista_id === m)
     const meus = new Set(vs.map(v => v.id)), cargas = d.fretes.filter(f => meus.has(f.viagem_id)).map(({ id, viagem_id, trecho, peso_t, visivel_motorista: ve, ...f }) => ({ id, viagem_id, trecho, peso_t, valor: ve ? f.valor : null, valor_t: ve ? f.valor_t : null, forma_pagamento: ve ? f.forma_pagamento : null, vale_pedagio: ve ? f.vale_pedagio : null }))
-    return { ...vazio(), cargas, adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
+    return { ...vazio(), avisos: d.avisos, avisosOff: d.avisosOff, cargas, adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
   },
   salvarMotorista: (m, c, email) => muda(() => {
     por(dados.motoristas, m, x => x.id === m.id); por(dados.motoristaCustos, c, x => x.motorista_id === m.id)
@@ -148,6 +165,12 @@ export const api: Api = {
   },
   async sincronizar() { return 0 },
   excluirLancamento: id => muda(() => { dados.lancamentos = dados.lancamentos.filter(l => l.id !== id); dados.oficina = dados.oficina.filter(l => l.id !== id) }),
+  async estadoAvisos() { return push },
+  async ligarAvisos() { push = 'ligado' },
+  async desligarAvisos() { push = 'desligado' },
+  async renovarAvisos() { /* sem servidor na demonstração */ },
+  async lerAvisos() { caixa.get(sessao!.userId)?.forEach(a => { a.lido_em ??= hoje() }) },
+  async silenciarAvisos(g) { calados.set(sessao!.userId, g) },
   async linkComprovante(p) { return fotos.get(p) ?? null },
   async rotas(o, de, c): Promise<OpcaoRota[]> {
     await new Promise(r => setTimeout(r, 500))

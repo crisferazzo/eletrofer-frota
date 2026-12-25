@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Dados, Sessao } from '../dominio/tipos'
 import { hoje, vazio, type Api } from './api'
+import { assinar, estadoPush, pedirPermissao, querAvisos, soltar } from './aparelho'
 import { aplicar, guardar, listar, remover, type Acao, type Item } from './fila'
 
 const url = import.meta.env.VITE_SUPABASE_URL, chave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -74,6 +75,8 @@ async function agir(a: Acao) {
   if (r !== 'depois') throw new Error(r)
   await guardar({ ...a, criado: Date.now() } as Item)
   if (antes.length) void api.sincronizar()
+  // No Android, avisa quando o sinal voltar, mesmo com o app fechado
+  void navigator.serviceWorker?.getRegistration().then(x => (x as { sync?: { register(t: string): Promise<void> } } | undefined)?.sync?.register('enviar-fila')).catch(() => {})
 }
 const eu = () => ler<Sessao>(QUEM)!.userId
 let enviando: Promise<number> | null = null
@@ -87,7 +90,8 @@ export const api: Api = {
     const antiga = ler<Sessao>(QUEM)
     if (error) { if (antiga?.userId === data.session.user.id) return antiga; throw new Error('Não foi possível conferir seu acesso. Verifique a internet.') }
     if (!a?.length) { localStorage.removeItem(CACHE); localStorage.removeItem(QUEM); return 'sem_acesso' }
-    const s: Sessao = { papel: a[0].papel, motorista_id: a[0].motorista_id, email: data.session.user.email!, userId: data.session.user.id }
+    const g = data.session.user.user_metadata ?? {}, foto = String(g.avatar_url ?? g.picture ?? '')
+    const s: Sessao = { papel: a[0].papel, motorista_id: a[0].motorista_id, email: data.session.user.email!, userId: data.session.user.id, nome: g.full_name ?? g.name, foto: foto.startsWith('https://') ? foto : undefined }
     if (antiga && antiga.userId !== s.userId) localStorage.removeItem(CACHE)
     gravar(QUEM, s)
     return s
@@ -104,7 +108,11 @@ export const api: Api = {
   },
   enviarCodigo: email => ok(sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } })),
   validarCodigo: (email, token) => ok(sb.auth.verifyOtp({ email, token, type: 'email' })),
-  async sair() { localStorage.removeItem(CACHE); localStorage.removeItem(QUEM); await sb.auth.signOut({ scope: 'local' }) },
+  async sair() {
+    // Antes de sair, este aparelho deixa de receber os avisos desta pessoa. Sem sinal, não segura a saída.
+    await Promise.race([api.desligarAvisos().catch(() => {}), new Promise(r => setTimeout(r, 3000))])
+    localStorage.removeItem(CACHE); localStorage.removeItem(QUEM); await sb.auth.signOut({ scope: 'local' })
+  },
 
   async carregar(s) {
     const fila = await listar(s.userId).catch(() => [])
@@ -113,9 +121,10 @@ export const api: Api = {
       const d: Dados = vazio()
       const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)
       const adm = s.papel === 'admin'
-      const [m, c, a, v, l, pr, se, ad, of] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), tudo('adiantamentos', 'id'), sb.rpc('historico_oficina')])
+      const [m, c, a, v, l, pr, se, ad, of, av] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), tudo('adiantamentos', 'id'), sb.rpc('historico_oficina'), sb.rpc('meus_avisos')])
       if (of.error) throw new Error(traduz(of.error.message))
       Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l, prestadores: pr, servicos: se, adiantamentos: ad, oficina: of.data })
+      if (av.data) Object.assign(d, { avisos: av.data.avisos, avisosOff: av.data.off ?? [], chavePush: av.data.chave }) // sem os avisos, o resto do app funciona igual
       if (adm) {
         const [mc, cc, fi, f, ac, p] = await Promise.all([tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
         Object.assign(d, { motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
@@ -184,6 +193,19 @@ export const api: Api = {
     if (error) throw new Error(traduz(error.message))
     if (!data.length) throw new Error('Só dá para apagar nas primeiras 24 horas. Fale com o administrador.')
   },
+  estadoAvisos: estadoPush,
+  async ligarAvisos(chave) {
+    await pedirPermissao()
+    chave ??= (await sb.rpc('meus_avisos')).data?.chave
+    if (!chave) throw new Error('As notificações ainda não foram ativadas no servidor.')
+    const a = await assinar(chave)
+    const { error } = await sb.rpc('registrar_aparelho', { p_endpoint: a.endpoint, p_p256dh: a.p256dh, p_auth: a.auth })
+    if (error) { await soltar(); throw new Error('Não foi possível ligar agora. Verifique a internet e tente de novo.') }
+  },
+  async desligarAvisos() { const e = await soltar(); if (e) await sb.rpc('remover_aparelho', { p_endpoint: e }) },
+  async renovarAvisos(chave) { if (querAvisos() && navigator.onLine) { const a = await assinar(chave); await sb.rpc('registrar_aparelho', { p_endpoint: a.endpoint, p_p256dh: a.p256dh, p_auth: a.auth }) } },
+  lerAvisos: () => ok(sb.rpc('ler_avisos')),
+  silenciarAvisos: p_grupos => ok(sb.rpc('silenciar_avisos', { p_grupos })),
   async linkComprovante(p) { return (await sb.storage.from('comprovantes').createSignedUrl(p, 300)).data?.signedUrl ?? null },
   async rotas(origem, destino, c) {
     const { data, error } = await sb.functions.invoke('rotas', { body: { origem, destino, caminhao_id: c.id } })
