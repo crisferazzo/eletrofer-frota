@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Dados, Sessao } from '../dominio/tipos'
 import { hoje, vazio, type Api } from './api'
-import { assinar, estadoPush, pedirPermissao, querAvisos, soltar } from './aparelho'
+import { assinar, estadoPush, pedirPermissao, prepararSemSinal, querAvisos, soltar } from './aparelho'
 import { aplicar, guardar, listar, remover, type Acao, type Item } from './fila'
 
 const url = import.meta.env.VITE_SUPABASE_URL, chave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -213,3 +213,5 @@ export const api: Api = {
     return data.rotas
   },
 }
+
+if (import.meta.env.PROD) void prepararSemSinal()
