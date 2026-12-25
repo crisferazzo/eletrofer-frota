@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { GRUPOS, type Resultado, type Veredito } from './dominio/custos'
 import type { Dados, Sessao } from './dominio/tipos'
@@ -29,10 +29,10 @@ const I: Record<string, string> = {
   combustivel: 'M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M2 21h14M7 7h4v4H7zM14 11h2a2 2 0 012 2v4a2 2 0 004 0V9l-4-4',
   pedagio: 'M4 21V9h6v12M2 21h20M3 9l4-4 4 4M10 13h11M14 13l2-3M18 13l2-3', mecanica: 'M14.5 6.5a4 4 0 005 5L21 13l-8 8-3-3 5-5M14.5 6.5L17 4a5 5 0 00-7 6l-7 7 3 3 4-4',
   pneus: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 3v5M12 16v5M3 12h5M16 12h5', outros: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  ampliar: 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5', alvo: 'M12 5a7 7 0 100 14 7 7 0 000-14zM12 10a2 2 0 100 4 2 2 0 000-4zM12 2v3M12 19v3M2 12h3M19 12h3', alerta: 'M12 4l9.500 16h-19zM12 10v4.500M12 17.300h.01', relogio: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.500 2',
   viagem: 'M2 6h12v11H2zM14 10h4l4 4v3h-8M6 20a2 2 0 100-4 2 2 0 000 4zM18 20a2 2 0 100-4 2 2 0 000 4z', rota: 'M6 21a3 3 0 100-6 3 3 0 000 6zM18 9a3 3 0 100-6 3 3 0 000 6zM9 18h7a4 4 0 000-8H8a3 3 0 010-6h7', lista: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
 }
 export const Icone = ({ n }: { n: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={I[n]} /></svg>
-export const Placa = ({ p }: { p: string }) => <span className="placa"><b>{p}</b></span>
 
 const V: Record<Veredito, [string, string]> = { compensou: ['Compensou', 'ok'], limite: ['No limite', 'limite'], prejuizo: ['Prejuízo', 'ruim'] }
 export const Selo = ({ v, previsto }: { v: Veredito | null; previsto?: boolean }) => v
@@ -71,20 +71,32 @@ export function Valor({ n, f = rs }: { n: number; f?: (n: number) => string }) {
   return <span aria-label={f(n)}>{f(v)}</span>
 }
 export function Seg<T extends string | number>({ itens, v, muda, rotulo }: { itens: [T, string][]; v: T; muda(x: T): void; rotulo: string }) {
-  return <div className="seg" role="group" aria-label={rotulo} style={{ '--n': itens.length, '--i': Math.max(0, itens.findIndex(i => i[0] === v)) } as CSSProperties}>{itens.map(([k, n]) => <button type="button" key={k} aria-pressed={v === k} onClick={() => muda(k)}>{n}</button>)}</div>
+  // Cada opção ocupa o tamanho do seu texto. Se não couber (tela estreita ou letra grande), aperta o espaço e depois a letra.
+  const r = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const e = r.current!, mede = () => {
+      for (const [f, p] of [[14, 14], [14, 11], [14, 8], [14, 6], [13.5, 6], [13, 6], [12.5, 5], [12, 5], [11.5, 4], [11, 4], [10, 3]]) { e.style.setProperty('--f', f + 'px'); e.style.setProperty('--p', p + 'px'); const u = e.lastElementChild as HTMLElement; if (u.offsetLeft + u.offsetWidth <= e.clientWidth - 4) break }
+      const b = e.querySelector<HTMLElement>('[aria-pressed=true]') ?? e.querySelector('button'); if (b) { e.style.setProperty('--x', b.offsetLeft + 'px'); e.style.setProperty('--w', b.offsetWidth + 'px') }
+    }
+    mede(); const o = new ResizeObserver(mede); o.observe(e); void document.fonts?.ready.then(() => { if (r.current) mede() }); const t = requestAnimationFrame(() => { e.dataset.ok = '' })
+    return () => { o.disconnect(); cancelAnimationFrame(t) }
+  }, [v, itens.length])
+  return <div className="seg" role="group" aria-label={rotulo} ref={r}>{itens.map(([k, n]) => <button type="button" key={k} aria-pressed={v === k} onClick={() => muda(k)}>{n}</button>)}</div>
 }
 /** Navegação: barra inferior no celular, lateral no computador. */
 export function Nav({ itens, children }: { itens: [string, string, string, string?][]; children?: ReactNode }) {
   const { pathname } = useLocation(), i = itens.findIndex(([p, , , tb]) => p === pathname || tb?.split(' ').includes(pathname))
   useEffect(() => { scrollTo(0, 0) }, [pathname])
-  return <nav className="nav" style={{ '--n': itens.length, '--i': i } as CSSProperties}><img className="marca" src="./logo-clara.svg" alt="Eletrofer" />{i >= 0 && <i />}{itens.map(([p, n, ic], k) => <Link key={p} to={p} className={k === i ? 'on' : ''} aria-current={k === i ? 'page' : undefined}><Icone n={ic} />{n}</Link>)}{children}</nav>
+  // A tela nova entra pelo lado da aba tocada, como no iOS
+  const lado = (k: number) => { if (k === i) return; document.documentElement.dataset.vai = k > i ? 'dir' : 'esq'; navigator.vibrate?.(6) }
+  return <nav className="nav" style={{ '--n': itens.length, '--i': i } as CSSProperties}><img className="marca" src="./logo-clara.svg" alt="Eletrofer" />{i >= 0 && <i><b key={i} /></i>}{itens.map(([p, n, ic], k) => <Link key={p} to={p} className={k === i ? 'on' : ''} aria-current={k === i ? 'page' : undefined} onClick={() => lado(k)}><Icone n={ic} />{n}</Link>)}{children}</nav>
 }
 
 /** Folha que sobe no celular (arraste para baixo para fechar) e janela no computador. */
 export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar' }: { titulo: string; fechar(): void; children: ReactNode; enviar?: () => Promise<void>; acao?: string }) {
   const r = useRef<HTMLDialogElement>(null), [erro, setErro] = useState(''), [indo, setIndo] = useState(false), y0 = useRef<number | null>(null)
-  useEffect(() => { r.current?.showModal(); document.documentElement.style.overflow = 'hidden'; return () => { if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' } }, [])
-  const some = () => { r.current?.classList.add('sai'); setTimeout(fechar, calmo() ? 0 : 190) }
+  useEffect(() => { document.documentElement.style.setProperty('--rol', scrollY + innerHeight / 2 + 'px'); r.current?.showModal(); document.documentElement.style.overflow = 'hidden'; return () => { if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' } }, [])
+  const some = () => { r.current?.classList.add('sai'); setTimeout(fechar, calmo() ? 0 : 240) }
   const vai = async (e: FormEvent) => { e.preventDefault(); if (indo) return; setErro(''); setIndo(true); try { await enviar?.(); some() } catch (x) { setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
   const puxa = (e: PointerEvent) => { if (y0.current != null) r.current!.style.transform = `translateY(${Math.max(0, e.clientY - y0.current)}px)` }
   const solta = (e: PointerEvent) => { if (y0.current == null) return; const d = e.clientY - y0.current; y0.current = null; if (d > 110) fechar(); else { r.current!.style.transition = 'transform .3s'; r.current!.style.transform = ''; setTimeout(() => { if (r.current) r.current.style.transition = '' }, 300) } }

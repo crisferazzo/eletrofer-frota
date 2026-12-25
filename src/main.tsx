@@ -53,6 +53,12 @@ function App({ api }: { api: Api }) {
   </Ctx.Provider>
 }
 
+// O brilho do vidro nasce onde o dedo toca
+addEventListener('pointerdown', e => {
+  const b = (e.target as Element).closest?.<HTMLElement>('.bt,.nav a,.gastos button'); if (!b) return
+  const r = b.getBoundingClientRect(); b.style.setProperty('--px', e.clientX - r.left + 'px'); b.style.setProperty('--py', e.clientY - r.top + 'px')
+}, { passive: true })
+
 const raiz = createRoot(document.getElementById('app')!)
 if (import.meta.env.VITE_DEMO === '1') void import('./dados/demo').then(m => raiz.render(<App api={m.api} />))
 else void import('./dados/supabase').then(m => raiz.render(m.configurado ? <><App api={m.api} /><Instalar /></>

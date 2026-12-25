@@ -35,6 +35,10 @@ export const AJUDA = {
   revisao: ['Revisão por km', 'O app avisa 1.000 km antes. Quando o motorista lança um serviço que vale como revisão, a contagem recomeça sozinha.'],
   retorno: ['Retorno', 'O mesmo caminhão precisou do mesmo serviço de novo antes do prazo. É sinal de que o conserto anterior não resolveu.'],
   conferir: ['Gasto para conferir', 'O valor parece fora do normal ou repetido. Pode estar certo. Olhe o comprovante e corrija ou marque como certo.'],
+  rotas: ['Custo de cada rota', 'Soma o diesel que o seu caminhão gasta nesses km com o pedágio. O pedágio vem do que a frota já pagou para lá. Se ninguém pagou ainda, o app diz que falta o valor.'],
+  mapa_rota: ['Mapa da viagem', 'A rota considera a altura e o peso do caminhão, mas o mapa é feito por voluntários e pode faltar alguma placa. O Waze e o Google Maps podem mudar o caminho. Com o app fechado, o celular não informa a posição.'],
+  diesel: ['Como o app sabe do diesel', 'Parte do último tanque cheio ou do que foi informado no marcador, desconta os km rodados pela média do caminhão e guarda uma reserva de 12%. É uma estimativa: o marcador do painel sempre vale mais.'],
+  postos: ['De onde vem o preço', 'É o último preço por litro que a frota pagou em cada posto. Depois de 45 dias, o preço continua na lista, mas não entra nas sugestões.'],
   limite_dados: ['De onde vem a resposta', 'As contas são feitas neste aparelho, com os dados do app. Nada é enviado para fora e não tem custo.'],
 } as const
 export type Ajuda = keyof typeof AJUDA
