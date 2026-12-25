@@ -4,6 +4,7 @@ PWA de gestão de frota. Responde a uma pergunta: **o frete pagou a viagem?**
 
 - **Administrador:** painel, viagens, dinheiro (receber, pagar, acertos, previsão, clientes), simulador que vira proposta, caminhões, motoristas, oficinas, postos e ajustes. Cada um escolhe seus painéis em Ajustes (padrão: Saldo e Decisões).
 - **Motorista (celular):** iniciar e concluir viagem, ver as cargas e os adiantamentos, lançar gastos com foto (funciona sem sinal) e corrigi-los em até 24 horas, conferir o acerto, ver a rota no mapa e onde abastecer mais barato.
+- No computador (janela de 960 px ou mais), o administrador usa a versão web: menu lateral com todas as telas, busca com Ctrl K, indicadores, tabelas que ordenam e filtram, e formulários em uma gaveta à direita. O código fica em `src/web.tsx` e `src/web.css`, que só vale a partir dessa largura. No celular e para o motorista nada muda.
 - No primeiro acesso, um guia explica o app. Depois ele fica no menu do avatar, em Como usar o app. Os ícones (i) explicam os termos (`src/ajuda.tsx`).
 
 React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos, notificações e a função de rotas.
