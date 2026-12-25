@@ -1,0 +1,547 @@
+// Gerado por "npm run funcao" a partir de servidor/ e src/dominio/. Não edite aqui.
+import { createClient } from "npm:@supabase/supabase-js@2";
+// src/dominio/custos.ts
+const semCustoCaminhao = (id = "") => ({
+	caminhao_id: id,
+	ipva_anual: 0,
+	seguro_anual: 0,
+	outros_anual: 0,
+	pneus_valor_jogo: 0,
+	pneus_vida_km: 1e5,
+	manutencao_km: 0
+});
+const semCustoMotorista = (id = "") => ({
+	motorista_id: id,
+	salario_mensal: 0,
+	encargos_pct: 0,
+	comissao_pct: 0,
+	diaria: 0
+});
+const provisaoKm = (c) => c.pneus_valor_jogo / c.pneus_vida_km + c.manutencao_km;
+/**
+* Custo completo de um frete.
+* - Combustível: km / consumo x preço. Não usa os abastecimentos da viagem: o tanque não começa nem termina com ela.
+* - Pneus e mecânica: provisão por km. A nota da oficina não entra aqui (contaria duas vezes); ela aparece em previsto x realizado.
+* - Fixos, salário e financiamento: valor anual dividido pelos dias de operação do ano.
+*/
+function calcular(e) {
+	const km = e.km + e.kmVazio;
+	const p = e.parametros;
+	const c = e.caminhao, m = e.motorista;
+	const comissao = m.comissao_pct / 100;
+	const grupos = {
+		combustivel: km / e.consumo * e.precoDiesel,
+		pedagio: e.pedagioDespesas,
+		motorista: (m.salario_mensal * (1 + m.encargos_pct / 100) * 12 / p.dias_operacao_ano + m.diaria) * e.dias,
+		manutencao: km * provisaoKm(c),
+		fixos: (c.ipva_anual + c.seguro_anual + c.outros_anual) / p.dias_operacao_ano * e.dias,
+		financiamento: e.parcelaMes * 12 / p.dias_operacao_ano * e.dias
+	};
+	const base = Object.values(grupos).reduce((a, b) => a + b, 0);
+	grupos.motorista += (e.frete ?? 0) * comissao;
+	const total = base + (e.frete ?? 0) * comissao;
+	const alvo = p.margem_alvo_pct / 100;
+	const lucro = (e.frete ?? 0) - total;
+	const margem = e.frete ? lucro / e.frete : 0;
+	const veredito = e.frete == null ? null : lucro < 0 ? "prejuizo" : margem < alvo ? "limite" : "compensou";
+	return {
+		grupos,
+		km,
+		total,
+		custoKm: km ? total / km : 0,
+		frete: e.frete,
+		lucro,
+		margem,
+		veredito,
+		freteMinimo: base / (1 - comissao),
+		freteAlvo: base / Math.max(.01, 1 - comissao - alvo)
+	};
+}
+const mesDe = (s) => {
+	const [a, m] = s.split("-").map(Number);
+	return a * 12 + m - 1;
+};
+/** Soma meses mantendo o dia; 31 vira o último dia dos meses curtos. */
+function somaMeses(s, n) {
+	const alvo = mesDe(s) + n, a = Math.floor(alvo / 12), m = alvo % 12;
+	const dia = Math.min(Number(s.slice(8)), new Date(Date.UTC(a, m + 1, 0)).getUTCDate());
+	return `${a}-${String(m + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+}
+const valorParcela = (f) => f.valor_total / (f.parcelas_pagas + f.parcelas_restantes);
+/** Posição do financiamento em uma data, contando cada parcela como paga no vencimento. */
+function situacao(f, em) {
+	let n = Math.max(0, mesDe(em) - mesDe(f.proximo_vencimento));
+	if (somaMeses(f.proximo_vencimento, n) <= em) n++;
+	n = Math.min(n, f.parcelas_restantes);
+	const pagas = f.parcelas_pagas + n, restantes = f.parcelas_restantes - n, parcela = valorParcela(f);
+	return {
+		parcela,
+		pagas,
+		restantes,
+		total: pagas + restantes,
+		saldo: restantes * parcela,
+		proximo: restantes ? somaMeses(f.proximo_vencimento, n) : null
+	};
+}
+/** Parcela que pesa sobre uma viagem: vale do mês da primeira ao mês da última parcela. */
+function parcelaNoMes(f, data) {
+	if (!f) return 0;
+	const k = mesDe(data) - mesDe(f.proximo_vencimento);
+	return k >= -f.parcelas_pagas && k < f.parcelas_restantes ? valorParcela(f) : 0;
+}
+/** Consumo real entre o primeiro e o último tanque cheio; null se não houver dois registros confiáveis. */
+function consumoReal(ls) {
+	const a = ls.filter((l) => l.tipo === "combustivel" && l.km != null && l.litros).sort((x, y) => x.km - y.km);
+	const i = a.findIndex((l) => l.tanque_cheio);
+	const f = a.findLastIndex((l) => l.tanque_cheio);
+	if (i < 0 || f <= i) return null;
+	const litros = a.slice(i + 1, f + 1).reduce((s, l) => s + l.litros, 0);
+	const r = (a[f].km - a[i].km) / litros;
+	return r >= .8 && r <= 15 ? r : null;
+}
+/** Preço médio pago nos últimos 5 abastecimentos do caminhão até a data. */
+function precoDiesel(ls, padrao, ate = "9999") {
+	const a = ls.filter((l) => l.tipo === "combustivel" && l.litros && l.data <= ate).sort((x, y) => y.data.localeCompare(x.data)).slice(0, 5);
+	const lit = a.reduce((s, l) => s + l.litros, 0);
+	return lit ? a.reduce((s, l) => s + l.valor, 0) / lit : padrao;
+}
+const diasEntre = (a, b) => Math.max(1, Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1);
+const consumoDe = (c, ls) => consumoReal(ls) ?? c.consumo_kml;
+const some = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
+const fretesDe = (d, viagem) => d.fretes.filter((f) => f.viagem_id === viagem);
+function analisarViagem(v, d) {
+	const doCam = d.lancamentos.filter((l) => l.caminhao_id === v.caminhao_id);
+	const cam = d.caminhoes.find((c) => c.id === v.caminhao_id);
+	const daViagem = doCam.filter((l) => l.viagem_id === v.id);
+	const soma = (t) => daViagem.filter((l) => l.tipo === t).reduce((s, l) => s + l.valor, 0);
+	const pedagioReal = soma("pedagio");
+	const fretes = fretesDe(d, v.id), fim = v.status === "concluida";
+	const dias = fim && v.data_chegada ? diasEntre(v.data_saida, v.data_chegada) : v.dias_previstos;
+	const pedagioEstimado = fim ? pedagioReal === 0 && v.pedagio_previsto > 0 : pedagioReal < v.pedagio_previsto;
+	const pedagio = pedagioEstimado ? v.pedagio_previsto : pedagioReal;
+	const rodado = fim && v.km_final != null && v.km_inicial != null ? v.km_final - v.km_inicial : null;
+	return {
+		viagem: v,
+		pedagioEstimado,
+		dias,
+		...calcular({
+			km: rodado ?? v.km_previsto,
+			kmVazio: rodado == null ? v.km_vazio : 0,
+			dias,
+			pedagioDespesas: Math.max(0, pedagio - some(fretes, (f) => f.vale_pedagio)) + soma("outros"),
+			frete: fretes.length ? some(fretes, (f) => f.valor) : null,
+			consumo: consumoDe(cam, doCam),
+			precoDiesel: precoDiesel(doCam, d.parametros.preco_diesel, v.data_chegada ?? void 0),
+			caminhao: d.caminhaoCustos.find((c) => c.caminhao_id === cam.id) ?? semCustoCaminhao(),
+			motorista: d.motoristaCustos.find((m) => m.motorista_id === v.motorista_id) ?? semCustoMotorista(),
+			parametros: d.parametros,
+			parcelaMes: parcelaNoMes(d.financiamentos.find((f) => f.caminhao_id === cam.id), v.data_saida)
+		})
+	};
+}
+// src/dominio/oficina.ts
+const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+/**
+* Mesmo serviço, mesmo caminhão, dentro do prazo do serviço: conta como retorno para quem fez o ANTERIOR.
+* No mesmo dia não conta: costuma ser a mesma visita em duas notas (peça e mão de obra).
+*/
+function retornos(d) {
+	const prazo = new Map(d.servicos.map((s) => [s.id, s.retorno_dias])), ultimo = /* @__PURE__ */ new Map(), r = [];
+	for (const f of [...d.oficina].sort((a, b) => a.data.localeCompare(b.data))) {
+		const k = f.caminhao_id + f.servico_id, a = ultimo.get(k), p = prazo.get(f.servico_id), n = a ? dias(a.data, f.data) : 0;
+		if (a && p && n > 0 && n <= p) r.push({
+			de: a,
+			para: f,
+			dias: n,
+			km: a.km != null && f.km != null && f.km > a.km ? f.km - a.km : null
+		});
+		ultimo.set(k, f);
+	}
+	return r;
+}
+// src/dominio/tipos.ts
+const FORMAS = [
+	["cheque", "Cheque"],
+	["pix", "Pix"],
+	["dinheiro", "Dinheiro"],
+	["carta_frete", "Carta-frete"]
+];
+// src/dominio/avisos.ts
+const DIA = 864e5;
+const somaDias = (s, n) => new Date(Date.parse(s) + n * DIA).toISOString().slice(0, 10);
+const faltam = (hoje, data) => Math.round((Date.parse(data) - Date.parse(hoje)) / DIA);
+const MES = [
+	"jan",
+	"fev",
+	"mar",
+	"abr",
+	"mai",
+	"jun",
+	"jul",
+	"ago",
+	"set",
+	"out",
+	"nov",
+	"dez"
+];
+const dm = (s) => `${Number(s.slice(8, 10))} de ${MES[Number(s.slice(5, 7)) - 1]}`;
+const quando = (n) => n <= 0 ? "hoje" : n === 1 ? "amanhã" : `em ${n} dias`;
+const rs = (n) => "R$ " + n.toLocaleString("pt-BR", {
+	minimumFractionDigits: 2,
+	maximumFractionDigits: 2
+});
+const cidade = (s) => s.split(",")[0].trim();
+const TIPO = {
+	combustivel: "Abastecimento",
+	pedagio: "Pedágio",
+	mecanica: "Mecânica",
+	pneus: "Pneus",
+	outros: "Outro gasto"
+};
+const n1 = (n) => n.toLocaleString("pt-BR", {
+	minimumFractionDigits: 1,
+	maximumFractionDigits: 1
+});
+const ajuda = (d) => ({
+	placa: (id) => d.caminhoes.find((c) => c.id === id)?.placa ?? "caminhão",
+	nome: (id) => d.motoristas.find((m) => m.id === id)?.nome ?? "Motorista",
+	rota: (v) => `${cidade(v.origem)} → ${cidade(v.destino)}`
+});
+const aviso = (para, grupo, chave, titulo, corpo, link, o = {}) => ({
+	para,
+	grupo,
+	chave,
+	titulo,
+	corpo,
+	link,
+	urgente: o.urgente ?? false,
+	horas: o.horas ?? 72
+});
+/** Km por litro do último tanque: entre este abastecimento completo e o completo anterior. */
+function ultimoTanque(l, d) {
+	if (l.tipo !== "combustivel" || !l.tanque_cheio || l.km == null) return null;
+	const ls = d.lancamentos.filter((x) => x.caminhao_id === l.caminhao_id && x.tipo === "combustivel" && x.km != null && x.km <= l.km);
+	const antes = ls.filter((x) => x.tanque_cheio && x.km < l.km).sort((a, b) => b.km - a.km)[0];
+	return antes ? consumoReal(ls.filter((x) => x.km >= antes.km)) : null;
+}
+/** Avisos na hora em que algo acontece. */
+function deEvento(e, d) {
+	const { placa, nome, rota } = ajuda(d), v = d.viagens.find((x) => x.id === e.ref), m = e.motorista_id;
+	switch (e.tipo) {
+		case "ligado": return [aviso("autor", "", `ligado:${e.id}`, "Notificações ligadas", "Os avisos da frota vão chegar aqui, mesmo com o app fechado.", "/", {
+			urgente: true,
+			horas: 1
+		})];
+		case "viagem_nova": return v && m ? [aviso(m, "viagens", `nova:${v.id}:${e.id}`, "Nova viagem", `${rota(v)}, saída ${dm(v.data_saida)}, ${placa(v.caminhao_id)}.`, "/", { urgente: true })] : [];
+		case "viagem_alterada": return v ? [aviso(v.motorista_id, "viagens", `alterada:${e.id}`, "Viagem alterada", `Agora: ${rota(v)}, saída ${dm(v.data_saida)}, ${placa(v.caminhao_id)}.`, "/", { urgente: true })] : [];
+		case "viagem_cancelada": return v && m ? [aviso(m, "viagens", `cancelada:${e.id}`, v.status === "cancelada" ? "Viagem cancelada" : "Viagem passou para outro motorista", `${rota(v)}, ${dm(v.data_saida)}, saiu da sua agenda.`, "/", { urgente: true })] : [];
+		case "viagem_iniciada": return v ? [aviso("admins", "viagens", `inicio:${v.id}`, `${placa(v.caminhao_id)} saiu para ${cidade(v.destino)}`, `${nome(v.motorista_id)} iniciou a viagem ${v.numero}.`, `/viagens?v=${v.id}`)] : [];
+		case "viagem_concluida": {
+			if (!v) return [];
+			const r = analisarViagem(v, d).veredito;
+			return [aviso("admins", r === "prejuizo" ? "dinheiro" : "viagens", `fim:${v.id}`, `Viagem ${v.numero}: ${r === "prejuizo" ? "o frete não pagou os custos" : r === "limite" ? "ficou no limite" : r ? "compensou" : "falta informar o frete"}`, `${nome(v.motorista_id)}, ${rota(v)}. Toque para ver a conta.`, `/viagens?v=${v.id}`)];
+		}
+		case "adiantamento": {
+			const a = d.adiantamentos.find((x) => x.id === e.ref), va = a && d.viagens.find((x) => x.id === a.viagem_id), f = FORMAS.find((x) => x[0] === a?.forma_pagamento)?.[1];
+			return a && va ? [aviso(va.motorista_id, "dinheiro", `adiant:${a.id}`, "Adiantamento registrado", `${rs(a.valor)}${f ? ` em ${f.toLowerCase()}` : ""}, viagem para ${cidade(va.destino)}.`, "/", { urgente: true })] : [];
+		}
+		case "frete_liberado": {
+			const f = d.fretes.find((x) => x.id === e.ref), vf = f && d.viagens.find((x) => x.id === f.viagem_id);
+			return f?.visivel_motorista && vf ? [aviso(vf.motorista_id, "dinheiro", `frete:${f.id}`, "Valor do frete liberado", `${f.trecho ?? rota(vf)}. Toque para ver.`, "/")] : [];
+		}
+		case "caminhao": {
+			const a = d.atribuicoes.find((x) => x.id === e.ref && !x.fim), c = a && d.caminhoes.find((x) => x.id === a.caminhao_id);
+			return a && c ? [aviso(a.motorista_id, "viagens", `cam:${a.id}`, `Seu caminhão agora é o ${c.placa}`, `${c.modelo}. Lance os gastos dele pelo app.`, "/", { urgente: true })] : [];
+		}
+		case "gasto": {
+			const l = d.lancamentos.find((x) => x.id === e.ref);
+			return l ? doGasto(l, d) : [];
+		}
+	}
+	return [];
+}
+function doGasto(l, d) {
+	const { placa, nome } = ajuda(d), r = [], p = placa(l.caminhao_id), link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : "/";
+	const servico = d.servicos.find((s) => s.id === l.servico_id)?.nome, quem = d.prestadores.find((x) => x.id === l.prestador_id)?.nome;
+	const volta = l.servico_id ? retornos(d).find((x) => x.para.id === l.id) : void 0;
+	if (volta) r.push(aviso("admins", "oficina", `gasto:${l.id}`, `${p}: ${servico}, de novo após ${volta.dias} dia${volta.dias === 1 ? "" : "s"}`, `O conserto anterior foi feito por ${d.prestadores.find((x) => x.id === volta.de.prestador_id)?.nome ?? "outra oficina"}. Novo gasto de ${rs(l.valor)}.`, "/oficinas"));
+	else if (l.tipo === "mecanica" || l.tipo === "pneus" || l.tipo === "outros") r.push(aviso("admins", "oficina", `gasto:${l.id}`, `${p}: ${servico ?? TIPO[l.tipo]}, ${rs(l.valor)}`, `Lançado por ${nome(l.motorista_id)}${quem ? `, feito por ${quem}` : ""}${l.descricao ? `. ${l.descricao}` : ""}.`, link));
+	const kml = ultimoTanque(l, d), normal = d.caminhoes.find((c) => c.id === l.caminhao_id)?.consumo_kml;
+	if (kml && normal && kml < normal * .8) r.push(aviso("admins", "oficina", `consumo:${l.id}`, `${p} gastou mais diesel que o normal`, `Fez ${n1(kml)} km/l no último tanque. O esperado é ${n1(normal)}.`, link));
+	const v = d.viagens.find((x) => x.id === l.viagem_id);
+	if (v && analisarViagem(v, d).veredito === "prejuizo" && analisarViagem(v, {
+		...d,
+		lancamentos: d.lancamentos.filter((x) => x.id !== l.id)
+	}).veredito !== "prejuizo") r.push(aviso("admins", "dinheiro", `prejuizo:${v.id}`, `Viagem ${v.numero} entrou no prejuízo`, `${p} para ${cidade(v.destino)}: os custos passaram do frete.`, link));
+	return r;
+}
+/** Avisos do dia, às 8h. As etapas (30, 7, 3 dias, hoje) entram na chave: um dia sem rodar não perde nem repete nenhuma. */
+function doDia(d, hoje) {
+	const { placa, nome, rota } = ajuda(d), r = [], hora = { horas: 20 };
+	const etapa = (n, ...xs) => xs.find((x) => n <= x);
+	for (const l of d.lancamentos) if (l.vencimento) {
+		const n = faltam(hoje, l.vencimento), e = etapa(n, 0, 3);
+		if (n >= 0 && e != null) r.push(aviso("admins", "dinheiro", `conta:${l.id}:${l.vencimento}:${e}`, `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${TIPO[l.tipo]}, ${placa(l.caminhao_id)}.`, l.viagem_id ? `/viagens?v=${l.viagem_id}` : "/", hora));
+	}
+	for (const f of d.financiamentos) {
+		const s = situacao(f, somaDias(hoje, -1)), n = s.proximo ? faltam(hoje, s.proximo) : 99, e = etapa(n, 0, 3);
+		if (e != null) r.push(aviso("admins", "dinheiro", `parcela:${f.caminhao_id}:${s.proximo}:${e}`, `Parcela do ${placa(f.caminhao_id)} vence ${quando(n)}`, `Parcela ${s.pagas + 1} de ${s.total}.`, "/frota", hora));
+	}
+	for (const m of d.motoristas) if (m.ativo && m.cnh_validade) {
+		const n = faltam(hoje, m.cnh_validade), e = n < 0 ? -1 : etapa(n, 7, 30), t = n < 0 ? "venceu" : `vence ${quando(n)}`;
+		if (e == null) continue;
+		r.push(aviso("admins", "documentos", `cnh:${m.id}:${m.cnh_validade}:${e}`, `CNH de ${m.nome} ${t}`, `Validade: ${dm(m.cnh_validade)} de ${m.cnh_validade.slice(0, 4)}.`, "/motoristas"));
+		r.push(aviso(m.id, "documentos", `cnh:${m.id}:${m.cnh_validade}:${e}`, `Sua CNH ${t}`, "Renove e avise o administrador para atualizar o cadastro.", "/"));
+	}
+	for (const v of d.viagens) if (v.status === "planejada") {
+		const n = faltam(hoje, v.data_saida);
+		if (n === 0 || n === 1) r.push(aviso(v.motorista_id, "viagens", `saida:${v.id}:${v.data_saida}:${n}`, `Viagem ${quando(n)}: ${cidade(v.destino)}`, `${placa(v.caminhao_id)}, saindo de ${cidade(v.origem)}. Ao sair, registre o km do painel.`, "/", hora));
+		if (n < 0) {
+			r.push(aviso(v.motorista_id, "lembretes", `naosaiu:${v.id}:${v.data_saida}`, `Já saiu para ${cidade(v.destino)}?`, "Inicie a viagem no app com o km do painel.", "/", hora));
+			r.push(aviso("admins", "viagens", `naosaiu:${v.id}:${v.data_saida}`, `Viagem ${v.numero} ainda não saiu`, `${rota(v)}, prevista para ${dm(v.data_saida)}, com ${nome(v.motorista_id)}.`, `/viagens?v=${v.id}`));
+		}
+	} else if (v.status === "em_andamento") {
+		if (-faltam(hoje, somaDias(v.data_saida, v.dias_previstos - 1)) > 0) {
+			r.push(aviso(v.motorista_id, "lembretes", `prazo:${v.id}`, `Já voltou de ${cidade(v.destino)}?`, "Conclua a viagem com o km do painel.", "/", hora));
+			r.push(aviso("admins", "viagens", `prazo:${v.id}`, `Viagem ${v.numero} passou do prazo`, `${placa(v.caminhao_id)} para ${cidade(v.destino)}, com ${nome(v.motorista_id)}. Deveria ter voltado em ${dm(somaDias(v.data_saida, v.dias_previstos - 1))}.`, `/viagens?v=${v.id}`));
+		} else {
+			const ult = d.lancamentos.filter((l) => l.viagem_id === v.id).reduce((a, l) => l.data > a ? l.data : a, v.data_saida), n = -faltam(hoje, ult);
+			if (n >= 2) r.push(aviso(v.motorista_id, "lembretes", `lancar:${v.id}:${ult}:${Math.floor(n / 2)}`, "Algum gasto para lançar?", `Nada lançado há ${n} dias na viagem para ${cidade(v.destino)}.`, "/", hora));
+		}
+	} else if (v.status === "concluida" && v.data_chegada && v.data_chegada < hoje && faltam(hoje, v.data_chegada) >= -30 && !fretesDe(d, v.id).length) r.push(aviso("admins", "viagens", `semfrete:${v.id}`, `Falta o frete da viagem ${v.numero}`, `${rota(v)}, concluída em ${dm(v.data_chegada)}. Sem ele, não dá para saber se compensou.`, `/viagens?v=${v.id}`));
+	if (new Date(hoje).getUTCDay() === 1) {
+		const vs = d.viagens.filter((v) => v.status === "concluida" && v.data_chegada && v.data_chegada < hoje && v.data_chegada >= somaDias(hoje, -7)).map((v) => analisarViagem(v, d).veredito);
+		const q = (x) => vs.filter((y) => y === x).length;
+		const partes = [
+			[
+				q("compensou"),
+				"compensou",
+				"compensaram"
+			],
+			[
+				q("limite"),
+				"ficou no limite",
+				"ficaram no limite"
+			],
+			[
+				q("prejuizo"),
+				"deu prejuízo",
+				"deram prejuízo"
+			],
+			[
+				q(null),
+				"está sem frete",
+				"estão sem frete"
+			]
+		];
+		if (vs.length) r.push(aviso("admins", "resumo", `semana:${hoje}`, `Semana passada: ${vs.length} ${vs.length === 1 ? "viagem concluída" : "viagens concluídas"}`, partes.filter((p) => p[0]).map((p) => `${p[0]} ${p[0] === 1 ? p[1] : p[2]}`).join(", ") + ".", "/"));
+	}
+	return r;
+}
+/** Vários avisos de uma vez viram uma notificação só no celular. */
+const juntar = (xs) => xs.length === 1 ? xs[0] : {
+	titulo: `${xs.length} avisos da frota`,
+	corpo: xs.slice(0, 5).map((x) => x.titulo).join("\n") + (xs.length > 5 ? `\ne mais ${xs.length - 5}` : ""),
+	link: "/?avisos=1"
+};
+// servidor/push.ts
+const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+const de64 = (s) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+const txt = (s) => new TextEncoder().encode(s);
+const junta = (...xs) => {
+	const r = new Uint8Array(xs.reduce((n, x) => n + x.length, 0));
+	let i = 0;
+	for (const x of xs) {
+		r.set(x, i);
+		i += x.length;
+	}
+	return r;
+};
+const jwk = (publica, d) => {
+	const p = de64(publica);
+	return {
+		kty: "EC",
+		crv: "P-256",
+		x: b64(p.slice(1, 33)),
+		y: b64(p.slice(33)),
+		d,
+		ext: true
+	};
+};
+async function gerarChaves() {
+	const k = await crypto.subtle.generateKey({
+		name: "ECDSA",
+		namedCurve: "P-256"
+	}, true, ["sign", "verify"]);
+	return {
+		publica: b64(await crypto.subtle.exportKey("raw", k.publicKey)),
+		privada: (await crypto.subtle.exportKey("jwk", k.privateKey)).d
+	};
+}
+async function hkdf(sal, chave, info, n) {
+	const k = await crypto.subtle.importKey("raw", chave, "HKDF", false, ["deriveBits"]);
+	return new Uint8Array(await crypto.subtle.deriveBits({
+		name: "HKDF",
+		hash: "SHA-256",
+		salt: sal,
+		info
+	}, k, n * 8));
+}
+/** fixo: só para conferir com o exemplo da RFC. */
+async function cifrar(texto, ap, fixo) {
+	const meu = fixo ?? await gerarChaves(), sal = fixo ? de64(fixo.sal) : crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(16)), dele = de64(ap.p256dh), eu = de64(meu.publica);
+	const ec = {
+		name: "ECDH",
+		namedCurve: "P-256"
+	};
+	const segredo = new Uint8Array(await crypto.subtle.deriveBits({
+		name: "ECDH",
+		public: await crypto.subtle.importKey("raw", dele, ec, false, [])
+	}, await crypto.subtle.importKey("jwk", jwk(meu.publica, meu.privada), ec, false, ["deriveBits"]), 256));
+	const base = await hkdf(de64(ap.auth), segredo, junta(txt("WebPush: info\0"), dele, eu), 32);
+	const [chave, iv] = await Promise.all([hkdf(sal, base, txt("Content-Encoding: aes128gcm\0"), 16), hkdf(sal, base, txt("Content-Encoding: nonce\0"), 12)]);
+	const corpo = await crypto.subtle.encrypt({
+		name: "AES-GCM",
+		iv
+	}, await crypto.subtle.importKey("raw", chave, "AES-GCM", false, ["encrypt"]), junta(txt(texto), new Uint8Array([2])));
+	return junta(sal, new Uint8Array([
+		0,
+		0,
+		16,
+		0,
+		eu.length
+	]), eu, new Uint8Array(corpo));
+}
+async function vapid(endpoint, k, site, agora = Date.now()) {
+	const p = (o) => b64(txt(JSON.stringify(o))), t = `${p({
+		typ: "JWT",
+		alg: "ES256"
+	})}.${p({
+		aud: new URL(endpoint).origin,
+		exp: Math.floor(agora / 1e3) + 43200,
+		sub: site
+	})}`;
+	const chave = await crypto.subtle.importKey("jwk", jwk(k.publica, k.privada), {
+		name: "ECDSA",
+		namedCurve: "P-256"
+	}, false, ["sign"]);
+	return `vapid t=${t}.${b64(await crypto.subtle.sign({
+		name: "ECDSA",
+		hash: "SHA-256"
+	}, chave, txt(t)))}, k=${k.publica}`;
+}
+/** 'ok' | 'morto' (celular desligou as notificações ou desinstalou) | 'depois' (serviço fora) | 'recusado' */
+async function enviar(ap, dados, k, site, o, buscar = fetch) {
+	try {
+		const r = await buscar(ap.endpoint, {
+			method: "POST",
+			redirect: "error",
+			signal: AbortSignal.timeout(1e4),
+			body: await cifrar(JSON.stringify(dados), ap),
+			headers: {
+				Authorization: await vapid(ap.endpoint, k, site),
+				"Content-Encoding": "aes128gcm",
+				"Content-Type": "application/octet-stream",
+				TTL: String(o.horas * 3600),
+				Urgency: o.urgente ? "high" : "normal"
+			}
+		});
+		if (r.ok) return "ok";
+		if (r.status === 404 || r.status === 410) return "morto";
+		console.error("push", new URL(ap.endpoint).host, r.status, (await r.text()).slice(0, 200));
+		return r.status === 429 || r.status >= 500 ? "depois" : "recusado";
+	} catch (e) {
+		console.error("push", String(e));
+		return "depois";
+	}
+}
+// servidor/avisos.ts
+const hojeEm = (t) => new Date(t).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+/** Transforma o que aconteceu (e, às 8h, o que vence) em avisos e entrega nos celulares. Devolve null se a senha não confere. */
+async function rodar(rpc, segredo, dia, site, agora = Date.now(), buscar = fetch) {
+	const x = segredo ? await rpc("avisos_ler", { p_segredo: segredo }) : null;
+	if (!x) return null;
+	const chaves = x.chaves ?? await gerarChaves().then((k) => rpc("avisos_chaves", {
+		p_publica: k.publica,
+		p_privada: k.privada
+	}));
+	const novos = [];
+	const para = (a, autor) => {
+		for (const p of x.acessos) if (a.para === "autor" ? p.user_id === autor : (a.para === "admins" ? p.papel === "admin" : p.motorista_id === a.para && p.papel === "motorista") && (!autor || p.user_id !== autor)) novos.push({
+			...a,
+			email: p.email
+		});
+	};
+	const tenta = (f) => {
+		try {
+			f();
+		} catch (e) {
+			console.error("aviso", String(e));
+		}
+	};
+	for (const e of x.eventos) tenta(() => deEvento(e, x.dados).forEach((a) => para(a, e.autor)));
+	if (dia) tenta(() => doDia(x.dados, hojeEm(agora)).forEach((a) => para(a, null)));
+	await rpc("avisos_gravar", {
+		p_avisos: novos,
+		p_eventos: x.eventos.map((e) => e.id)
+	});
+	const pegos = await rpc("avisos_pegar"), falhas = [], mortos = [];
+	let entregues = 0;
+	await Promise.all([...Map.groupBy(pegos, (p) => p.email).values()].map(async (xs) => {
+		const j = juntar(xs), o = {
+			horas: Math.max(...xs.map((p) => p.horas)),
+			urgente: xs.some((p) => p.urgente)
+		};
+		const rs = await Promise.all(xs[0].aparelhos.map(async (ap) => {
+			const r = await enviar(ap, {
+				...j,
+				tag: xs[0].id,
+				n: xs[0].naolidos
+			}, chaves, site, o, buscar);
+			if (r === "morto") mortos.push(ap.endpoint);
+			return r;
+		}));
+		entregues += rs.filter((r) => r === "ok").length;
+		if (rs.includes("depois") && !rs.includes("ok")) falhas.push(...xs.map((p) => p.id));
+	}));
+	if (falhas.length || mortos.length) await rpc("avisos_falhou", {
+		p_ids: falhas,
+		p_mortos: mortos
+	});
+	return {
+		eventos: x.eventos.length,
+		avisos: novos.length,
+		entregues,
+		falhas: falhas.length
+	};
+}
+// servidor/funcao.ts
+const SITE = "https://crisferazzo.github.io/eletrofer-frota/";
+const json = (b, status = 200) => new Response(JSON.stringify(b), {
+	status,
+	headers: { "Content-Type": "application/json" }
+});
+const chave = () => {
+	try {
+		return JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "").default;
+	} catch {
+		return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+	}
+};
+Deno.serve(async (req) => {
+	try {
+		if (req.method !== "POST") return json({ erro: "Use POST." }, 405);
+		const sb = createClient(Deno.env.get("SUPABASE_URL"), chave(), { auth: { persistSession: false } });
+		const rpc = async (nome, args) => {
+			const { data, error } = await sb.rpc(nome, args);
+			if (error) throw new Error(`${nome}: ${error.message}`);
+			return data;
+		};
+		const { dia } = await req.json().catch(() => ({}));
+		const r = await rodar(rpc, req.headers.get("x-segredo"), dia === true, SITE);
+		return r ? json(r) : json({ erro: "Não autorizado." }, 401);
+	} catch (e) {
+		console.error(e);
+		return json({ erro: "Falha ao processar os avisos." }, 500);
+	}
+});
