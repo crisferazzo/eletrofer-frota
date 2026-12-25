@@ -7,18 +7,19 @@ import type { Dados, Sessao } from './dominio/tipos'
 import { Admin } from './telas/admin'
 import { Login } from './telas/login'
 import { AppMotorista } from './telas/motorista'
+import { Guia } from './guia'
 import { Instalar } from './instalar'
 import { Espera } from './logo'
 import { Ctx, Icone } from './ui'
 
 function App({ api }: { api: Api }) {
   const [s, setS] = useState<Sessao | 'sem_acesso' | null | undefined>(undefined)
-  const [d, setD] = useState<Dados | null>(null), [erro, setErro] = useState(''), [aviso, setAviso] = useState('')
+  const [d, setD] = useState<Dados | null>(null), [erro, setErro] = useState(''), [aviso, setAviso] = useState(''), [guia, setGuia] = useState(false)
   const t = useRef(0)
   const avisar = useCallback((m: string) => { setAviso(m); clearTimeout(t.current); t.current = window.setTimeout(() => setAviso(''), 4000) }, [])
   const entrar = useCallback(async () => {
     setErro('')
-    try { const x = await api.sessao(); setD(x && x !== 'sem_acesso' ? await api.carregar(x) : null); setS(x) } catch (e) { setErro((e as Error).message) }
+    try { const x = await api.sessao(); setD(x && x !== 'sem_acesso' ? await api.carregar(x) : null); setS(x); setGuia(false) } catch (e) { setErro((e as Error).message) }
   }, [api])
   useEffect(() => { void entrar(); return api.aoMudarSessao(entrar) }, [api, entrar])
   useEffect(() => {
@@ -40,11 +41,14 @@ function App({ api }: { api: Api }) {
   if (s === undefined) return <Espera />
   if (!s || s === 'sem_acesso' || !d) return <Login api={api} semAcesso={s === 'sem_acesso'} />
   const fazer = async (f: () => Promise<void>, m?: string) => { await f(); navigator.vibrate?.(12); setD(await api.carregar(s)); if (m) avisar(navigator.onLine || api.demo ? m : 'Guardado no celular. Será enviado quando houver sinal.') }
+  const primeira = !d.guiaVisto
+  const fechaGuia = () => { setGuia(false); if (primeira) { setD({ ...d, guiaVisto: true }); void api.marcarGuia().catch(() => { /* sem sinal: o guia volta na próxima abertura */ }) } }
   const outro = s.papel === 'admin' ? 'motorista' : 'admin'
   const R = DEMO ? MemoryRouter : HashRouter
-  return <Ctx.Provider value={{ d, s, api, fazer, sair: () => void api.sair() }}>
+  return <Ctx.Provider value={{ d, s, api, fazer, sair: () => void api.sair(), verGuia: () => setGuia(true) }}>
     {api.demo && <div className="demo"><span>Protótipo, dados fictícios</span><button onClick={() => api.entrarDemo!(outro)}>Ver como {outro === 'admin' ? 'administrador' : 'motorista'}</button></div>}
     <R key={s.papel}>{s.papel === 'admin' ? <Admin /> : <AppMotorista />}</R>
+    {(guia || primeira) && <Guia papel={s.papel} nome={d.motoristas.find(m => m.id === s.motorista_id)?.nome ?? s.nome ?? ''} fechar={fechaGuia} />}
     {aviso && <div className="aviso-fixo" role="status"><Icone n="ok" />{aviso}</div>}
   </Ctx.Provider>
 }

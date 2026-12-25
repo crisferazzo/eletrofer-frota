@@ -1,0 +1,49 @@
+import { useId } from 'react'
+import { Icone } from './ui'
+
+/** Explicações do ícone (i). Frase curta, exemplo com número redondo, sem termo técnico sem tradução. */
+export const AJUDA = {
+  frete_minimo: ['Frete mínimo', 'É o valor que só paga os custos da viagem: diesel, pedágio, motorista, pneus, oficina, seguro e parcela. Abaixo dele, a viagem dá prejuízo. É a conta do seu caminhão, não o piso da ANTT.'],
+  margem: ['Margem', 'De cada R$ 100 de frete, é quanto sobra depois de pagar tudo. Margem de 15% quer dizer que sobram R$ 15.'],
+  frete_alvo: ['Frete com margem', 'É o valor a cobrar para pagar a viagem e ainda sobrar a margem que você escolheu nos Ajustes.'],
+  custo: ['Como o custo é calculado', 'Entram os gastos do dia, como diesel e pedágio, e também a parte de cada viagem nas contas que não aparecem na hora: salário, pneus, oficina, IPVA, seguro e parcela. Por isso o custo é maior que a soma das notas.'],
+  selos: ['Verde, amarelo e vermelho', 'Compensou: pagou tudo e deixou a margem desejada. No limite: pagou os custos, mas sobrou pouco. Prejuízo: o frete não cobriu os custos.'],
+  reserva: ['Reserva de mecânica e pneus', 'Cada km gasta um pouco dos pneus e das peças. O app separa um valor por km para isso. Com R$ 0,40 por km, uma viagem de 1.000 km reserva R$ 400 para a oficina.'],
+  resultado: ['Resultado', 'Soma dos fretes das viagens concluídas no período, menos todos os custos delas. O selo ao lado compara com o período anterior do mesmo tamanho.'],
+  saldo: ['Por caminhão', 'Mostra quanto cada caminhão deu ou tirou no período. Barra para a direita é lucro. Vermelha, para a esquerda, é prejuízo. Toque para ver o motivo.'],
+  decisoes: ['O que fazer', 'O app compara as viagens e mostra onde dá para ganhar mais ou gastar menos. O valor à direita é o tamanho de cada oportunidade.'],
+  mapa: ['Mapa de margem', 'Cada linha é um destino e cada coluna um caminhão. O número é quanto sobrou de cada R$ 100 de frete. Azul sobra, vermelho falta.'],
+  cem: ['De cada R$ 100', 'Imagine o frete como uma nota de R$ 100. Cada degrau tira um custo, e a última linha é o que sobra para a empresa.'],
+  ritmo: ['Cada viagem contra o mínimo', 'Cada bolinha é uma viagem. À esquerda da linha "mínimo", o frete não pagou os custos. À direita da linha "meta", deixou a margem desejada.'],
+  faltou: ['Faltou cobrar', 'Quanto a mais os fretes precisavam ter custado para todos chegarem à margem desejada.'],
+  parado: ['Parado custou', 'Salário, IPVA, seguro e parcela continuam correndo com o caminhão parado. Este é o valor dos dias em que ele deveria ter rodado e não rodou.'],
+  vazio: ['Volta vazia', 'Diesel, pneus e oficina dos km rodados sem carga. Uma carga de retorno ajuda a pagar essa parte.'],
+  acerto: ['Acerto do motorista', 'Soma a comissão, as diárias e o que ele pagou do bolso. Desconta o adiantamento e os fretes que ele recebeu. Se sobra, a empresa paga a ele. Se falta, ele devolve.'],
+  acerto_fechar: ['Fechar o acerto', 'Guarda os valores de hoje e envia ao motorista para confirmar. Ele vê a comissão em reais, mas não vê o percentual nem o valor do frete. Se algo mudar depois, o app avisa.'],
+  vale_pedagio: ['Vale-pedágio', 'É o pedágio pago pelo contratante, à parte do frete. Ele abate o custo do pedágio e não entra na comissão do motorista.'],
+  prazo: ['Prazo do cliente', 'Quantos dias depois da chegada ele costuma pagar. O app usa para saber quando o frete vence, se você não marcar outra data.'],
+  receber: ['A receber', 'Fretes que a empresa ainda não recebeu. O vencimento é a data que você marcou ou, sem ela, a chegada mais o prazo do cliente. Frete que o motorista recebe em mãos entra no acerto dele.'],
+  previsao: ['Previsão de 30 dias', 'Começa no saldo que você informar, soma os fretes que vão vencer e desconta contas, parcelas, salários e as próximas viagens. Frete atrasado não entra, porque não dá para contar com ele.'],
+  estimado: ['Valor estimado', 'O app calculou, ninguém combinou. É o caso do diesel das próximas viagens, dos salários e do seguro.'],
+  piso_antt: ['Piso da ANTT', 'É o menor frete que a lei permite para carga de terceiros que ocupa o caminhão inteiro. Depende da distância, dos eixos e do tipo de carga. O pedágio é somado à parte. Não vale para carga da própria empresa nem para carga fracionada.'],
+  preco_rota: ['Preço por rota', 'Usa o que as suas viagens para cada destino custaram de verdade nos últimos 6 meses e diz quanto cobrar para sobrar a margem desejada.'],
+  consumo: ['Média de consumo', 'Quantos km o caminhão faz com 1 litro. O app mede entre dois abastecimentos com o tanque cheio. Até lá, usa a média que você cadastrou.'],
+  tanque: ['Completei o tanque', 'Com o tanque cheio nas duas pontas, dá para saber quantos litros o trecho gastou. Marque só quando encher até o fim.'],
+  quem_pagou: ['Quem pagou', 'Se você tirou do bolso ou usou o adiantamento, marque "Eu paguei": o valor entra no seu acerto. Se foi cartão, tag ou conta da empresa, marque "A empresa".'],
+  encargos: ['Encargos', 'O que a empresa paga além do salário: INSS, FGTS, férias e 13º. Costuma ficar entre 60% e 80% do salário.'],
+  dias_operacao: ['Dias de operação', 'IPVA, seguro e salário são do ano todo. O app divide esses valores pelos dias em que o caminhão roda, para saber quanto pesa em cada viagem.'],
+  revisao: ['Revisão por km', 'O app avisa 1.000 km antes. Quando o motorista lança um serviço que vale como revisão, a contagem recomeça sozinha.'],
+  retorno: ['Retorno', 'O mesmo caminhão precisou do mesmo serviço de novo antes do prazo. É sinal de que o conserto anterior não resolveu.'],
+  conferir: ['Gasto para conferir', 'O valor parece fora do normal ou repetido. Pode estar certo. Olhe o comprovante e corrija ou marque como certo.'],
+  limite_dados: ['De onde vem a resposta', 'As contas são feitas neste aparelho, com os dados do app. Nada é enviado para fora e não tem custo.'],
+} as const
+export type Ajuda = keyof typeof AJUDA
+
+/** Ícone (i) ao lado do que é difícil. Abre por cima de tudo, inclusive das janelas. */
+export function Info({ k }: { k: Ajuda }) {
+  const id = useId(), [t, x] = AJUDA[k]
+  return <><button type="button" className="info" popoverTarget={id} aria-label={`O que é: ${t}`}><Icone n="info" /></button>
+    <span id={id} popover="auto" className="explica" role="note"><b>{t}</b><span>{x}</span><button type="button" className="bt" popoverTarget={id} popoverTargetAction="hide">Entendi</button></span></>
+}
+/** Título com explicação. */
+export const T = ({ t, k, h = 2 }: { t: string; k: Ajuda; h?: 2 | 3 }) => <div className="ti">{h === 2 ? <h2>{t}</h2> : <h3>{t}</h3>}<Info k={k} /></div>
