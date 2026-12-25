@@ -17,7 +17,7 @@ vi.stubGlobal('fetch', async (u: any, o: any = {}) => {
   if (url.includes('/auth/v1/verify')) return R({ access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 999999, expires_at: 4102444800, user: { id: 'u1', email: 'a@x.com', aud: 'authenticated' } })
   if (url.includes('/rpc/meu_acesso')) return R([{ papel: 'motorista', motorista_id: 'm1' }])
   if (url.includes('/rpc/preco_diesel')) return R(6.3)
-  if (url.includes('/rpc/historico_oficina')) return R([])
+  if (url.includes('/rpc/historico_oficina') || url.includes('/rpc/meus_acertos')) return R([])
   if (url.includes('/rpc/minhas_cargas')) return R([{ id: 'f1', viagem_id: 'v1', trecho: 'A → B', peso_t: 20, valor: null }])
   if (url.includes('/rpc/meus_avisos')) return R({ chave: null, off: [], avisos: [{ id: 'x1', titulo: 'Nova viagem', corpo: 'c', link: '/', criado_em: '2026-01-01T00:00:00Z', lido_em: null }] })
   if (url.includes('/rpc/resolver_oficina') && !recusa) { chegou.push({ url, corpo }); return R([{ prestador_id: 'p-do-servidor', servico_id: corpo.p_servico }]) }

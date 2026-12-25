@@ -126,6 +126,46 @@ it('cada administrador escolhe os próprios painéis', async () => {
   for (const p of ['{}', '{outro}']) await expect(como(ADM, `update acessos set paineis='${p}' where email='chefe@x.com'`)).rejects.toThrow()
   expect(await como(A, `update acessos set paineis='{mapa}'`)).toHaveLength(0)
 })
+it('clientes, vencimentos e recebimento são só do administrador', async () => {
+  const K = '00000000-0000-0000-0000-000000000061'
+  await como(ADM, `insert into clientes (id,nome,prazo_dias) values ('${K}','Metalúrgica Sul',28)`); await expect(como(ADM, `insert into clientes (nome) values ('metalúrgica sul')`)).rejects.toThrow()
+  expect(await como(ADM, `update viagem_fretes set cliente_id='${K}', vencimento='2027-01-20', recebido=100, recebido_em=current_date where trecho is null`)).toHaveLength(1)
+  await como(ADM, `insert into documentos values ('${CA}','seguro','2027-02-01')`); await expect(como(ADM, `insert into documentos values ('${CA}','outro','2027-02-01')`)).rejects.toThrow()
+  for (const t of ['clientes', 'documentos', 'acertos']) { expect(await como(A, `select * from ${t}`), t).toHaveLength(0); await expect(como(null, `select * from ${t}`)).rejects.toThrow() }
+  const c = JSON.stringify((await como(A, 'select minhas_cargas() c'))[0].c); for (const x of [K, '2027-01-20', 'recebido']) expect(c).not.toContain(x)
+})
+it('quem lança não marca a própria conta como paga nem como conferida', async () => {
+  const g = (col: string, v: string) => como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,pago_por,vencimento,${col}) values ('${CA}','${MA}','outros',10,'empresa','2027-01-10',${v})`)
+  await expect(g('pago_em', 'current_date')).rejects.toThrow(); await expect(g('conferido', 'true')).rejects.toThrow(); await g('conferido', 'false')
+  await expect(como(ADM, `insert into lancamentos (caminhao_id,tipo,valor,pago_por,pago_em) values ('${CA}','outros',10,'motorista',current_date)`)).rejects.toThrow()
+})
+it('corrige o próprio gasto em 24 horas, e o km errado sai do caminhão', async () => {
+  const L1 = '00000000-0000-0000-0000-000000000071', km = async () => (await como(ADM, `select km_atual k from caminhoes where id='${CA}'`))[0].k
+  const cor = (u: string | null, k: number, v = 20) => como(u, `select corrigir_lancamento('${L1}',current_date,${v},4,${k},true,'ok','motorista',null)`)
+  const antes = await km(); await como(A, `insert into lancamentos (id,caminhao_id,motorista_id,tipo,valor,litros,km) values ('${L1}','${CA}','${MA}','combustivel',10,2,${antes + 9000})`); expect(await km()).toBe(antes + 9000)
+  await cor(A, antes + 90); expect(await km()).toBe(antes + 90)
+  expect((await como(ADM, `select valor::float v, litros::float l, tanque_cheio t, descricao d from lancamentos where id='${L1}'`))[0]).toEqual({ v: 20, l: 4, t: true, d: 'ok' })
+  await expect(cor(B, 1)).rejects.toThrow('não encontrado'); await expect(cor(null, 1)).rejects.toThrow(); await expect(cor(A, antes + 90, -5)).rejects.toThrow()
+  await db.exec(`update lancamentos set criado_em = now() - interval '2 days' where id='${L1}'`); await expect(cor(A, antes + 95)).rejects.toThrow('24 horas'); await cor(ADM, antes + 95, 33)
+  expect(await como(A, `update lancamentos set valor=1`)).toHaveLength(0)
+})
+it('acerto: o motorista vê o dele sem frete nem percentual, e só ele confirma', async () => {
+  const meus = async (u: string) => (await como(u, 'select meus_acertos() a'))[0].a
+  const fecha = () => como(ADM, `insert into acertos (viagem_id,motorista_id,frete,comissao_pct,comissao,diarias,gastos,adiantado,recebido,saldo,concorda,respondido_em) values ('${VA}','${MA}',98765,7.77,500,60,100,300,0,360,true,now())`)
+  await fecha(); let a = await meus(A); expect(a).toHaveLength(1); expect(a[0]).toMatchObject({ saldo: 360, comissao: 500, concorda: null }); for (const x of ['98765', '7.77', 'frete', 'pct']) expect(JSON.stringify(a)).not.toContain(x)
+  expect(await meus(B)).toEqual([]); await expect(como(B, `select responder_acerto('${VA}',true)`)).rejects.toThrow('reaberto'); await expect(como(ADM, `select responder_acerto('${VA}',true)`)).rejects.toThrow()
+  await expect(como(ADM, `update acertos set concorda=true, respondido_em=now()`)).rejects.toThrow('Só o motorista'); await expect(como(ADM, `update acertos set saldo=1`)).rejects.toThrow()
+  await como(A, `select responder_acerto('${VA}',false,'Faltou o pedágio')`); expect((await meus(A))[0]).toMatchObject({ concorda: false, motivo: 'Faltou o pedágio' })
+  await como(ADM, `update acertos set gastos=150, saldo=410`); expect((await meus(A))[0]).toMatchObject({ concorda: null, motivo: null, saldo: 410 }) // valor novo pede nova resposta
+  await como(A, `select responder_acerto('${VA}',true)`); await como(A, `select responder_acerto('${VA}',false,'mudei')`); expect((await meus(A))[0]).toMatchObject({ concorda: true, motivo: null }) // confirmado não volta atrás
+  await como(ADM, `update acertos set pago_em=current_date, forma_pagamento='pix'`); expect((await meus(A))[0]).toMatchObject({ concorda: true, forma_pagamento: 'pix' })
+  await como(A, `insert into lancamentos (id,caminhao_id,motorista_id,viagem_id,tipo,valor) values ('00000000-0000-0000-0000-000000000072','${CA}','${MA}','${VA}','outros',10)`)
+  await expect(como(A, `select corrigir_lancamento('00000000-0000-0000-0000-000000000072',current_date,20,null,null,false,null,'motorista',null)`)).rejects.toThrow('fechado')
+})
+it('guia do primeiro acesso é de cada pessoa', async () => {
+  const g = async (u: string) => (await como(u, 'select meus_avisos() m'))[0].m.guia
+  expect(await g(A)).toBe(false); await como(A, 'select marcar_guia()'); expect(await g(A)).toBe(true); expect(await g(B)).toBe(false); await expect(como(null, 'select marcar_guia()')).rejects.toThrow()
+})
 it('troca de motorista encerra os vínculos anteriores; acesso desativado perde tudo', async () => {
   await como(ADM, `select atribuir_caminhao('${CA}','${MB}')`)
   expect(await como(ADM, `select * from atribuicoes where fim is null`)).toHaveLength(1)
