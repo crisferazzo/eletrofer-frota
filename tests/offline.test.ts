@@ -21,6 +21,7 @@ vi.stubGlobal('fetch', async (u: any, o: any = {}) => {
   if (url.includes('/rpc/minhas_cargas')) return R([{ id: 'f1', viagem_id: 'v1', trecho: 'A → B', peso_t: 20, valor: null }])
   if (url.includes('/rpc/meus_avisos')) return R({ chave: null, off: [], avisos: [{ id: 'x1', titulo: 'Nova viagem', corpo: 'c', link: '/', criado_em: '2026-01-01T00:00:00Z', lido_em: null }] })
   if (url.includes('/rpc/resolver_oficina') && !recusa) { chegou.push({ url, corpo }); return R([{ prestador_id: 'p-do-servidor', servico_id: corpo.p_servico }]) }
+  if (url.includes('/rpc/resolver_posto')) { chegou.push({ url, corpo }); return R('posto-do-servidor') }
   if (o.method === 'POST') { if (recusa) return R({ code: '42501', message: recusa }, 403); chegou.push({ url, corpo }); return url.includes('/storage/') ? R({ Key: 'x', Id: '1' }) : new Response(null, { status: url.includes('/rpc/') ? 204 : 201 }) }
   if (url.includes('/viagens?')) return R([{ id: 'v1', status: 'planejada', data_saida: '2026-12-01' }])
   return R([])
@@ -42,7 +43,7 @@ it('sem sinal: guarda, mostra como pendente e envia uma vez, na ordem', async ()
   expect(await api.sincronizar()).toBe(0)
   sinal = true
   expect((await Promise.all([api.sincronizar(), api.sincronizar()]))[0]).toBe(3)
-  expect(chegou.map(x => x.url.split('/').slice(5).join('/').split('?')[0])).toEqual(['rpc/iniciar_viagem', 'object/comprovantes/m1/a.jpg', 'lancamentos', 'rpc/concluir_viagem'].map(x => expect.stringContaining(x.split('/').at(-1)!)))
+  expect(chegou.filter(x => !x.url.includes('postos_da_frota')).map(x => x.url.split('/').slice(5).join('/').split('?')[0])).toEqual(['rpc/iniciar_viagem', 'object/comprovantes/m1/a.jpg', 'lancamentos', 'rpc/concluir_viagem'].map(x => expect.stringContaining(x.split('/').at(-1)!)))
   expect(chegou.find(x => x.url.includes('lancamentos'))!.corpo).not.toHaveProperty('pendente')
   expect(await api.sincronizar()).toBe(0)
 })
@@ -66,10 +67,18 @@ it('abre sem internet com os últimos dados e limpa tudo ao sair', async () => {
 it('mecânico novo sem sinal: entra na lista na hora e usa o id do servidor ao enviar', async () => {
   await api.validarCodigo('a@x.com', '123456'); s = await api.sessao(); await api.carregar(s); sinal = false
   const o = { prestador: { id: 'p-local', nome: 'Oficina do Zé' }, servico: { id: 's1', nome: 'Carburador' } }
-  for (const id of ['m1', 'm2']) await api.lancar({ ...l(id), tipo: 'mecanica', prestador_id: 'p-local', servico_id: 's1' }, null, o)
+  for (const id of ['m1', 'm2']) await api.lancar({ ...l(id), tipo: 'mecanica', prestador_id: 'p-local', servico_id: 's1' }, null, { oficina: o })
   const d = await api.carregar(s)
   expect(d.prestadores).toEqual([{ id: 'p-local', nome: 'Oficina do Zé', ativo: true }]); expect(d.oficina).toHaveLength(2)
   sinal = true; chegou.length = 0; expect(await api.sincronizar()).toBe(2)
   expect(chegou.filter(x => x.url.includes('/lancamentos')).map(x => x.corpo.prestador_id)).toEqual(['p-do-servidor', 'p-do-servidor'])
 })
 it('Google desligado no Supabase: avisa dentro do app', async () => { await expect(api.entrarGoogle()).rejects.toThrow('ainda não foi ligado') })
+
+it('posto novo sem sinal: o preço já vale no aparelho e o id do servidor vai no envio', async () => {
+  await api.validarCodigo('a@x.com', '123456'); s = await api.sessao(); await api.carregar(s); sinal = false
+  await api.lancar({ ...l('po1'), tipo: 'combustivel', valor: 580, litros: 100, km: 10 }, null, { posto: { id: 'po-local', nome: 'Posto Alfa', lat: -24, lon: -48 } })
+  expect((await api.carregar(s)).postos).toEqual([{ id: 'po-local', nome: 'Posto Alfa', lat: -24, lon: -48, ativo: true, preco: 5.8, em: '2026-12-01', n: 1 }])
+  sinal = true; chegou.length = 0; expect(await api.sincronizar()).toBe(1)
+  expect(chegou.map(c => c.url.split('/').at(-1)!.split('?')[0])).toEqual(['resolver_posto', 'lancamentos']); expect(chegou[1].corpo.posto_id).toBe('posto-do-servidor')
+})

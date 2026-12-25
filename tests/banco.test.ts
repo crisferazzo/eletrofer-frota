@@ -172,3 +172,38 @@ it('troca de motorista encerra os vínculos anteriores; acesso desativado perde 
   await como(ADM, `update acessos set ativo=false where email='b@x.com'`)
   expect(await como(B, 'select * from viagens')).toHaveLength(0)
 })
+
+const P1 = '00000000-0000-0000-0000-000000000071', P2 = '00000000-0000-0000-0000-000000000072', P3 = '00000000-0000-0000-0000-000000000073', VR = '00000000-0000-0000-0000-000000000074'
+it('rota: o motorista grava só na viagem aberta dele, e mudar o destino apaga a rota', async () => {
+  await db.exec(`insert into viagens (id,caminhao_id,motorista_id,origem,destino,data_saida,km_previsto) values ('${VR}','${CA}','${MA}','Curitiba, PR','Santos, SP',current_date,400)`)
+  const poe = (uid: string, v: string) => como(uid, `insert into viagem_rotas (viagem_id,nome,km,minutos,tem_pedagio,linha,postos) values ('${v}','Principal',400,400,true,'abcd','[["P",-24,-48]]')`)
+  await poe(A, VR); await expect(poe(B, VR)).rejects.toThrow(); expect(await como(B, 'select * from viagem_rotas')).toHaveLength(0); expect(await como(ADM, `select * from viagem_rotas where viagem_id='${VR}'`)).toHaveLength(1)
+  await expect(como(A, `update viagem_rotas set postos='{}' where viagem_id='${VR}'`)).rejects.toThrow()
+  await como(ADM, `update viagens set carga='x' where id='${VR}'`); expect(await como(A, 'select * from viagem_rotas')).toHaveLength(1)
+  await como(ADM, `update viagens set destino='Registro, SP' where id='${VR}'`); expect(await como(A, 'select * from viagem_rotas')).toHaveLength(0)
+})
+it('postos: o lugar decide se é o mesmo; sem lugar, o nome', async () => {
+  await db.exec(`update acessos set ativo=true where email='b@x.com'`)
+  const r = async (uid: string, id: string, nome: string, onde = 'null,null') => (await como(uid, `select resolver_posto('${id}','${nome}',${onde}) as id`))[0].id
+  expect(await r(A, P1, 'Posto  Alfa')).toBe(P1); expect(await r(B, P2, 'posto alfa')).toBe(P1)
+  expect(await r(A, P2, 'Posto Alfa', '-24.5,-48')).toBe(P1) // o mesmo nome ainda sem lugar: ganha o lugar
+  expect(await r(B, P2, 'Outro nome', '-24.501,-48')).toBe(P1); expect(await r(B, P2, 'Posto Alfa', '-20,-44')).toBe(P2) // homônimo longe é outro posto
+  await expect(como(null, `select resolver_posto('${P3}','x y',null,null)`)).rejects.toThrow(); await expect(r(X, P3, 'Posto X')).rejects.toThrow()
+})
+it('preço por posto é da frota toda, sem dizer quem abasteceu; erro de digitação não entra', async () => {
+  const g = (uid: string, m: string, c: string, valor: number, d: string) => como(uid, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,litros,km,data,posto_id) values ('${c}','${m}','combustivel',${valor},100,1200,current_date - ${d},'${P1}')`)
+  await g(ADM, MA, CA, 600, '3'); await g(ADM, MB, CB, 580, '1'); await g(ADM, MA, CA, 58, '0')
+  const [{ x }] = await como(A, 'select postos_da_frota() as x'), p = x.find((y: any) => y.id === P1); expect(+p.preco).toBe(5.8); expect(p.n).toBe(2); expect(Object.keys(p).sort()).toEqual(['ativo', 'em', 'id', 'lat', 'lon', 'n', 'nome', 'preco'])
+  expect(await como(A, 'select * from postos')).toHaveLength(0); await expect(como(A, `insert into postos (nome) values ('Direto')`)).rejects.toThrow(); expect((await como(X, 'select postos_da_frota() as x'))[0].x).toBeNull(); await expect(como(null, 'select postos_da_frota()')).rejects.toThrow()
+  await expect(como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,posto_id) values ('${CA}','${MA}','pedagio',10,'${P1}')`)).rejects.toThrow()
+})
+it('leitura do marcador: só no próprio caminhão e com valores possíveis', async () => {
+  await db.exec(`update caminhoes set tanque_litros=500 where id='${CA}'`); const km = (await como(A, `select km_atual from caminhoes where id='${CA}'`))[0].km_atual
+  await como(A, `select informar_tanque('${CA}',${km + 50},180)`); expect((await como(A, `select km_atual, medidor_km, medidor_litros from caminhoes where id='${CA}'`))[0]).toMatchObject({ km_atual: km + 50, medidor_km: km + 50 })
+  await expect(como(A, `select informar_tanque('${CA}',${km + 50},900)`)).rejects.toThrow('quantidade'); await expect(como(A, `select informar_tanque('${CB}',${km},100)`)).rejects.toThrow(); await expect(como(A, `select informar_tanque('${CA}',999999,100)`)).rejects.toThrow('km')
+})
+it('aparência do caminhão: só valores conhecidos, e só o administrador muda', async () => {
+  expect(await como(ADM, `update caminhoes set cor='#c3161c', carroceria='prancha', cabine='alta' where id='${CA}'`)).toHaveLength(1)
+  for (const x of ["cor='red'", "carroceria='nave'", "cabine='x'"]) await expect(como(ADM, `update caminhoes set ${x} where id='${CA}'`)).rejects.toThrow()
+  expect(await como(A, `update caminhoes set cor='#000000'`)).toHaveLength(0)
+})
