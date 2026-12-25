@@ -2,11 +2,12 @@ export type Papel = 'admin' | 'motorista'
 export type StatusViagem = 'planejada' | 'em_andamento' | 'concluida' | 'cancelada'
 export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'outros'
 
-export interface Motorista { id: string; nome: string; telefone: string | null; cnh_categoria: string | null; cnh_validade: string | null; ativo: boolean }
+export interface Motorista { id: string; nome: string; telefone: string | null; cnh_categoria: string | null; cnh_validade: string | null; toxicologico_validade?: string | null; ativo: boolean }
 export interface MotoristaCustos { motorista_id: string; salario_mensal: number; encargos_pct: number; comissao_pct: number; diaria: number }
 export interface Caminhao {
   id: string; placa: string; modelo: string; ano: number | null; eixos: number; km_atual: number; consumo_kml: number
   altura_m: number | null; largura_m: number | null; comprimento_m: number | null; peso_kg: number | null; ativo: boolean
+  tanque_litros?: number | null; revisao_cada_km?: number | null; revisao_ultima_km?: number | null
 }
 export interface CaminhaoCustos { caminhao_id: string; ipva_anual: number; seguro_anual: number; outros_anual: number; pneus_valor_jogo: number; pneus_vida_km: number; manutencao_km: number }
 /** parcelas_pagas e parcelas_restantes valem até proximo_vencimento; depois avançam sozinhas, uma por mês. */
@@ -23,16 +24,28 @@ export interface Lancamento {
   prestador_id?: string | null; servico_id?: string | null
   /** Quem tirou do bolso. vencimento: compra a prazo, só quando a empresa paga. */
   pago_por: Pagador; vencimento: string | null
+  /** pago_em: conta a prazo já paga. conferido: o administrador já olhou o que parecia estranho. */
+  pago_em?: string | null; conferido?: boolean; criado_em?: string
   pendente?: boolean
 }
 export interface Prestador { id: string; nome: string; ativo: boolean }
 /** retorno_dias: se o serviço volta antes disso, conta como retorno. null = rotina, não avalia. */
-export interface Servico { id: string; nome: string; retorno_dias: number | null; ativo: boolean }
+export interface Servico { id: string; nome: string; retorno_dias: number | null; ativo: boolean; conta_revisao?: boolean }
 /** Serviço feito, sem valor: o motorista recebe o da frota inteira para o alerta. */
 export interface FeitoOficina { id: string; caminhao_id: string; prestador_id: string; servico_id: string; data: string; km: number | null }
 /** Nome vai junto do id: quem foi incluído sem sinal ainda não existe no servidor. */
 export interface Oficina { prestador: { id: string; nome: string }; servico: { id: string; nome: string } }
-export interface Parametros { dias_operacao_ano: number; preco_diesel: number; margem_alvo_pct: number }
+export interface Parametros { dias_operacao_ano: number; preco_diesel: number; margem_alvo_pct: number; saldo_caixa?: number | null; saldo_em?: string | null }
+/** prazo_dias conta a partir da chegada. */
+export interface Cliente { id: string; nome: string; telefone: string | null; prazo_dias: number | null; ativo: boolean }
+export const DOCUMENTOS = [['licenciamento', 'Licenciamento'], ['seguro', 'Seguro'], ['ipva', 'IPVA'], ['tacografo', 'Tacógrafo']] as const
+export type TipoDocumento = (typeof DOCUMENTOS)[number][0]
+export interface Documento { caminhao_id: string; tipo: TipoDocumento; validade: string }
+/** Acerto fechado: os valores do dia do fechamento. O motorista recebe sem frete e sem percentual. */
+export interface AcertoFechado {
+  viagem_id: string; motorista_id: string; frete?: number; comissao_pct?: number; comissao: number; diarias: number; gastos: number; adiantado: number; recebido: number; saldo: number
+  fechado_em: string; pago_em: string | null; forma_pagamento: FormaPagamento | null; respondido_em: string | null; concorda: boolean | null; motivo: string | null
+}
 export interface Acesso { email: string; papel: Papel; motorista_id: string | null; ativo: boolean; paineis?: PainelId[] }
 export const PAINEIS = [['saldo', 'Saldo', 'Quanto cada caminhão deu ou tirou'], ['decisoes', 'Decisões', 'O que fazer, em ordem de dinheiro'], ['mapa', 'Mapa', 'Margem por rota e caminhão'], ['cem', 'R$ 100', 'Para onde vai cada R$ 100 de frete'], ['ritmo', 'Ritmo', 'Frete e custo por semana, e cada viagem']] as const
 export type PainelId = (typeof PAINEIS)[number][0]
@@ -44,6 +57,8 @@ export type Pagador = 'motorista' | 'empresa'
 export interface Frete {
   id: string; viagem_id: string; trecho: string | null; peso_t: number | null; valor_t: number | null; valor: number; vale_pedagio: number
   forma_pagamento: FormaPagamento | null; recebido_por: Pagador; visivel_motorista: boolean; ordem: number
+  /** recebido: quanto já entrou na conta da empresa. Pode vir em partes. */
+  cliente_id?: string | null; vencimento?: string | null; recebido?: number; recebido_em?: string | null
 }
 /** O frete como o motorista recebe: tudo que é dinheiro vem nulo até o administrador liberar. */
 export type Carga = Pick<Frete, 'id' | 'viagem_id' | 'trecho' | 'peso_t' | 'valor_t' | 'forma_pagamento'> & { valor: number | null; vale_pedagio: number | null }
@@ -55,7 +70,10 @@ export interface Aviso { id: string; titulo: string; corpo: string; link: string
 export interface Dados {
   motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]
   atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; cargas: Carga[]; adiantamentos: Adiantamento[]; lancamentos: Lancamento[]; acessos: Acesso[]; prestadores: Prestador[]; servicos: Servico[]; oficina: FeitoOficina[]; parametros: Parametros
+  clientes: Cliente[]; documentos: Documento[]; acertos: AcertoFechado[]
   avisos: Aviso[]; avisosOff: string[]; chavePush: string | null
+  /** Falso só no primeiro acesso da pessoa. */
+  guiaVisto: boolean
 }
 export interface Sessao { papel: Papel; motorista_id: string | null; email: string; userId: string; nome?: string; foto?: string }
 export interface OpcaoRota {

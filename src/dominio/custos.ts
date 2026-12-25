@@ -151,8 +151,16 @@ export function acertar(v: Viagem, d: Dados): Acerto {
   return { frete, comissaoPct: m.comissao_pct, comissao, diarias, gastos, adiantado, recebido, saldo: arredonda(comissao + diarias + gastos - adiantado - recebido) }
 }
 
-/** Compras a prazo que ainda vão vencer, da mais próxima para a mais distante. */
-export const aVencer = (d: Dados, hoje: string) => d.lancamentos.filter(l => l.vencimento && l.vencimento >= hoje).sort((a, b) => a.vencimento!.localeCompare(b.vencimento!))
+/** Compras a prazo ainda não pagas, da que venceu há mais tempo para a mais distante. */
+export const aPagar = (d: Dados) => d.lancamentos.filter(l => l.vencimento && l.pago_por === 'empresa' && !l.pago_em).sort((a, b) => a.vencimento!.localeCompare(b.vencimento!))
+
+/** Km por litro do último tanque: entre este abastecimento completo e o completo anterior. */
+export function ultimoTanque(l: Lancamento, d: Pick<Dados, 'lancamentos'>): number | null {
+  if (l.tipo !== 'combustivel' || !l.tanque_cheio || l.km == null) return null
+  const ls = d.lancamentos.filter(x => x.caminhao_id === l.caminhao_id && x.tipo === 'combustivel' && x.km != null && x.km <= l.km!)
+  const antes = ls.filter(x => x.tanque_cheio && x.km! < l.km!).sort((a, b) => b.km! - a.km!)[0]
+  return antes ? consumoReal(ls.filter(x => x.km! >= antes.km!)) : null
+}
 
 /** Ordena rotas pelo que custam (diesel + pedágio), não pelo tempo. Pedágio desconhecido vai para o fim. */
 export function compararRotas(rs: OpcaoRota[], consumo: number, diesel: number) {

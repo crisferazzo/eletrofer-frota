@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aVencer, acertar, analisarViagem, parcelaNoMes, situacao, somaMeses, calcular, compararRotas, consumoReal, diasEntre, precoDiesel } from './custos'
+import { aPagar, acertar, analisarViagem, parcelaNoMes, situacao, somaMeses, calcular, compararRotas, consumoReal, diasEntre, precoDiesel } from './custos'
 import type { Dados, Lancamento, Viagem } from './tipos'
 
 const parametros = { dias_operacao_ano: 240, preco_diesel: 6, margem_alvo_pct: 15 }
@@ -85,9 +85,9 @@ describe('viagem', () => {
     // 10% de 8455,62 = 845,56 + 2 diárias de 60 + 250 - 500 - 1000
     expect(a).toMatchObject({ frete: 8455.62, comissao: 845.56, diarias: 120, gastos: 250, adiantado: 500, recebido: 1000, saldo: -284.44 })
   })
-  it('contas a vencer: só as que faltam, da mais próxima', () => {
-    const c = (id: string, vencimento: string | null) => l({ id, vencimento })
-    expect(aVencer(d([c('a', '2026-02-10'), c('b', null), c('c', '2026-01-31'), c('d', '2026-02-01')]), '2026-02-01').map(x => x.id)).toEqual(['d', 'a'])
+  it('contas a pagar: a prazo, da empresa e ainda não pagas, da mais antiga', () => {
+    const c = (id: string, vencimento: string | null, o = {}) => l({ id, vencimento, pago_por: 'empresa', ...o })
+    expect(aPagar(d([c('a', '2026-02-10'), c('b', null), c('c', '2026-01-31'), c('d', '2026-02-01', { pago_em: '2026-02-01' })])).map(x => x.id)).toEqual(['c', 'a'])
   })
 })
 it('rotas: ordena por custo e põe pedágio desconhecido no fim', () => {

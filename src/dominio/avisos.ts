@@ -1,9 +1,10 @@
-import { analisarViagem, consumoReal, fretesDe, situacao } from './custos'
+import { aPagar, analisarViagem, fretesDe, situacao, ultimoTanque } from './custos'
+import { aReceber, estranhos, revisao, vencimentos } from './dinheiro'
 import { retornos } from './oficina'
-import { FORMAS, type Dados, type Lancamento, type Papel, type Viagem } from './tipos'
+import { FORMAS, type AcertoFechado, type Dados, type Lancamento, type Papel, type Viagem } from './tipos'
 
 /** Regras e textos de todas as notificações. O servidor e a demonstração usam este mesmo arquivo. */
-export type TipoEvento = 'viagem_nova' | 'viagem_alterada' | 'viagem_cancelada' | 'viagem_iniciada' | 'viagem_concluida' | 'gasto' | 'adiantamento' | 'frete_liberado' | 'caminhao' | 'ligado'
+export type TipoEvento = 'viagem_nova' | 'viagem_alterada' | 'viagem_cancelada' | 'viagem_iniciada' | 'viagem_concluida' | 'gasto' | 'adiantamento' | 'frete_liberado' | 'caminhao' | 'acerto' | 'acerto_pago' | 'acerto_resposta' | 'ligado'
 export interface Evento { id: number; tipo: TipoEvento; ref: string | null; motorista_id: string | null; autor: string | null }
 /**
  * para: 'admins', 'autor' (quem provocou o evento) ou o id do motorista. chave: o mesmo aviso nunca é criado duas vezes.
@@ -12,8 +13,8 @@ export interface Evento { id: number; tipo: TipoEvento; ref: string | null; moto
 export interface NovoAviso { para: string; chave: string; grupo: string; titulo: string; corpo: string; link: string; urgente: boolean; horas: number }
 
 export const GRUPOS_AVISO: Record<Papel, [string, string, string][]> = {
-  admin: [['viagens', 'Viagens', 'Saída, chegada, atraso e frete não informado'], ['dinheiro', 'Dinheiro', 'Viagem no prejuízo, contas e parcelas a vencer'], ['oficina', 'Gastos e oficina', 'Conserto, pneus, retorno e diesel acima do normal'], ['documentos', 'Documentos', 'CNH dos motoristas a vencer'], ['resumo', 'Resumo da semana', 'Toda segunda-feira, às 8h']],
-  motorista: [['viagens', 'Viagens', 'Nova, alterada, cancelada e lembrete de saída'], ['dinheiro', 'Dinheiro', 'Adiantamento e valor de frete liberado'], ['lembretes', 'Lembretes', 'Lançar gastos e concluir a viagem'], ['documentos', 'Documentos', 'Sua CNH a vencer']],
+  admin: [['viagens', 'Viagens', 'Saída, chegada, atraso e frete não informado'], ['dinheiro', 'Dinheiro', 'Frete não recebido, prejuízo, acertos e contas'], ['oficina', 'Gastos e oficina', 'Conserto, pneus, revisão e gasto fora do normal'], ['documentos', 'Documentos', 'Licenciamento, seguro, IPVA, tacógrafo, CNH e exame'], ['resumo', 'Resumo da semana', 'Toda segunda-feira, às 8h']],
+  motorista: [['viagens', 'Viagens', 'Nova, alterada, cancelada e lembrete de saída'], ['dinheiro', 'Dinheiro', 'Acerto, adiantamento e frete liberado'], ['lembretes', 'Lembretes', 'Lançar gastos e concluir a viagem'], ['documentos', 'Documentos', 'Sua CNH e seu exame a vencer']],
 }
 
 const DIA = 864e5
@@ -34,13 +35,7 @@ const ajuda = (d: Dados) => ({
 })
 const aviso = (para: string, grupo: string, chave: string, titulo: string, corpo: string, link: string, o: { urgente?: boolean; horas?: number } = {}): NovoAviso => ({ para, grupo, chave, titulo, corpo, link, urgente: o.urgente ?? false, horas: o.horas ?? 72 })
 
-/** Km por litro do último tanque: entre este abastecimento completo e o completo anterior. */
-export function ultimoTanque(l: Lancamento, d: Dados): number | null {
-  if (l.tipo !== 'combustivel' || !l.tanque_cheio || l.km == null) return null
-  const ls = d.lancamentos.filter(x => x.caminhao_id === l.caminhao_id && x.tipo === 'combustivel' && x.km != null && x.km <= l.km!)
-  const antes = ls.filter(x => x.tanque_cheio && x.km! < l.km!).sort((a, b) => b.km! - a.km!)[0]
-  return antes ? consumoReal(ls.filter(x => x.km! >= antes.km!)) : null
-}
+export { ultimoTanque }
 
 /** Avisos na hora em que algo acontece. */
 export function deEvento(e: Evento, d: Dados): NovoAviso[] {
@@ -68,6 +63,10 @@ export function deEvento(e: Evento, d: Dados): NovoAviso[] {
       const a = d.atribuicoes.find(x => x.id === e.ref && !x.fim), c = a && d.caminhoes.find(x => x.id === a.caminhao_id)
       return a && c ? [aviso(a.motorista_id, 'viagens', `cam:${a.id}`, `Seu caminhão agora é o ${c.placa}`, `${c.modelo}. Lance os gastos dele pelo app.`, '/', { urgente: true })] : []
     }
+    case 'acerto': case 'acerto_pago': case 'acerto_resposta': {
+      const a = d.acertos.find(x => x.viagem_id === e.ref)
+      return a && v ? doAcerto(e, a, v, nome(a.motorista_id)) : []
+    }
     case 'gasto': {
       const l = d.lancamentos.find(x => x.id === e.ref)
       return l ? doGasto(l, d) : []
@@ -76,6 +75,12 @@ export function deEvento(e: Evento, d: Dados): NovoAviso[] {
   return []
 }
 
+function doAcerto(e: Evento, a: AcertoFechado, v: Viagem, nome: string): NovoAviso[] {
+  const conta = a.saldo > 0 ? `Você recebe ${rs(a.saldo)}` : a.saldo < 0 ? `Você devolve ${rs(-a.saldo)}` : 'Nada a pagar nem a receber'
+  if (e.tipo === 'acerto') return [aviso(a.motorista_id, 'dinheiro', `acerto:${v.id}:${e.id}`, `Acerto da viagem para ${cidade(v.destino)}`, `${conta}. Confira e confirme no app.`, '/gastos?acerto=' + v.id, { urgente: true })]
+  if (e.tipo === 'acerto_pago') return [aviso(a.motorista_id, 'dinheiro', `acertopago:${v.id}:${e.id}`, a.saldo > 0 ? 'Acerto pago' : 'Acerto quitado', `${rs(Math.abs(a.saldo))}, viagem para ${cidade(v.destino)}.`, '/gastos?acerto=' + v.id, { urgente: true })]
+  return a.concorda == null ? [] : [aviso('admins', 'dinheiro', `acertoresp:${v.id}:${e.id}`, a.concorda ? `${nome} confirmou o acerto` : `${nome} não concordou com o acerto`, `Viagem ${v.numero}, ${cidade(v.destino)}.${a.motivo ? ` "${a.motivo}"` : ''}`, `/acertos?v=${v.id}`)]
+}
 function doGasto(l: Lancamento, d: Dados): NovoAviso[] {
   const { placa, nome } = ajuda(d), r: NovoAviso[] = [], p = placa(l.caminhao_id), link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : '/'
   const servico = d.servicos.find(s => s.id === l.servico_id)?.nome, quem = d.prestadores.find(x => x.id === l.prestador_id)?.nome
@@ -85,6 +90,8 @@ function doGasto(l: Lancamento, d: Dados): NovoAviso[] {
   else if (l.tipo === 'mecanica' || l.tipo === 'pneus' || l.tipo === 'outros') r.push(aviso('admins', 'oficina', `gasto:${l.id}`, `${p}: ${servico ?? TIPO[l.tipo]}, ${rs(l.valor)}`, `Lançado por ${nome(l.motorista_id)}${quem ? `, feito por ${quem}` : ''}${l.descricao ? `. ${l.descricao}` : ''}.`, link))
   const kml = ultimoTanque(l, d), normal = d.caminhoes.find(c => c.id === l.caminhao_id)?.consumo_kml
   if (kml && normal && kml < normal * .8) r.push(aviso('admins', 'oficina', `consumo:${l.id}`, `${p} gastou mais diesel que o normal`, `Fez ${n1(kml)} km/l no último tanque. O esperado é ${n1(normal)}.`, link))
+  const esquisito = estranhos(l, d)
+  if (esquisito.length) r.push(aviso('admins', 'oficina', `estranho:${l.id}`, `${p}: confira este gasto de ${rs(l.valor)}`, `${TIPO[l.tipo]}, lançado por ${nome(l.motorista_id)}. ${esquisito.join('. ')}.`, `/pagar?g=${l.id}`))
   // Só quando é este gasto que vira a conta, para não repetir a cada lançamento
   const v = d.viagens.find(x => x.id === l.viagem_id)
   if (v && analisarViagem(v, d).veredito === 'prejuizo' && analisarViagem(v, { ...d, lancamentos: d.lancamentos.filter(x => x.id !== l.id) }).veredito !== 'prejuizo')
@@ -97,20 +104,28 @@ export function doDia(d: Dados, hoje: string): NovoAviso[] {
   const { placa, nome, rota } = ajuda(d), r: NovoAviso[] = [], hora = { horas: 20 }
   const etapa = (n: number, ...xs: number[]) => xs.find(x => n <= x)
 
-  for (const l of d.lancamentos) if (l.vencimento) {
-    const n = faltam(hoje, l.vencimento), e = etapa(n, 0, 3)
-    // O app não sabe se a conta foi paga: avisa antes e no dia, nunca diz que está atrasada
-    if (n >= 0 && e != null) r.push(aviso('admins', 'dinheiro', `conta:${l.id}:${l.vencimento}:${e}`, `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${TIPO[l.tipo]}, ${placa(l.caminhao_id)}.`, l.viagem_id ? `/viagens?v=${l.viagem_id}` : '/', hora))
+  for (const l of aPagar(d)) {
+    const n = faltam(hoje, l.vencimento!), e = n < 0 ? -1 : etapa(n, 0, 3)
+    if (n >= -30 && e != null) r.push(aviso('admins', 'dinheiro', `conta:${l.id}:${l.vencimento}:${e}`, n < 0 ? `Conta venceu em ${dm(l.vencimento!)}` : `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${l.descricao || TIPO[l.tipo]}, ${placa(l.caminhao_id)}. ${n < 0 ? 'Se já pagou, marque como paga.' : ''}`.trim(), '/pagar', hora))
+  }
+  // Frete combinado e não recebido: no dia seguinte e depois de 7, 15 e 30 dias
+  for (const x of aReceber(d, hoje)) if (x.situacao === 'atrasado') {
+    const n = -faltam(hoje, x.vence), e = [30, 15, 7, 1].find(y => n >= y)
+    if (n <= 90 && e) r.push(aviso('admins', 'dinheiro', `receber:${x.f.id}:${x.vence}:${e}`, `Frete não recebido: ${rs(x.aberto)}`, `${x.cliente?.nome ?? `Viagem ${x.v.numero}, ${cidade(x.v.destino)}`}. Venceu em ${dm(x.vence)}${n > 1 ? `, há ${n} dias` : ''}.`, '/dinheiro', hora))
+  }
+  for (const c of d.caminhoes) if (c.ativo) {
+    const x = revisao(d, c)
+    if (x && x.faltam <= 1000) r.push(aviso('admins', 'oficina', `revisao:${c.id}:${x.proxima}:${x.faltam <= 0 ? 0 : 1000}`, x.faltam <= 0 ? `${c.placa} passou da revisão` : `${c.placa}: revisão em ${x.faltam.toLocaleString('pt-BR')} km`, `Prevista para ${x.proxima.toLocaleString('pt-BR')} km.`, '/frota'))
   }
   for (const f of d.financiamentos) {
     const s = situacao(f, somaDias(hoje, -1)), n = s.proximo ? faltam(hoje, s.proximo) : 99, e = etapa(n, 0, 3)
     if (e != null) r.push(aviso('admins', 'dinheiro', `parcela:${f.caminhao_id}:${s.proximo}:${e}`, `Parcela do ${placa(f.caminhao_id)} vence ${quando(n)}`, `Parcela ${s.pagas + 1} de ${s.total}.`, '/frota', hora))
   }
-  for (const m of d.motoristas) if (m.ativo && m.cnh_validade) {
-    const n = faltam(hoje, m.cnh_validade), e = n < 0 ? -1 : etapa(n, 7, 30), t = n < 0 ? 'venceu' : `vence ${quando(n)}`
+  for (const x of vencimentos(d)) {
+    const n = faltam(hoje, x.data), e = n < 0 ? -1 : etapa(n, 7, 30), t = n < 0 ? 'venceu' : `vence ${quando(n)}`
     if (e == null) continue
-    r.push(aviso('admins', 'documentos', `cnh:${m.id}:${m.cnh_validade}:${e}`, `CNH de ${m.nome} ${t}`, `Validade: ${dm(m.cnh_validade)} de ${m.cnh_validade.slice(0, 4)}.`, '/motoristas'))
-    r.push(aviso(m.id, 'documentos', `cnh:${m.id}:${m.cnh_validade}:${e}`, `Sua CNH ${t}`, 'Renove e avise o administrador para atualizar o cadastro.', '/'))
+    r.push(aviso('admins', 'documentos', `${x.k}:${x.data}:${e}`, x.motorista ? `${x.nome} de ${x.de} ${t}` : `${x.nome} do ${x.de} ${t}`, `Validade: ${dm(x.data)} de ${x.data.slice(0, 4)}.`, x.motorista ? '/motoristas' : '/frota'))
+    if (x.motorista) r.push(aviso(x.motorista, 'documentos', `${x.k}:${x.data}:${e}`, `${x.nome === 'CNH' ? 'Sua CNH' : 'Seu exame toxicológico'} ${t}`, 'Renove e avise o administrador para atualizar o cadastro.', '/'))
   }
   for (const v of d.viagens) {
     if (v.status === 'planejada') {

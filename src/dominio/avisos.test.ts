@@ -24,8 +24,8 @@ it('só avisa do prejuízo no gasto que virou a conta', () => {
   expect(titulos(ev('gasto', 'l2', com([l({ viagem_id: 'v1', valor: 900 }), l({ id: 'l2', viagem_id: 'v1', valor: 50 })])), 'admins')).not.toContain('Viagem 7 entrou no prejuízo')
 })
 it('diesel e pedágio não avisam; tanque muito abaixo do normal avisa', () => {
-  const a = l({ id: 'a', tipo: 'combustivel', litros: 100, km: 1000, tanque_cheio: true }), parcial = l({ id: 'p', tipo: 'combustivel', litros: 100, km: 1300 })
-  const bom = l({ tipo: 'combustivel', litros: 100, km: 1500, tanque_cheio: true }), ruim = { ...bom, litros: 200 }
+  const a = l({ id: 'a', tipo: 'combustivel', valor: 590, litros: 100, km: 1000, tanque_cheio: true }), parcial = l({ id: 'p', tipo: 'combustivel', valor: 610, litros: 100, km: 1300 })
+  const bom = l({ tipo: 'combustivel', valor: 600, litros: 100, km: 1500, tanque_cheio: true }), ruim = { ...bom, valor: 1200, litros: 200 }
   expect(ev('gasto', 'l1', base({ lancamentos: [l({ tipo: 'pedagio' })] }))).toEqual([])
   expect(ultimoTanque(bom, base({ lancamentos: [a, parcial, bom] }))).toBe(2.5); expect(ev('gasto', 'l1', base({ lancamentos: [a, parcial, bom] }))).toEqual([])
   expect(ev('gasto', 'l1', base({ lancamentos: [a, parcial, ruim] }))[0]).toMatchObject({ titulo: 'ABC1D23 gastou mais diesel que o normal', corpo: 'Fez 1,7 km/l no último tanque. O esperado é 2,5.' })
@@ -39,7 +39,8 @@ it('conserto que voltou dentro do prazo vira um aviso só, com quem fez o anteri
 it('contas, parcelas e CNH avisam em etapas; dia sem rodar não perde a etapa', () => {
   const conta = (x: string) => doDia(base({ lancamentos: [l({ pago_por: 'empresa', vencimento: x })] }), H)
   expect(conta('2026-12-31')[0].titulo).toBe('Conta vence em 3 dias'); expect(conta('2026-12-30')[0]).toMatchObject({ titulo: 'Conta vence em 2 dias', chave: 'conta:l1:2026-12-30:3' })
-  expect(conta(H)[0].titulo).toBe('Conta vence hoje'); expect(conta('2027-01-01')).toEqual([]); expect(conta('2026-12-27')).toEqual([])
+  expect(conta(H)[0].titulo).toBe('Conta vence hoje'); expect(conta('2027-01-01')).toEqual([]); expect(conta('2026-12-27')[0]).toMatchObject({ titulo: 'Conta venceu em 27 de dez', chave: 'conta:l1:2026-12-27:-1' })
+  expect(doDia(base({ lancamentos: [l({ pago_por: 'empresa', vencimento: H, pago_em: '2026-12-20' })] }), H)).toEqual([])
   const parc = (p: string, restam = 40) => doDia(base({ financiamentos: [{ caminhao_id: 'c1', valor_total: 6000, parcelas_pagas: 20, parcelas_restantes: restam, proximo_vencimento: p }] }), H)
   expect(parc(H)[0]).toMatchObject({ titulo: 'Parcela do ABC1D23 vence hoje', corpo: 'Parcela 21 de 60.' })
   expect(parc('2026-10-30')[0]).toMatchObject({ titulo: 'Parcela do ABC1D23 vence em 2 dias', corpo: 'Parcela 23 de 60.' }); expect(parc('2026-10-28', 2)).toEqual([])
@@ -66,4 +67,21 @@ it('resumo só na segunda, contando cada resultado', () => {
 it('vários avisos viram uma notificação só', () => {
   const a = (n: number) => ({ titulo: `T${n}`, corpo: 'c', link: '/x' })
   expect(juntar([a(1)])).toEqual(a(1)); expect(juntar([1, 2, 3, 4, 5, 6, 7].map(a))).toEqual({ titulo: '7 avisos da frota', corpo: 'T1\nT2\nT3\nT4\nT5\ne mais 2', link: '/?avisos=1' })
+})
+it('frete não recebido avisa no dia seguinte e depois em etapas, com o cliente', () => {
+  const k = { id: 'k1', nome: 'Metalúrgica Sul', telefone: null, prazo_dias: 0, ativo: true }, com = (chegada: string, o = {}) => doDia(base({ clientes: [k], viagens: [v({ ...fim, data_saida: chegada, data_chegada: chegada })], fretes: [{ ...frete(9000), cliente_id: 'k1', ...o }] }), H).filter(x => x.chave.startsWith('receber'))
+  expect(com('2026-12-27')[0]).toMatchObject({ para: 'admins', grupo: 'dinheiro', titulo: 'Frete não recebido: R$ 9.000,00', corpo: 'Metalúrgica Sul. Venceu em 27 de dez.' }); expect(com('2026-12-18')[0]).toMatchObject({ chave: 'receber:f1:2026-12-18:7', corpo: 'Metalúrgica Sul. Venceu em 18 de dez, há 10 dias.' })
+  expect(com(H)).toEqual([]); expect(com('2026-12-18', { recebido: 9000 })).toEqual([]); expect(com('2026-12-18', { vencimento: '2027-01-10' })).toEqual([])
+})
+it('documento do caminhão, exame e revisão por km', () => {
+  const b = base({ servicos: [{ id: 's1', nome: 'Revisão', retorno_dias: null, ativo: true, conta_revisao: true }], documentos: [{ caminhao_id: 'c1', tipo: 'tacografo', validade: '2027-01-10' }] })
+  b.motoristas[0].toxicologico_validade = '2026-12-30'; Object.assign(b.caminhoes[0], { km_atual: 39500, revisao_cada_km: 40000, revisao_ultima_km: 0 })
+  expect(titulos(doDia(b, H), 'admins')).toEqual(['ABC1D23: revisão em 500 km', 'Exame toxicológico de Ana Lima vence em 2 dias', 'Tacógrafo do ABC1D23 vence em 13 dias']); expect(titulos(doDia(b, H), 'm1')).toEqual(['Seu exame toxicológico vence em 2 dias'])
+  b.caminhoes[0].km_atual = 41000; expect(titulos(doDia(b, H), 'admins')[0]).toBe('ABC1D23 passou da revisão'); b.oficina = [{ id: 'o', caminhao_id: 'c1', prestador_id: 'p', servico_id: 's1', data: H, km: 40900 }]; expect(titulos(doDia(b, H), 'admins')).not.toContain('ABC1D23 passou da revisão')
+})
+it('acerto: o motorista fica sabendo do valor final, o administrador da resposta', () => {
+  const a = { viagem_id: 'v1', motorista_id: 'm1', frete: 98765, comissao_pct: 7, comissao: 500, diarias: 0, gastos: 0, adiantado: 0, recebido: 0, saldo: 500, fechado_em: H, pago_em: null, forma_pagamento: null, respondido_em: null, concorda: null as boolean | null, motivo: null as string | null }
+  const x = ev('acerto', 'v1', base({ viagens: [v(fim)], acertos: [a] })); expect(x).toEqual([expect.objectContaining({ para: 'm1', titulo: 'Acerto da viagem para Santos', corpo: 'Você recebe R$ 500,00. Confira e confirme no app.' })]); expect(JSON.stringify(x)).not.toMatch(/98765|98\.765/)
+  expect(ev('acerto', 'v1', base({ viagens: [v(fim)], acertos: [] }))).toEqual([]) // reaberto antes do aviso sair
+  expect(ev('acerto_resposta', 'v1', base({ viagens: [v(fim)], acertos: [{ ...a, concorda: false, motivo: 'Faltou pedágio' }] }))[0]).toMatchObject({ para: 'admins', titulo: 'Ana Lima não concordou com o acerto', corpo: 'Viagem 7, Santos. "Faltou pedágio"' })
 })
