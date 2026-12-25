@@ -20,17 +20,28 @@ export interface Viagem {
 export interface Lancamento {
   id: string; caminhao_id: string; motorista_id: string | null; viagem_id: string | null; tipo: TipoLancamento; data: string
   valor: number; litros: number | null; km: number | null; tanque_cheio: boolean; descricao: string | null; comprovante: string | null
+  prestador_id?: string | null; servico_id?: string | null
   pendente?: boolean
 }
+export interface Prestador { id: string; nome: string; ativo: boolean }
+/** retorno_dias: se o serviço volta antes disso, conta como retorno. null = rotina, não avalia. */
+export interface Servico { id: string; nome: string; retorno_dias: number | null; ativo: boolean }
+/** Serviço feito, sem valor: o motorista recebe o da frota inteira para o alerta. */
+export interface FeitoOficina { id: string; caminhao_id: string; prestador_id: string; servico_id: string; data: string; km: number | null }
+/** Nome vai junto do id: quem foi incluído sem sinal ainda não existe no servidor. */
+export interface Oficina { prestador: { id: string; nome: string }; servico: { id: string; nome: string } }
 export interface Parametros { dias_operacao_ano: number; preco_diesel: number; margem_alvo_pct: number }
-export interface Acesso { email: string; papel: Papel; motorista_id: string | null; ativo: boolean }
+export interface Acesso { email: string; papel: Papel; motorista_id: string | null; ativo: boolean; paineis?: PainelId[] }
+export const PAINEIS = [['saldo', 'Saldo', 'Quanto cada caminhão deu ou tirou'], ['decisoes', 'Decisões', 'O que fazer, em ordem de dinheiro'], ['mapa', 'Mapa', 'Margem por rota e caminhão'], ['cem', 'R$ 100', 'Para onde vai cada R$ 100 de frete'], ['ritmo', 'Ritmo', 'Frete e custo por semana, e cada viagem']] as const
+export type PainelId = (typeof PAINEIS)[number][0]
+export const PAINEIS_PADRAO: PainelId[] = ['saldo', 'decisoes']
 export const FORMAS = [['cheque', 'Cheque'], ['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['carta_frete', 'Carta-frete']] as const
 export type FormaPagamento = (typeof FORMAS)[number][0]
 export interface Frete { viagem_id: string; valor: number; forma_pagamento: FormaPagamento | null }
 
 export interface Dados {
   motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]
-  atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; lancamentos: Lancamento[]; acessos: Acesso[]; parametros: Parametros
+  atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; lancamentos: Lancamento[]; acessos: Acesso[]; prestadores: Prestador[]; servicos: Servico[]; oficina: FeitoOficina[]; parametros: Parametros
 }
 export interface Sessao { papel: Papel; motorista_id: string | null; email: string; userId: string }
 export interface OpcaoRota {
