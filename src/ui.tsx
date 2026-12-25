@@ -1,0 +1,108 @@
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { GRUPOS, type Resultado, type Veredito } from './dominio/custos'
+import type { Dados, Sessao } from './dominio/tipos'
+import type { Api } from './dados/api'
+
+export interface Contexto { d: Dados; s: Sessao; api: Api; fazer(f: () => Promise<void>, aviso?: string): Promise<void>; sair(): void }
+export const Ctx = createContext<Contexto>(null!)
+export const useApp = () => useContext(Ctx)
+
+const f0 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }), f2 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+export const rs = (n: number) => f0.format(Math.round(n) || 0), rs2 = (n: number) => f2.format(n || 0)
+export const nu = (n: number, c = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c })
+export const pct = (n: number) => nu(n * 100, 0) + '%'
+export const dt = (s: string) => new Date(s + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')
+export const tempo = (m: number) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`
+/** Aceita 1.234,56 · 1234.56 · 1.234 (milhar) */
+export function ler(t: string): number {
+  const x = t.trim().replace(/[R$\s]/g, '')
+  if (!x) return NaN
+  return Number(x.includes(',') ? x.replaceAll('.', '').replace(',', '.') : /^\d{1,3}(\.\d{3})+$/.test(x) ? x.replaceAll('.', '') : x)
+}
+export const escreve = (n: number | null | undefined) => n == null ? '' : String(n).replace('.', ',')
+
+const I: Record<string, string> = {
+  painel: 'M4 20V11M10 20V4M16 20v-7M21 20H3', simular: 'M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01', ajustes: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4', sair: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9', x: 'M6 6l12 12M18 6L6 18', camera: 'M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z', mais: 'M12 5v14M5 12h14',
+  ok: 'M4 12l5 5L20 6', limite: 'M4 12h16', ruim: 'M12 4v16M5 13l7 7 7-7',
+  combustivel: 'M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M2 21h14M7 7h4v4H7zM14 11h2a2 2 0 012 2v4a2 2 0 004 0V9l-4-4',
+  pedagio: 'M4 21V9h6v12M2 21h20M3 9l4-4 4 4M10 13h11M14 13l2-3M18 13l2-3', mecanica: 'M14.5 6.5a4 4 0 005 5L21 13l-8 8-3-3 5-5M14.5 6.5L17 4a5 5 0 00-7 6l-7 7 3 3 4-4',
+  pneus: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 3v5M12 16v5M3 12h5M16 12h5', outros: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  viagem: 'M2 6h12v11H2zM14 10h4l4 4v3h-8M6 20a2 2 0 100-4 2 2 0 000 4zM18 20a2 2 0 100-4 2 2 0 000 4z', rota: 'M6 21a3 3 0 100-6 3 3 0 000 6zM18 9a3 3 0 100-6 3 3 0 000 6zM9 18h7a4 4 0 000-8H8a3 3 0 010-6h7', lista: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+}
+export const Icone = ({ n }: { n: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={I[n]} /></svg>
+export const Placa = ({ p }: { p: string }) => <span className="placa"><b>{p}</b></span>
+
+const V: Record<Veredito, [string, string]> = { compensou: ['Compensou', 'ok'], limite: ['No limite', 'limite'], prejuizo: ['Prejuízo', 'ruim'] }
+export const Selo = ({ v, previsto }: { v: Veredito | null; previsto?: boolean }) => v
+  ? <span className={'selo ' + v}><Icone n={V[v][1]} />{previsto && v === 'compensou' ? 'Compensa' : V[v][0]}</span> : <span className="selo neutro">Sem valor de frete</span>
+
+export const Legenda = ({ frete = true }: { frete?: boolean }) => <div className="legenda">
+  {GRUPOS.map(([k, n]) => <span key={k}><i className="cor" style={{ background: `var(--${k})` }} />{n}</span>)}{frete && <span><i className="risco" />Frete recebido</span>}</div>
+
+/** Os custos preenchem a barra; o traço marca o frete. Se a cor passa do traço, deu prejuízo. */
+export function BarraCusto({ grupos, frete, max, fmt = rs, toque }: { grupos: Resultado['grupos']; frete: number | null; max?: number; fmt?: (n: number) => string; toque?: boolean }) {
+  const [on, setOn] = useState<{ k: string; t: string; x: number } | null>(null)
+  const total = Object.values(grupos).reduce((a, b) => a + b, 0), m = (max ?? Math.max(total, frete ?? 0) * 1.03) || 1
+  let x = 0
+  return <div className="barra" role="img" aria-label={`Custo ${fmt(total)}${frete != null ? `, frete ${fmt(frete)}` : ''}`} onMouseLeave={() => setOn(null)}>
+    {on && <span className="dica" style={{ left: `clamp(90px, ${on.x}%, calc(100% - 90px))` }}>{on.t}</span>}
+    <div className={'trilho' + (on ? ' foco' : '')}>{GRUPOS.map(([k, n]) => {
+      const w = grupos[k] / m * 100, c = x + w / 2; x += w
+      return w > 0 && <i key={k} className={on?.k === k ? 'on' : ''} style={{ width: w + '%', background: `var(--${k})` }} onMouseEnter={() => setOn({ k, t: `${n}: ${fmt(grupos[k])}`, x: c })} onClick={toque ? () => setOn({ k, t: `${n}: ${fmt(grupos[k])}`, x: c }) : undefined} />
+    })}</div>
+    {frete != null && <b className="marco" style={{ left: Math.min(100, frete / m * 100) + '%' }} />}
+  </div>
+}
+
+const calmo = () => document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Número que corre até o valor novo. */
+export function Valor({ n, f = rs }: { n: number; f?: (n: number) => string }) {
+  const [v, setV] = useState(() => calmo() ? n : 0), de = useRef(v)
+  useEffect(() => {
+    if (calmo()) { de.current = n; setV(n); return }
+    const a = de.current, t0 = performance.now(); let id = 0
+    const passo = (t: number) => { const k = Math.min(1, Math.max(0, (t - t0) / 700)), x = a + (n - a) * (1 - (1 - k) ** 3); de.current = x; setV(x); if (k < 1) id = requestAnimationFrame(passo) }
+    id = requestAnimationFrame(passo)
+    const fim = setTimeout(() => { de.current = n; setV(n) }, 900) // garante o valor certo se a aba dormir
+    return () => { cancelAnimationFrame(id); clearTimeout(fim) }
+  }, [n])
+  return <span aria-label={f(n)}>{f(v)}</span>
+}
+export function Seg<T extends string | number>({ itens, v, muda, rotulo }: { itens: [T, string][]; v: T; muda(x: T): void; rotulo: string }) {
+  return <div className="seg" role="group" aria-label={rotulo} style={{ '--n': itens.length, '--i': Math.max(0, itens.findIndex(i => i[0] === v)) } as CSSProperties}>{itens.map(([k, n]) => <button type="button" key={k} aria-pressed={v === k} onClick={() => muda(k)}>{n}</button>)}</div>
+}
+/** Navegação: barra inferior no celular, lateral no computador. */
+export function Nav({ itens, children }: { itens: [string, string, string, string?][]; children?: ReactNode }) {
+  const { pathname } = useLocation(), i = Math.max(0, itens.findIndex(([p, , , tb]) => p === pathname || tb === pathname))
+  useEffect(() => { scrollTo(0, 0) }, [pathname])
+  return <nav className="nav" style={{ '--n': itens.length, '--i': i } as CSSProperties}><img className="marca" src="./logo-clara.svg" alt="Eletrofer" /><i />{itens.map(([p, n, ic], k) => <Link key={p} to={p} className={k === i ? 'on' : ''} aria-current={k === i ? 'page' : undefined}><Icone n={ic} />{n}</Link>)}{children}</nav>
+}
+
+/** Folha que sobe no celular (arraste para baixo para fechar) e janela no computador. */
+export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar' }: { titulo: string; fechar(): void; children: ReactNode; enviar?: () => Promise<void>; acao?: string }) {
+  const r = useRef<HTMLDialogElement>(null), [erro, setErro] = useState(''), [indo, setIndo] = useState(false), y0 = useRef<number | null>(null)
+  useEffect(() => { r.current?.showModal(); document.documentElement.style.overflow = 'hidden'; return () => { document.documentElement.style.overflow = '' } }, [])
+  const some = () => { r.current?.classList.add('sai'); setTimeout(fechar, calmo() ? 0 : 190) }
+  const vai = async (e: FormEvent) => { e.preventDefault(); if (indo) return; setErro(''); setIndo(true); try { await enviar?.(); some() } catch (x) { setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
+  const puxa = (e: PointerEvent) => { if (y0.current != null) r.current!.style.transform = `translateY(${Math.max(0, e.clientY - y0.current)}px)` }
+  const solta = (e: PointerEvent) => { if (y0.current == null) return; const d = e.clientY - y0.current; y0.current = null; if (d > 110) fechar(); else { r.current!.style.transition = 'transform .3s'; r.current!.style.transform = ''; setTimeout(() => { if (r.current) r.current.style.transition = '' }, 300) } }
+  return <dialog ref={r} onCancel={e => { e.preventDefault(); some() }} onClick={e => { if (e.target === r.current && !enviar) some() }} aria-label={titulo}><form onSubmit={vai} noValidate>
+    <div className="alca" onPointerDown={e => { if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return; y0.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={puxa} onPointerUp={solta} onPointerCancel={solta}><h2>{titulo}</h2><button type="button" className="bt" aria-label="Fechar" onClick={some}><Icone n="x" /></button></div>
+    {children}{enviar ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : acao}</button></div> : <div />}</form></dialog>
+}
+export const Campo = ({ r, dica, children }: { r: string; dica?: ReactNode; children: ReactNode }) => <label className="campo"><span>{r}</span>{children}{dica && <small>{dica}</small>}</label>
+
+/** Formulário simples de textos: valores como string, validação ao salvar. */
+export function useForm<T extends Record<string, string>>(ini: T) {
+  const [v, setV] = useState(ini)
+  const liga = (k: keyof T & string) => ({ id: 'f-' + k, value: v[k], onChange: (e: { target: { value: string } }) => setV(a => ({ ...a, [k]: e.target.value })) })
+  const num = (k: keyof T & string, nome: string, min = 0, max = 1e9) => { const n = ler(v[k]); if (!(n >= min && n <= max)) throw new Error(`Confira o campo "${nome}".`); return n }
+  const opc = (k: keyof T & string, nome: string) => v[k].trim() ? num(k, nome, 0.01) : null
+  const txt = (k: keyof T & string, nome: string) => { const t = v[k].trim(); if (!t) throw new Error(`Preencha o campo "${nome}".`); return t }
+  return { v, setV, liga, num, opc, txt }
+}
+export const Num = (p: { id: string; value: string; onChange: (e: any) => void; rs?: boolean; auto?: boolean }) => {
+  const i = <input id={p.id} value={p.value} onChange={p.onChange} inputMode="decimal" autoComplete="off" autoFocus={p.auto} />
+  return p.rs ? <div className="com"><span>R$</span>{i}</div> : i
+}
