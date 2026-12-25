@@ -10,6 +10,7 @@ import { haQuanto, retornos } from '../dominio/oficina'
 import { PAINEIS, PAINEIS_PADRAO, type Dados, type PainelId } from '../dominio/tipos'
 import { Icone, Janela, Seg, Valor, dt, nu, pct, rs, rs2, useApp } from '../ui'
 import { Veiculo } from '../veiculo'
+import { Indicadores, useLargo } from '../web'
 import { nomeTipo } from './gasto'
 import { Perguntar } from './perguntar'
 
@@ -161,15 +162,25 @@ function Primeiros({ d }: { d: Dados }) {
 }
 
 export function Painel() {
-  const { d, s } = useApp(), ir = useNavigate(), [dias, setDias] = useState(30), [x, setX] = useState<Parameters<Abre>[0] | null>(null), [pergunta, setPergunta] = useState(false), [tudo, setTudo] = useState(false), pronta = useMemo(() => passos(d).pronta, [d])
+  const { d, s } = useApp(), ir = useNavigate(), [dias, setDias] = useState(30), [x, setX] = useState<Parameters<Abre>[0] | null>(null), [pergunta, setPergunta] = useState(false), [tudo, setTudo] = useState(false), largo = useLargo(), pronta = useMemo(() => passos(d).pronta, [d])
   const m = useMemo(() => montar(d, dias), [d, dias]), al = useMemo(() => alertas(d), [d])
   const meus = d.acessos.find(a => a.email === s.email.toLowerCase())?.paineis ?? PAINEIS_PADRAO
+  const paineis = PAINEIS.filter(([k]) => meus.includes(k)).map(([k]) => { const Tela = TELA[k]; return <Tela key={k} m={m} abre={setX} /> }), escolher = pronta && <button className="bt" onClick={() => ir('/ajustes')}><Icone n="ajustes" />Escolher painéis</button>
+  const atencao = al.length > 0 && <section className="papel"><h2>Precisa de atenção</h2>{al.slice(0, tudo || al.length <= 6 ? undefined : 5).map(a => <button className="fila aten" key={a.k} onClick={() => ir(a.p)}><Icone n={a.i} /><div><h3>{a.t}</h3><p className="p suave">{a.s}</p></div></button>)}{!tudo && al.length > 6 && <button className="bt" style={{ marginTop: 10 }} onClick={() => setTudo(true)}>Ver mais {al.length - 5}</button>}</section>
+  const periodo = pronta && <Seg<number> rotulo="Período" v={dias} muda={setDias} itens={[[30, '30 dias'], [60, '60 dias'], [90, '90 dias']]} />, folha = x && <Folha key={JSON.stringify('via' in x ? x.via.viagem.id : x)} m={m} x={x} abre={setX} fechar={() => setX(null)} />
+  const vazio = <section className="papel pilha"><p>Nenhuma viagem com frete foi concluída neste período.</p><div><button className="bt forte" onClick={() => ir('/viagens')}>Ir para viagens</button></div></section>
+  if (largo) {
+    const { t, a0 } = m, muda = (v: number) => a0.n > 0 && <><span className={v < 0 ? 'cai' : 'sobe'}>{rs(Math.abs(v))} a {v < 0 ? 'menos' : 'mais'}</span> que antes</>
+    return <><div className="linha entre"><div className="ti"><h1>{pronta ? 'Resultado' : 'Vamos começar'}</h1>{pronta && <Info k="resultado" />}</div><div className="linha">{periodo}{escolher}</div></div>
+      {!pronta ? <Primeiros d={d} /> : !m.as.length ? vazio : <><Indicadores i={[{ n: 'Lucro', v: <Valor n={t.lucro} />, ruim: t.lucro < 0, s: muda(t.lucro - a0.lucro), ir: a0.n > 0 ? () => setX({ tema: 'porque' }) : undefined }, { n: 'Frete total', v: rs(t.frete), s: muda(t.frete - a0.frete) }, { n: 'Custo total', v: rs(t.total), s: `${rs2(t.total / t.km)} por km` }, { n: 'Margem', v: pct(t.margem), ruim: t.margem < 0, s: `Meta de ${pct(m.alvo)}` }, { n: 'Fretes que não se pagaram', v: `${t.prejuizos} de ${t.n}`, ruim: t.prejuizos > 0, s: t.prejuizos ? 'Ver quais foram' : 'Todos se pagaram', ir: t.prejuizos ? () => setX({ tema: 'perdas' }) : undefined }]} /><Blocos m={m} abre={setX} /></>}
+      <div className="painel-web">{pronta && m.as.length > 0 && <div className="paineis" key={dias}><div className="cartoes">{paineis}</div></div>}{atencao}</div>{folha}</>
+  }
   return <>
-    <div className="linha entre"><div className="ti"><h1>{pronta ? 'Resultado' : 'Vamos começar'}</h1>{pronta && <Info k="resultado" />}</div>{pronta && <Seg<number> rotulo="Período" v={dias} muda={setDias} itens={[[30, '30 dias'], [60, '60 dias'], [90, '90 dias']]} />}</div>
+    <div className="linha entre"><div className="ti"><h1>{pronta ? 'Resultado' : 'Vamos começar'}</h1>{pronta && <Info k="resultado" />}</div>{periodo}</div>
     {pronta && <button className="busca-ia" onClick={() => setPergunta(true)}><Icone n="lupa" />Pergunte: quem está me devendo?</button>}
-    {!pronta ? <Primeiros d={d} /> : !m.as.length ? <section className="papel pilha"><p>Nenhuma viagem com frete foi concluída neste período.</p><div><button className="bt forte" onClick={() => ir('/viagens')}>Ir para viagens</button></div></section>
-      : <><Topo m={m} abre={setX} /><div className="paineis" key={dias}>{PAINEIS.filter(([k]) => meus.includes(k)).map(([k]) => { const Tela = TELA[k]; return <Tela key={k} m={m} abre={setX} /> })}</div><Blocos m={m} abre={setX} /></>}
-    {al.length > 0 && <section className="papel"><h2>Precisa de atenção</h2>{al.slice(0, tudo || al.length <= 6 ? undefined : 5).map(a => <button className="fila aten" key={a.k} onClick={() => ir(a.p)}><Icone n={a.i} /><div><h3>{a.t}</h3><p className="p suave">{a.s}</p></div></button>)}{!tudo && al.length > 6 && <button className="bt" style={{ marginTop: 10 }} onClick={() => setTudo(true)}>Ver mais {al.length - 5}</button>}</section>}
-    {pronta && <button className="bt" onClick={() => ir('/ajustes')}><Icone n="ajustes" />Escolher painéis</button>}{pergunta && <Perguntar fechar={() => setPergunta(false)} />}
-    {x && <Folha key={JSON.stringify('via' in x ? x.via.viagem.id : x)} m={m} x={x} abre={setX} fechar={() => setX(null)} />}</>
+    {!pronta ? <Primeiros d={d} /> : !m.as.length ? vazio
+      : <><Topo m={m} abre={setX} /><div className="paineis" key={dias}>{paineis}</div><Blocos m={m} abre={setX} /></>}
+    {atencao}
+    {escolher}{pergunta && <Perguntar fechar={() => setPergunta(false)} />}
+    {folha}</>
 }

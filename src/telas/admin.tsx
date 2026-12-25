@@ -2,17 +2,18 @@ import { useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Info } from '../ajuda'
 import { CaixaAvisos, ConviteAvisos } from '../avisos'
-import { Cabecalho, Quem } from '../cabecalho'
+import { Cabecalho, TopoWeb } from '../cabecalho'
 import { hoje } from '../dados/api'
 import { consumoReal, provisaoKm, semCustoCaminhao, semCustoMotorista, situacao } from '../dominio/custos'
 import { revisao } from '../dominio/dinheiro'
 import { DOCUMENTOS, PAINEIS, PAINEIS_PADRAO, type Caminhao, type Documento, type Financiamento, type Motorista, type PainelId } from '../dominio/tipos'
-import { Campo, Icone, Janela, Nav, Num, Seg, dt, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
+import { Campo, Icone, Janela, Nav, Num, Seg, dt, dtAno, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Acertos, Clientes, Pagar, Previsao, Receber } from './dinheiro'
 import { Postos } from './diesel'
 import { Oficinas } from './oficina'
 import { CABINES, CARROCERIAS, CORES, nomeCor, type Cabine, type Carroceria } from '../dominio/veiculo'
 import { Foto, Gira, Veiculo } from '../veiculo'
+import { Lateral, Tabela, useLargo } from '../web'
 import { Painel } from './painel'
 import { Simulador } from './simular'
 import { Viagens, camDe, nomeDe } from './viagens'
@@ -51,7 +52,7 @@ function FormCaminhao({ c, fechar }: { c?: Caminhao; fechar(): void }) {
   </Janela>
 }
 
-const AbasFrota = () => { const ir = useNavigate(), { pathname } = useLocation(); return <div style={{ maxWidth: 520 }}><Seg rotulo="Frota" v={pathname} muda={ir} itens={[['/frota', 'Caminhões'], ['/motoristas', 'Motoristas'], ['/oficinas', 'Oficinas'], ['/postos', 'Postos']]} /></div> }
+const AbasFrota = () => { const ir = useNavigate(), { pathname } = useLocation(), largo = useLargo(); return largo ? null : <div style={{ maxWidth: 520 }}><Seg rotulo="Frota" v={pathname} muda={ir} itens={[['/frota', 'Caminhões'], ['/motoristas', 'Motoristas'], ['/oficinas', 'Oficinas'], ['/postos', 'Postos']]} /></div> }
 
 function Caminhoes() {
   const { d } = useApp(), [ed, setEd] = useState<Caminhao | 'novo' | null>(null), de = atrasDe(90)
@@ -84,9 +85,14 @@ function FormMotorista({ m, fechar }: { m?: Motorista; fechar(): void }) {
 }
 
 function Motoristas() {
-  const { d } = useApp(), [ed, setEd] = useState<Motorista | 'novo' | null>(null)
-  return <><AbasFrota /><div className="linha entre"><h1>Motoristas</h1><button className="bt forte" onClick={() => setEd('novo')}><Icone n="mais" />Novo</button></div><section className="papel entra">{d.motoristas.map(m => { const at = d.atribuicoes.find(a => a.motorista_id === m.id && !a.fim), venc = m.cnh_validade && m.cnh_validade < hoje(), perto = m.cnh_validade && m.cnh_validade < atrasDe(-30)
-    return <button className="fila cam" key={m.id} onClick={() => setEd(m)}>{at ? <Veiculo c={camDe(d, at.caminhao_id)} /> : <span className="suave p">Sem caminhão</span>}<div className="meio"><h3>{m.nome}{!m.ativo && ' (inativo)'}</h3><p className="suave p" style={{ overflowWrap: 'anywhere' }}>{m.telefone} {d.acessos.find(a => a.motorista_id === m.id)?.email ?? 'sem acesso ao app'}</p></div><div className="dir p">CNH {m.cnh_categoria ?? '–'}<br />{perto ? <b style={{ color: venc ? 'var(--ruim)' : 'var(--aviso)' }}>{venc ? 'Vencida' : 'Vence'} {dt(m.cnh_validade!)}</b> : m.cnh_validade && <span className="suave">até {new Date(m.cnh_validade + 'T12:00').toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' })}</span>}</div></button> })}{!d.motoristas.length && <p className="suave">Nenhum motorista cadastrado.</p>}</section>{ed && <FormMotorista m={ed === 'novo' ? undefined : ed} fechar={() => setEd(null)} />}</>
+  const { d } = useApp(), [ed, setEd] = useState<Motorista | 'novo' | null>(null), largo = useLargo(), h = hoje()
+  const cam = (m: Motorista) => { const at = d.atribuicoes.find(a => a.motorista_id === m.id && !a.fim); return at && camDe(d, at.caminhao_id) }, email = (m: Motorista) => d.acessos.find(a => a.motorista_id === m.id)?.email
+  const vence = (x: string | null | undefined) => x ? <span className="nq" style={{ color: x < h ? 'var(--ruim)' : x < atrasDe(-30) ? 'var(--aviso)' : undefined }}>{x < h && 'Venceu em '}{dtAno(x)}</span> : <span className="suave">Não informada</span>
+  return <><AbasFrota /><div className="linha entre"><h1>Motoristas</h1><button className="bt forte" onClick={() => setEd('novo')}><Icone n="mais" />Novo</button></div>{largo ? <section className="quadro"><Tabela nome="Motoristas" xs={d.motoristas} id={m => m.id} abrir={setEd} vazio="Nenhum motorista cadastrado." cols={[
+    { t: 'Motorista', o: m => m.nome, v: m => <><b>{m.nome}</b>{!m.ativo && <small>Inativo</small>}</> }, { t: 'Caminhão', o: m => cam(m)?.placa, v: m => { const c = cam(m); return c ? <Veiculo c={c} /> : <span className="suave">Sem caminhão</span> } },
+    { t: 'Telefone', v: m => <span className="nq">{m.telefone ?? '–'}</span> }, { t: 'E-mail de acesso', o: email, v: m => email(m) ?? <span className="suave">Sem acesso ao app</span> }, { t: 'CNH', o: m => m.cnh_categoria, v: m => m.cnh_categoria ?? '–' },
+    { t: 'Validade da CNH', o: m => m.cnh_validade, v: m => vence(m.cnh_validade) }, { t: 'Toxicológico', o: m => m.toxicologico_validade, v: m => vence(m.toxicologico_validade) }]} /></section> : <section className="papel entra">{d.motoristas.map(m => { const at = d.atribuicoes.find(a => a.motorista_id === m.id && !a.fim), venc = m.cnh_validade && m.cnh_validade < hoje(), perto = m.cnh_validade && m.cnh_validade < atrasDe(-30)
+    return <button className="fila cam" key={m.id} onClick={() => setEd(m)}>{at ? <Veiculo c={camDe(d, at.caminhao_id)} /> : <span className="suave p">Sem caminhão</span>}<div className="meio"><h3>{m.nome}{!m.ativo && ' (inativo)'}</h3><p className="suave p" style={{ overflowWrap: 'anywhere' }}>{m.telefone} {d.acessos.find(a => a.motorista_id === m.id)?.email ?? 'sem acesso ao app'}</p></div><div className="dir p">CNH {m.cnh_categoria ?? '–'}<br />{perto ? <b style={{ color: venc ? 'var(--ruim)' : 'var(--aviso)' }}>{venc ? 'Vencida' : 'Vence'} {dt(m.cnh_validade!)}</b> : m.cnh_validade && <span className="suave">até {new Date(m.cnh_validade + 'T12:00').toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' })}</span>}</div></button> })}{!d.motoristas.length && <p className="suave">Nenhum motorista cadastrado.</p>}</section>}{ed && <FormMotorista m={ed === 'novo' ? undefined : ed} fechar={() => setEd(null)} />}</>
 }
 
 function EscolhePaineis() {
@@ -110,8 +116,8 @@ function Ajustes() {
 }
 
 export function Admin() {
-  const { pathname } = useLocation()
-  return <div className="adm"><Cabecalho />
-    <Nav itens={[['/', 'Painel', 'painel'], ['/viagens', 'Viagens', 'rota'], ['/dinheiro', 'Dinheiro', 'dinheiro', '/pagar /acertos /previsao /clientes'], ['/simular', 'Simular', 'simular'], ['/frota', 'Frota', 'viagem', '/motoristas /oficinas /postos']]}><Quem /></Nav>
+  const { pathname } = useLocation(), largo = useLargo()
+  return <div className="adm">{largo ? <Lateral /> : <Cabecalho />}
+    {largo ? <TopoWeb /> : <Nav itens={[['/', 'Painel', 'painel'], ['/viagens', 'Viagens', 'rota'], ['/dinheiro', 'Dinheiro', 'dinheiro', '/pagar /acertos /previsao /clientes'], ['/simular', 'Simular', 'simular'], ['/frota', 'Frota', 'viagem', '/motoristas /oficinas /postos']]} />}
     <main className="miolo" key={pathname}>{pathname === '/' && <ConviteAvisos />}<Routes><Route path="/" element={<Painel />} /><Route path="/viagens" element={<Viagens />} /><Route path="/simular" element={<Simulador />} /><Route path="/frota" element={<Caminhoes />} /><Route path="/motoristas" element={<Motoristas />} /><Route path="/oficinas" element={<Oficinas abas={<AbasFrota />} />} /><Route path="/postos" element={<Postos abas={<AbasFrota />} />} /><Route path="/dinheiro" element={<Receber />} /><Route path="/pagar" element={<Pagar />} /><Route path="/acertos" element={<Acertos />} /><Route path="/previsao" element={<Previsao />} /><Route path="/clientes" element={<Clientes />} /><Route path="/ajustes" element={<Ajustes />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main><CaixaAvisos /></div>
 }

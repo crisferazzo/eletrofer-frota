@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Info, T } from '../ajuda'
 import { hoje } from '../dados/api'
@@ -7,6 +7,7 @@ import type { Dados, Lancamento, OpcaoRota, Viagem } from '../dominio/tipos'
 import { RotaCartao } from '../mapa'
 import { BarraCusto, Campo, Icone, Janela, Legenda, Num, Seg, Selo, dt, escreve, nu, pct, rs, rs2, useApp, useForm } from '../ui'
 import { Veiculo } from '../veiculo'
+import { Tabela, useLargo } from '../web'
 import { CartaoDiesel } from './diesel'
 import { EditorFretes, Ficha, lerFretes, linhaFrete } from './ficha'
 import { Gasto, nomeTipo } from './gasto'
@@ -69,14 +70,25 @@ export const BotaoRota = ({ ok, ativo, abrir, cheia }: { ok: boolean; ativo: boo
 const SIT = { planejada: 'Planejada', em_andamento: 'Em andamento', concluida: 'Concluída', cancelada: 'Cancelada' }
 
 export function Viagens() {
-  const { d } = useApp(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [ab, setAb] = useState<Viagem | null>(null), [ed, setEd] = useState<{ v?: Viagem; de?: Viagem } | null>(null), [n, setN] = useState(40)
+  const { d } = useApp(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [ab, setAb] = useState<Viagem | null>(null), [ed, setEd] = useState<{ v?: Viagem; de?: Viagem } | null>(null), [n, setN] = useState(40), largo = useLargo(), [cam, setCam] = useState(''), [mot, setMot] = useState('')
   const [ps, setPs] = useSearchParams(), pedida = ps.get('v')
   // Aberta por uma notificação: /viagens?v=id
   useEffect(() => { if (!pedida) return; const v = d.viagens.find(x => x.id === pedida); if (v) setAb(v); setPs({}, { replace: true }) }, [pedida]) // eslint-disable-line
-  const vs = useMemo(() => d.viagens.filter(v => (st === 'todas' ? v.status !== 'cancelada' : v.status === st) && `${v.destino} ${v.origem} ${camDe(d, v.caminhao_id)?.placa} ${nomeDe(d, v.motorista_id)} ${v.numero}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.data_saida.localeCompare(a.data_saida)), [d, st, q])
+  const vs = useMemo(() => d.viagens.filter(v => (st === 'todas' ? v.status !== 'cancelada' : v.status === st) && (!largo || (!cam || v.caminhao_id === cam) && (!mot || v.motorista_id === mot)) && `${v.destino} ${v.origem} ${camDe(d, v.caminhao_id)?.placa} ${nomeDe(d, v.motorista_id)} ${v.numero}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.data_saida.localeCompare(a.data_saida)), [d, st, q, largo, cam, mot])
+  const xs = useMemo(() => largo ? vs.map(v => ({ v, a: analisarViagem(v, d) })) : [], [vs, d, largo]), com = xs.filter(x => x.a.frete != null), soma = (f: (a: Resultado) => number) => com.reduce((s, x) => s + f(x.a), 0)
+  const seg = <Seg<string> rotulo="Situação" v={st} muda={setSt} itens={[['todas', 'Todas'], ['planejada', 'Planejadas'], ['em_andamento', 'Rodando'], ['concluida', 'Concluídas']]} />, busca = <input id="busca" type="search" aria-label="Buscar viagem" placeholder="Buscar destino, placa ou motorista" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 240px', width: 'auto' }} />
+  // a chave mantém o formulário aberto quando a janela muda de tamanho
+  const janelas = <Fragment key="janelas">{ab && <Detalhe v={ab} fechar={() => setAb(null)} editar={() => { setEd({ v: ab }); setAb(null) }} repetir={() => { setEd({ de: ab }); setAb(null) }} />}{ed && <FormViagem {...ed} fechar={() => setEd(null)} />}</Fragment>
+  if (largo) return <><div className="linha entre"><h1>Viagens</h1><button className="bt forte" onClick={() => setEd({})}><Icone n="mais" />Nova viagem</button></div>
+    <section className="quadro"><div className="filtros">{seg}<select aria-label="Caminhão" value={cam} onChange={e => setCam(e.target.value)}><option value="">Todos os caminhões</option>{d.caminhoes.map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select><select aria-label="Motorista" value={mot} onChange={e => setMot(e.target.value)}><option value="">Todos os motoristas</option>{d.motoristas.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}</select>{busca}</div>
+      <Tabela key={`${st}${cam}${mot}${q}`} nome="Viagens" xs={xs} id={x => x.v.id} abrir={x => setAb(x.v)} vazio="Nenhuma viagem encontrada." notas={<span className="so-largo"><Legenda /></span>} pe={['', `${xs.length} ${xs.length === 1 ? 'viagem' : 'viagens'}`, '', '', '', '', '', rs(soma(a => a.frete!)), <span style={{ color: soma(a => a.lucro) < 0 ? 'var(--ruim)' : undefined }}>{rs(soma(a => a.lucro))}</span>, '']} cols={[
+        { t: 'Nº', o: x => x.v.numero, v: x => <span className="suave">{x.v.numero}</span> }, { t: 'Caminhão', o: x => camDe(d, x.v.caminhao_id).placa, v: x => <Veiculo c={camDe(d, x.v.caminhao_id)} /> }, { t: 'Destino', o: x => x.v.destino, v: x => <><b>{x.v.destino}</b><small>de {x.v.origem}</small></> },
+        { t: 'Motorista', c: 'so-medio', o: x => nomeDe(d, x.v.motorista_id), v: x => <span className="nq">{nomeDe(d, x.v.motorista_id)}</span> }, { t: 'Saída', o: x => x.v.data_saida, v: x => <span className="nq">{dt(x.v.data_saida)}</span> }, { t: 'Situação', o: x => x.v.status, v: x => <span className={'sit ' + x.v.status}>{SIT[x.v.status]}</span> },
+        { t: 'Custos e frete', c: 'so-largo', v: x => <BarraCusto grupos={x.a.grupos} frete={x.a.frete} /> }, { t: 'Frete', dir: true, o: x => x.a.frete, v: x => x.a.frete == null ? '–' : rs(x.a.frete) },
+        { t: 'Lucro', dir: true, o: x => x.a.frete == null ? null : x.a.lucro, v: x => x.a.frete == null ? '–' : <b style={{ color: x.a.lucro < 0 ? 'var(--ruim)' : undefined }}>{rs(x.a.lucro)}<small>{pct(x.a.lucro / x.a.frete)}</small></b> }, { t: 'Avaliação', o: x => x.a.frete ? x.a.lucro / x.a.frete : null, v: x => <Selo v={x.a.veredito} previsto={x.v.status !== 'concluida'} /> }]} /></section>{janelas}</>
   return <><div className="linha entre"><h1>Viagens</h1><button className="bt forte" onClick={() => setEd({})}><Icone n="mais" />Nova</button></div>
-    <div className="linha"><div style={{ flex: '1 1 330px' }}><Seg<string> rotulo="Situação" v={st} muda={setSt} itens={[['todas', 'Todas'], ['planejada', 'Planejadas'], ['em_andamento', 'Rodando'], ['concluida', 'Concluídas']]} /></div><input id="busca" type="search" aria-label="Buscar viagem" placeholder="Buscar destino, placa ou motorista" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 240px', width: 'auto' }} /></div>
+    <div className="linha"><div style={{ flex: '1 1 330px' }}>{seg}</div>{busca}</div>
     <section className="papel entra" key={st}><Legenda />{vs.slice(0, n).map((v, i) => { const a = analisarViagem(v, d); return <button className="fila cam" key={v.id} style={i ? {} : { marginTop: 14 }} onClick={() => setAb(v)}><Veiculo c={camDe(d, v.caminhao_id)} /><div className="meio"><h3>{v.destino}</h3><p className="suave p" style={{ marginBottom: 4 }}>{dt(v.data_saida)}, {nomeDe(d, v.motorista_id)}{v.status !== 'concluida' ? `. ${SIT[v.status]}` : ''}</p><BarraCusto grupos={a.grupos} frete={a.frete} /></div><div className="dir"><Selo v={a.veredito} previsto={v.status !== 'concluida'} />{a.frete != null && <p className="num" style={{ fontSize: 19, fontWeight: 700, marginTop: 5 }}>{rs(a.lucro)}</p>}</div></button> })}{!vs.length && <p className="suave" style={{ marginTop: 14 }}>Nenhuma viagem encontrada.</p>}{vs.length > n && <button className="bt" onClick={() => setN(n + 40)}>Mostrar mais</button>}</section>
-    {ab && <Detalhe v={ab} fechar={() => setAb(null)} editar={() => { setEd({ v: ab }); setAb(null) }} repetir={() => { setEd({ de: ab }); setAb(null) }} />}{ed && <FormViagem {...ed} fechar={() => setEd(null)} />}</>
+    {janelas}</>
 }
 
