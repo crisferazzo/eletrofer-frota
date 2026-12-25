@@ -2,8 +2,9 @@
 
 PWA de gestão de frota. Responde a uma pergunta: **o frete pagou a viagem?**
 
-- **Administrador:** painel, viagens, simulador de frete, caminhões, motoristas, oficinas e ajustes. Cada um escolhe seus painéis em Ajustes (padrão: Saldo e Decisões).
-- **Motorista (celular):** iniciar e concluir viagem, ver as cargas e os adiantamentos, lançar gastos com foto (funciona sem sinal), comparar rotas.
+- **Administrador:** painel, viagens, dinheiro (receber, pagar, acertos, previsão, clientes), simulador que vira proposta, caminhões, motoristas, oficinas e ajustes. Cada um escolhe seus painéis em Ajustes (padrão: Saldo e Decisões).
+- **Motorista (celular):** iniciar e concluir viagem, ver as cargas e os adiantamentos, lançar gastos com foto (funciona sem sinal) e corrigi-los em até 24 horas, conferir o acerto, comparar rotas.
+- No primeiro acesso, um guia explica o app. Depois ele fica no menu do avatar, em Como usar o app. Os ícones (i) explicam os termos (`src/ajuda.tsx`).
 
 React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos, notificações e a função de rotas.
 
@@ -52,21 +53,34 @@ Acerto do motorista = comissão + diárias + gastos que ele pagou - adiantamento
 
 O valor de cada frete nasce oculto do motorista. O administrador libera um a um. A regra está no banco (`minhas_cargas`): sem liberação, o valor nem chega ao aparelho.
 
+## Dinheiro
+
+As contas estão em `src/dominio/dinheiro.ts`.
+
+- **A receber:** cada frete tem cliente e vencimento. Sem data, vale a chegada mais o prazo do cliente.
+- **A pagar:** compras a prazo e contas avulsas, com baixa. Gastos fora do padrão aparecem para conferir: repetido, acima do tanque ou diesel com preço distante do normal.
+- **Acerto:** ao fechar, os valores ficam congelados. O motorista confirma ou discorda pelo app, e o recibo sai em PDF. Enquanto o acerto está fechado, os gastos e fretes da viagem não mudam; para corrigir, reabra.
+- **Previsão de 30 dias:** saldo informado + fretes a vencer - contas, parcelas, salários e viagens planejadas. Frete atrasado fica de fora.
+- **Perguntas em português** (`src/dominio/perguntas.ts`): regras próprias, no aparelho. Sem custo por uso e sem enviar dados para fora.
+
+## Piso da ANTT
+
+Fica em `src/dominio/piso.ts`: Portaria SUROC 22/2026, em vigor desde 30/09/2026, com a conta da Resolução 5.867/2020 (km × CCD + CC, Tabela A). O pedágio vai por fora. **A tabela muda pelo menos duas vezes por ano e quando o diesel varia mais de 5%: confira em anttlegis.antt.gov.br e atualize o arquivo.**
+
 ## Notificações
 
 Regras e textos ficam em `src/dominio/avisos.ts`. O banco anota o que aconteceu (`eventos`), a função `avisos` escreve e envia, e o celular mostra mesmo com o app fechado (`public/avisos-sw.js`). Tudo também fica na lista do sino.
 
 | Quando | Administradores | Motorista |
 |---|---|---|
-| Na hora | viagem iniciada; viagem concluída, dizendo se o frete pagou os custos; gasto que levou a viagem ao prejuízo; conserto, pneus e outros gastos; mesmo serviço de novo antes do prazo; tanque com consumo 20% pior que o esperado | nova viagem; viagem alterada, cancelada ou passada a outro; troca de caminhão; adiantamento; valor de frete liberado |
-| Às 8h | conta a prazo e parcela (3 dias antes e no dia); CNH (30 e 7 dias antes e vencida); viagem que não saiu, passou do prazo ou está sem frete; resumo da semana, às segundas | viagem amanhã e hoje; iniciar ou concluir viagem esquecida; 2 dias sem lançar gastos; a própria CNH |
+| Na hora | viagem iniciada; viagem concluída, dizendo se o frete pagou os custos; gasto que levou a viagem ao prejuízo; conserto, pneus e outros gastos; mesmo serviço de novo antes do prazo; tanque com consumo 20% pior que o esperado; gasto fora do padrão; motorista confirmou ou não concordou com o acerto | nova viagem; viagem alterada, cancelada ou passada a outro; troca de caminhão; adiantamento; valor de frete liberado; acerto fechado e acerto pago |
+| Às 8h | conta a prazo e parcela (3 dias antes e no dia); conta vencida; frete não recebido (1, 7, 15 e 30 dias); licenciamento, seguro, IPVA e tacógrafo; exame toxicológico; revisão por km; CNH (30 e 7 dias antes e vencida); viagem que não saiu, passou do prazo ou está sem frete; resumo da semana, às segundas | viagem amanhã e hoje; iniciar ou concluir viagem esquecida; 2 dias sem lançar gastos; a própria CNH |
 
 - Diesel e pedágio normais não avisam. Quem fez a alteração não recebe o aviso dela.
 - Das 21h às 6h só toca o que é urgente para o motorista; o resto chega às 6h. Vários avisos juntos viram uma notificação só.
 - Lucro e valor de frete nunca aparecem no texto, porque ele fica visível na tela bloqueada.
 - Sem internet, o serviço guarda o aviso e entrega quando a conexão volta, enquanto ele fizer sentido (20 h a 3 dias). No Android, se houver registros parados no celular, ele lembra de abrir o app quando o sinal volta.
 - No iPhone, só com o app instalado (iOS 16.4 ou mais novo).
-- O app não guarda se a conta foi paga, nem as datas de IPVA e seguro. Por isso não avisa atraso de conta nem esses vencimentos.
 
 ## Retorno de oficina
 
