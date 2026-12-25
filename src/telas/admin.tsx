@@ -1,45 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { GRUPOS, analisarViagem, parcelaNoMes, situacao, calcular, consumoDe, consumoReal, precoDiesel, provisaoKm, semCustoCaminhao, semCustoMotorista, type AnaliseViagem, type Grupo, type Resultado } from '../dominio/custos'
-import { FORMAS, type FormaPagamento } from '../dominio/tipos'
+import { GRUPOS, analisarViagem, parcelaNoMes, situacao, calcular, consumoDe, consumoReal, precoDiesel, provisaoKm, semCustoCaminhao, semCustoMotorista, type Resultado } from '../dominio/custos'
+import { FORMAS, PAINEIS, PAINEIS_PADRAO, type FormaPagamento, type PainelId } from '../dominio/tipos'
 import type { Caminhao, Dados, Financiamento, Motorista, Viagem } from '../dominio/tipos'
 import { hoje } from '../dados/api'
 import { BarraCusto, Campo, Icone, Janela, Legenda, Nav, Num, Placa, Seg, Selo, Valor, dt, escreve, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
 import { nomeTipo } from './motorista'
+import { Oficinas } from './oficina'
+import { Painel } from './painel'
 
 const nomeDe = (d: Dados, id: string) => d.motoristas.find(m => m.id === id)?.nome ?? 'Sem motorista'
 const camDe = (d: Dados, id: string) => d.caminhoes.find(c => c.id === id)!
 const atrasDe = (dias: number) => { const x = new Date(); x.setDate(x.getDate() - dias); return x.toLocaleDateString('sv-SE') }
-const somar = (as: AnaliseViagem[]) => {
-  const g = Object.fromEntries(GRUPOS.map(([k]) => [k, as.reduce((s, a) => s + a.grupos[k], 0)])) as Record<Grupo, number>
-  return { g, frete: as.reduce((s, a) => s + (a.frete ?? 0), 0), total: as.reduce((s, a) => s + a.total, 0), km: as.reduce((s, a) => s + a.km, 0) }
-}
-const Periodo = ({ v, muda }: { v: number; muda(n: number): void }) => <Seg rotulo="Período" v={v} muda={muda} itens={[[30, '30 dias'], [60, '60 dias'], [90, '90 dias']]} />
-
-function Painel() {
-  const { d } = useApp(), ir = useNavigate(), [dias, setDias] = useState(60), [ab, setAb] = useState<Viagem | null>(null), [todos, setTodos] = useState(false)
-  const as = useMemo(() => d.viagens.filter(v => v.status === 'concluida' && (v.data_chegada ?? v.data_saida) >= atrasDe(dias)).map(v => analisarViagem(v, d)).filter(a => a.frete != null), [d, dias])
-  const t = somar(as), ruins = as.filter(a => a.veredito === 'prejuizo').sort((a, b) => a.lucro - b.lucro)
-  const frota = d.caminhoes.map(c => { const x = somar(as.filter(a => a.viagem.caminhao_id === c.id)); return { c, ...x, res: x.frete - x.total } }).filter(x => x.km).sort((a, b) => a.res / a.km - b.res / b.km)
-  const max = Math.max(...frota.map(x => Math.max(x.total, x.frete) / x.km), .01) * 1.03
-  const alertas = [
-    ...d.motoristas.filter(m => m.ativo && m.cnh_validade && m.cnh_validade < atrasDe(-30)).map(m => ({ k: m.id, t: `CNH de ${m.nome} ${m.cnh_validade! < hoje() ? 'venceu' : 'vence'} em ${dt(m.cnh_validade!)}`, p: '/motoristas' })),
-    ...d.caminhoes.flatMap(c => { const r = consumoReal(d.lancamentos.filter(l => l.caminhao_id === c.id)); return r && r < c.consumo_kml * .92 ? [{ k: c.id, t: `${c.placa} está fazendo ${nu(r, 2)} km/l. O esperado é ${nu(c.consumo_kml, 2)}`, p: '/frota' }] : [] }),
-    ...d.financiamentos.flatMap(f => { const s = situacao(f, hoje()), c = camDe(d, f.caminhao_id); return s.proximo && s.proximo <= atrasDe(-5) ? [{ k: 'f' + c.id, t: `Parcela de ${rs(s.parcela)} do ${c.placa} vence em ${dt(s.proximo)}`, p: '/frota' }] : [] })]
-  return <>
-    <div className="linha entre"><h1>{!as.length ? 'Nenhum frete concluído no período' : ruins.length ? `${ruins.length} de ${as.length} fretes deram prejuízo` : `Os ${as.length} fretes se pagaram`}</h1><Periodo v={dias} muda={setDias} /></div>
-    {!as.length ? <section className="papel pilha"><p>Os resultados aparecem quando houver viagens concluídas com valor de frete.</p><div><button className="bt forte" onClick={() => ir('/viagens')}>Ir para viagens</button></div></section> : <>
-      <section className="heroi"><div><p className="suave">{t.frete < t.total ? 'Prejuízo no período' : 'Sobrou no período'}</p><p className="num grande" style={{ color: t.frete < t.total ? '#ff9088' : undefined }}><Valor n={Math.abs(t.frete - t.total)} /></p></div>
-        <div className="pilha" style={{ gap: 8 }}><div className="prop"><i style={{ width: Math.min(100, t.total / t.frete * 100) + '%' }} /></div><p className="suave p">Os custos levaram {pct(t.total / t.frete)} dos fretes</p></div>
-        <div className="tres"><div><p className="suave p">Fretes</p><p className="num"><Valor n={t.frete} /></p></div><div><p className="suave p">Custos</p><p className="num"><Valor n={t.total} /></p></div><div><p className="suave p">Custo por km</p><p className="num"><Valor n={t.total / t.km} f={rs2} /></p></div></div></section>
-      <div className="grade"><section className="papel entra"><div className="pilha" style={{ gap: 10, marginBottom: 14 }}><h2>Custo e frete por km rodado</h2><Legenda /></div>
-        {frota.map(x => <button className="fila cam" key={x.c.id} onClick={() => ir('/frota')}><Placa p={x.c.placa} /><div className="meio"><p className="p suave">{x.c.modelo}, custo {rs2(x.total / x.km)}</p><BarraCusto grupos={Object.fromEntries(GRUPOS.map(([k]) => [k, x.g[k] / x.km])) as Record<Grupo, number>} frete={x.frete / x.km} max={max} fmt={rs2} /></div><div className="dir"><b className="num" style={{ fontSize: 19, color: x.res < 0 ? 'var(--ruim)' : undefined }}>{rs(x.res)}</b><p className="p suave">margem {pct(x.res / x.frete)}</p></div></button>)}</section>
-        <div className="pilha" style={{ gap: 24 }}><section className="papel"><h2 style={{ marginBottom: 12 }}>Fretes no prejuízo</h2>{ruins.length ? ruins.slice(0, todos ? undefined : 6).map(a => <button className="fila via" key={a.viagem.id} onClick={() => setAb(a.viagem)}><div><h3>{a.viagem.destino}</h3><p className="suave p">{camDe(d, a.viagem.caminhao_id).placa}, {dt(a.viagem.data_saida)}</p></div><div className="dir"><b className="num" style={{ color: 'var(--ruim)', fontSize: 19 }}>{rs(a.lucro)}</b><p className="p suave">mínimo era {rs(a.freteMinimo)}</p></div></button>) : <p className="suave">Nenhum no período.</p>}{ruins.length > 6 && <button className="bt" onClick={() => setTodos(!todos)}>{todos ? 'Mostrar menos' : `Ver os outros ${ruins.length - 6}`}</button>}</section>
-          {alertas.length > 0 && <section className="papel"><h2 style={{ marginBottom: 12 }}>Precisa de atenção</h2>{alertas.map(a => <button className="fila" key={a.k} onClick={() => ir(a.p)}>{a.t}</button>)}</section>}</div></div></>}
-    {ab && <Detalhe v={ab} fechar={() => setAb(null)} />}
-  </>
-}
-
 const TabelaCusto = ({ r }: { r: Resultado }) => <table><tbody>{GRUPOS.map(([k, n]) => <tr key={k}><td><span className="linha" style={{ gap: 9, flexWrap: 'nowrap' }}><i className="cor" style={{ background: `var(--${k})` }} />{n}</span></td><td className="dir suave">{r.total ? pct(r.grupos[k] / r.total) : ''}</td><td className="dir num">{rs(r.grupos[k])}</td></tr>)}<tr className="total"><td>Custo total</td><td className="dir suave">{rs2(r.custoKm)}/km</td><td className="dir num">{rs(r.total)}</td></tr></tbody></table>
 
 function Detalhe({ v, fechar, editar }: { v: Viagem; fechar(): void; editar?: () => void }) {
@@ -52,7 +24,7 @@ function Detalhe({ v, fechar, editar }: { v: Viagem; fechar(): void; editar?: ()
     <TabelaCusto r={a} />
     {a.pedagioEstimado && <p className="nota">{v.status === 'concluida' ? 'O motorista não lançou pedágio. A conta usa o valor previsto.' : 'Pedágio ainda pelo valor previsto.'}</p>}
     <p className="suave p">Combustível calculado pelos km rodados e pela média do caminhão. Pneus e mecânica entram como reserva por km, não pela nota da oficina.</p>
-    {ls.length > 0 && <div><h3 style={{ marginBottom: 8 }}>Lançados pelo motorista</h3>{ls.map(l => <div className="fila via" key={l.id}><div>{nomeTipo(l.tipo)} <span className="suave p">{dt(l.data)}{l.litros ? `, ${nu(l.litros)} litros` : ''}</span> {l.comprovante && <button type="button" className="bt txt" onClick={async () => setFoto(await api.linkComprovante(l.comprovante!) ?? 'x')}>Ver comprovante</button>}</div><span className="num">{rs2(l.valor)}</span></div>)}{foto && (foto === 'x' ? <p className="nota">Comprovante indisponível.</p> : <img src={foto} alt="Comprovante" style={{ maxWidth: '100%' }} />)}</div>}
+    {ls.length > 0 && <div><h3 style={{ marginBottom: 8 }}>Lançados pelo motorista</h3>{ls.map(l => <div className="fila via" key={l.id}><div>{l.servico_id ? d.servicos.find(x => x.id === l.servico_id)?.nome : nomeTipo(l.tipo)} <span className="suave p">{dt(l.data)}{l.prestador_id && `, ${d.prestadores.find(x => x.id === l.prestador_id)?.nome}`}{l.litros ? `, ${nu(l.litros)} litros` : ''}</span> {l.comprovante && <button type="button" className="bt txt" onClick={async () => setFoto(await api.linkComprovante(l.comprovante!) ?? 'x')}>Ver comprovante</button>}</div><span className="num">{rs2(l.valor)}</span></div>)}{foto && (foto === 'x' ? <p className="nota">Comprovante indisponível.</p> : <img src={foto} alt="Comprovante" style={{ maxWidth: '100%' }} />)}</div>}
     {editar && <button type="button" className="bt" onClick={editar}>Editar viagem</button>}
   </Janela>
 }
@@ -128,7 +100,7 @@ function FormCaminhao({ c, fechar }: { c?: Caminhao; fechar(): void }) {
   </Janela>
 }
 
-const AbasFrota = () => { const ir = useNavigate(), { pathname } = useLocation(); return <div style={{ maxWidth: 420 }}><Seg rotulo="Frota" v={pathname} muda={ir} itens={[['/frota', 'Caminhões'], ['/motoristas', 'Motoristas']]} /></div> }
+const AbasFrota = () => { const ir = useNavigate(), { pathname } = useLocation(); return <div style={{ maxWidth: 420 }}><Seg rotulo="Frota" v={pathname} muda={ir} itens={[['/frota', 'Caminhões'], ['/motoristas', 'Motoristas'], ['/oficinas', 'Oficinas']]} /></div> }
 
 function Caminhoes() {
   const { d } = useApp(), [ed, setEd] = useState<Caminhao | 'novo' | null>(null), de = atrasDe(90)
@@ -165,10 +137,22 @@ function Motoristas() {
     return <button className="fila cam" key={m.id} onClick={() => setEd(m)}>{at ? <Placa p={camDe(d, at.caminhao_id).placa} /> : <span className="suave p">Sem caminhão</span>}<div className="meio"><h3>{m.nome}{!m.ativo && ' (inativo)'}</h3><p className="suave p" style={{ overflowWrap: 'anywhere' }}>{m.telefone} {d.acessos.find(a => a.motorista_id === m.id)?.email ?? 'sem acesso ao app'}</p></div><div className="dir p">CNH {m.cnh_categoria ?? '–'}<br />{perto ? <b style={{ color: venc ? 'var(--ruim)' : 'var(--aviso)' }}>{venc ? 'Vencida' : 'Vence'} {dt(m.cnh_validade!)}</b> : m.cnh_validade && <span className="suave">até {new Date(m.cnh_validade + 'T12:00').toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' })}</span>}</div></button> })}{!d.motoristas.length && <p className="suave">Nenhum motorista cadastrado.</p>}</section>{ed && <FormMotorista m={ed === 'novo' ? undefined : ed} fechar={() => setEd(null)} />}</>
 }
 
+function EscolhePaineis() {
+  const { d, s, api, fazer } = useApp(), email = s.email.toLowerCase(), salvos = d.acessos.find(a => a.email === email)?.paineis ?? PAINEIS_PADRAO
+  const [v, setV] = useState<PainelId[]>(salvos), [erro, setErro] = useState(''), fila = useRef(Promise.resolve())
+  const troca = (k: PainelId) => {
+    const n = v.includes(k) ? v.filter(x => x !== k) : PAINEIS.map(p => p[0]).filter(x => x === k || v.includes(x))
+    if (!n.length) return setErro('Deixe pelo menos um painel ligado.')
+    setErro(''); setV(n)
+    fila.current = fila.current.then(() => fazer(() => api.salvarPaineis(email, n))).catch(e => { setErro(e.message); setV(salvos) }) // um de cada vez: o último toque vale
+  }
+  return <section className="papel"><h2>Painel inicial</h2><p className="suave p" style={{ margin: '4px 0 8px' }}>Vale só para você.</p>{PAINEIS.map(([k, n, t]) => <label className="check opc" key={k}><span><b>{n}</b><small className="suave">{t}</small></span><input type="checkbox" checked={v.includes(k)} onChange={() => troca(k)} /></label>)}{erro && <p className="erro" role="alert">{erro}</p>}</section>
+}
+
 function Ajustes() {
   const { d, s, api, fazer } = useApp(), p = d.parametros, f = useForm({ dias: escreve(p.dias_operacao_ano), diesel: escreve(p.preco_diesel), margem: escreve(p.margem_alvo_pct) }), n = useForm({ email: '' }), [erro, setErro] = useState('')
   const vai = (g: () => Promise<void>) => { setErro(''); g().catch(e => setErro(e.message)) }
-  return <><h1>Ajustes</h1>{erro && <p className="erro" role="alert">{erro}</p>}<div className="duas" style={{ gap: 24, alignItems: 'start' }}><form className="papel pilha" onSubmit={e => { e.preventDefault(); vai(async () => fazer(() => Promise.resolve().then(() => api.salvarParametros({ dias_operacao_ano: Math.round(f.num('dias', 'Dias de operação', 1, 366)), preco_diesel: f.num('diesel', 'Preço do diesel', 1, 30), margem_alvo_pct: f.num('margem', 'Margem desejada', 0, 45) })), 'Ajustes salvos')) }}><h2>Regras do cálculo</h2><Campo r="Margem desejada (%)" dica="Abaixo disso o frete aparece como No limite."><Num {...f.liga('margem')} /></Campo><Campo r="Dias de operação por ano" dica="Divide IPVA, seguro e salário. 22 dias por mês dão 264."><Num {...f.liga('dias')} /></Campo><Campo r="Preço padrão do diesel por litro" dica="Usado nas rotas e em caminhões sem abastecimento lançado."><Num {...f.liga('diesel')} rs /></Campo><button className="bt forte g">Salvar</button></form>
+  return <><h1>Ajustes</h1>{erro && <p className="erro" role="alert">{erro}</p>}<div className="colunas"><EscolhePaineis /><form className="papel pilha" onSubmit={e => { e.preventDefault(); vai(async () => fazer(() => Promise.resolve().then(() => api.salvarParametros({ dias_operacao_ano: Math.round(f.num('dias', 'Dias de operação', 1, 366)), preco_diesel: f.num('diesel', 'Preço do diesel', 1, 30), margem_alvo_pct: f.num('margem', 'Margem desejada', 0, 45) })), 'Ajustes salvos')) }}><h2>Regras do cálculo</h2><Campo r="Margem desejada (%)" dica="Abaixo disso o frete aparece como No limite."><Num {...f.liga('margem')} /></Campo><Campo r="Dias de operação por ano" dica="Divide IPVA, seguro e salário. 22 dias por mês dão 264."><Num {...f.liga('dias')} /></Campo><Campo r="Preço padrão do diesel por litro" dica="Usado nas rotas e em caminhões sem abastecimento lançado."><Num {...f.liga('diesel')} rs /></Campo><button className="bt forte g">Salvar</button></form>
     <section className="papel pilha"><h2>Administradores</h2>{d.acessos.filter(a => a.papel === 'admin').map(a => <div className="linha entre" key={a.email}><span style={{ overflowWrap: 'anywhere' }}>{a.email}{!a.ativo && ' (sem acesso)'}</span>{a.email !== s.email.toLowerCase() && <button className="bt" onClick={() => vai(() => fazer(() => api.salvarAcesso({ ...a, ativo: !a.ativo }), 'Acesso atualizado'))}>{a.ativo ? 'Remover acesso' : 'Devolver acesso'}</button>}</div>)}
       <form className="pilha" onSubmit={e => { e.preventDefault(); vai(async () => { const email = n.v.email.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('E-mail inválido.'); if (d.acessos.some(a => a.email === email)) throw new Error('Esse e-mail já tem cadastro.'); await fazer(() => api.salvarAcesso({ email, papel: 'admin', motorista_id: null, ativo: true }), 'Administrador incluído'); n.setV({ email: '' }) }) }}><Campo r="Incluir administrador" dica="Ele verá salários, fretes e margens."><input type="email" {...n.liga('email')} /></Campo><button className="bt">Incluir</button></form></section></div></>
 }
@@ -176,6 +160,6 @@ function Ajustes() {
 export function Admin() {
   const { s, sair } = useApp(), { pathname } = useLocation()
   return <div className="adm"><header className="cab"><img src="./logo-clara.svg" alt="Eletrofer" /><button onClick={sair} aria-label="Sair"><Icone n="sair" /></button></header>
-    <Nav itens={[['/', 'Painel', 'painel'], ['/viagens', 'Viagens', 'rota'], ['/simular', 'Simular', 'simular'], ['/frota', 'Frota', 'viagem', '/motoristas'], ['/ajustes', 'Ajustes', 'ajustes']]}><div className="quem">{s.email}<button onClick={sair}>Sair</button></div></Nav>
-    <main className="miolo" key={pathname}><Routes><Route path="/" element={<Painel />} /><Route path="/viagens" element={<Viagens />} /><Route path="/simular" element={<Simulador />} /><Route path="/frota" element={<Caminhoes />} /><Route path="/motoristas" element={<Motoristas />} /><Route path="/ajustes" element={<Ajustes />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main></div>
+    <Nav itens={[['/', 'Painel', 'painel'], ['/viagens', 'Viagens', 'rota'], ['/simular', 'Simular', 'simular'], ['/frota', 'Frota', 'viagem', '/motoristas /oficinas'], ['/ajustes', 'Ajustes', 'ajustes']]}><div className="quem">{s.email}<button onClick={sair}>Sair</button></div></Nav>
+    <main className="miolo" key={pathname}><Routes><Route path="/" element={<Painel />} /><Route path="/viagens" element={<Viagens />} /><Route path="/simular" element={<Simulador />} /><Route path="/frota" element={<Caminhoes />} /><Route path="/motoristas" element={<Motoristas />} /><Route path="/oficinas" element={<Oficinas abas={<AbasFrota />} />} /><Route path="/ajustes" element={<Ajustes />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main></div>
 }

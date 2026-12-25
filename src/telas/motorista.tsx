@@ -4,6 +4,7 @@ import { compararRotas, consumoDe } from '../dominio/custos'
 import type { Lancamento, OpcaoRota, TipoLancamento, Viagem } from '../dominio/tipos'
 import { hoje } from '../dados/api'
 import { Campo, Icone, Janela, Nav, Num, Placa, dt, escreve, ler, nu, rs, rs2, tempo, useApp, useForm } from '../ui'
+import { Aviso, Consulta, Escolha, ordena, type Item } from './oficina'
 
 export const TIPOS: [TipoLancamento, string][] = [['combustivel', 'Abastecimento'], ['pedagio', 'Pedágio'], ['mecanica', 'Mecânica'], ['pneus', 'Pneus'], ['outros', 'Outro gasto']]
 export const nomeTipo = (t: string) => TIPOS.find(x => x[0] === t)![1]
@@ -24,7 +25,8 @@ async function reduzir(f: File): Promise<Blob> {
 }
 
 function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
-  const { api, s, fazer } = useApp(), { atual, cam } = useMeu()
+  const { api, s, d, fazer } = useApp(), { atual, cam } = useMeu(), mec = tipo === 'mecanica'
+  const [servico, setServico] = useState<Item | null>(null), [quem, setQuem] = useState<Item | null>(null)
   const f = useForm({ valor: '', litros: '', km: '', descricao: '', data: hoje() })
   const [cheio, setCheio] = useState(true), [foto, setFoto] = useState<File | null>(null)
   const previa = useMemo(() => foto ? URL.createObjectURL(foto) : '', [foto])
@@ -33,12 +35,16 @@ function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
     const id = crypto.randomUUID(), valor = f.num('valor', 'Valor pago', .01)
     const km = comb || f.v.km.trim() ? Math.round(f.num('km', 'Km do painel', 1)) : null
     if (km != null && km < cam!.km_atual - 3000) throw new Error(`O km parece baixo. O último registro do caminhão foi ${nu(cam!.km_atual)}.`)
+    if (mec && !servico) throw new Error('Escolha o serviço feito.')
+    if (mec && !quem) throw new Error('Informe o mecânico ou a oficina.')
     if (f.v.data > hoje()) throw new Error('A data não pode ser no futuro.')
-    const l: Lancamento = { id, caminhao_id: cam!.id, motorista_id: s.motorista_id, viagem_id: atual && f.v.data >= atual.data_saida ? atual.id : null, tipo, data: f.v.data, valor, litros: comb ? f.num('litros', 'Litros', .1, 2000) : null, km, tanque_cheio: comb && cheio, descricao: f.v.descricao.trim() || null, comprovante: foto ? `${s.motorista_id}/${id}.jpg` : null }
+    const l: Lancamento = { id, caminhao_id: cam!.id, motorista_id: s.motorista_id, viagem_id: atual && f.v.data >= atual.data_saida ? atual.id : null, tipo, data: f.v.data, valor, litros: comb ? f.num('litros', 'Litros', .1, 2000) : null, km, tanque_cheio: comb && cheio, descricao: f.v.descricao.trim() || null, comprovante: foto ? `${s.motorista_id}/${id}.jpg` : null, ...(mec ? { servico_id: servico!.id, prestador_id: quem!.id } : {}) }
     const b = foto ? await reduzir(foto) : null
-    await fazer(() => api.lancar(l, b), 'Gasto lançado')
+    await fazer(() => api.lancar(l, b, mec ? { servico: servico!, prestador: quem! } : undefined), 'Gasto lançado')
   }}>
-    <Campo r="Valor pago"><Num {...f.liga('valor')} rs auto /></Campo>
+    {mec && <><Escolha r="Serviço feito" dica="Buscar ou incluir" itens={ordena(d.servicos)} todos={d.servicos} v={servico} muda={setServico} incluir="s" />
+      {servico && <><Escolha r="Mecânico ou oficina" dica="Buscar ou incluir" itens={ordena(d.prestadores)} todos={d.prestadores} v={quem} muda={setQuem} incluir="s" /><Aviso cam={cam!.id} servico={servico} em={f.v.data} mecanico={quem} /></>}</>}
+    <Campo r="Valor pago"><Num {...f.liga('valor')} rs auto={!mec} /></Campo>
     {comb && <Campo r="Litros" dica={preco > 0 && isFinite(preco) ? <>{rs2(preco)} por litro{(preco < 3 || preco > 12) && <b> — confira os valores</b>}</> : null}><Num {...f.liga('litros')} /></Campo>}
     <Campo r={comb ? 'Km do painel' : 'Km do painel (opcional)'} dica={`Último registro: ${nu(cam!.km_atual)} km`}><Num {...f.liga('km')} /></Campo>
     {comb && <label className="check">Completei o tanque<input type="checkbox" checked={cheio} onChange={e => setCheio(e.target.checked)} /></label>}
@@ -61,15 +67,15 @@ function KmJanela({ v, fechar }: { v: Viagem; fechar(): void }) {
 
 function Inicio() {
   const { atual, cam, eu, proximas } = useMeu(), { d } = useApp(), ir = useNavigate()
-  const [tipo, setTipo] = useState<TipoLancamento | null>(null), [km, setKm] = useState<Viagem | null>(null)
+  const [tipo, setTipo] = useState<TipoLancamento | null>(null), [km, setKm] = useState<Viagem | null>(null), [ver, setVer] = useState(false)
   const gasto = atual ? d.lancamentos.filter(l => l.viagem_id === atual.id).reduce((a, l) => a + l.valor, 0) : 0
   return <>
     <div className="linha entre"><h1>Olá, {eu?.nome.split(' ')[0]}</h1>{cam && <Placa p={cam.placa} />}</div>
     {!cam && <p className="nota">Nenhum caminhão está atribuído a você. Fale com o administrador da frota.</p>}
     {atual && <section className="atual"><Trajeto v={atual} /><p className="suave">{atual.carga ?? 'Carga não informada'}, {nu(atual.km_previsto + atual.km_vazio)} km ida e volta. Gastos lançados: {rs(gasto)}</p><div className="linha"><button className="bt forte" style={{ flex: 1 }} onClick={() => setKm(atual)}>Concluir viagem</button><button className="bt" onClick={() => ir('/rota')}>Ver rota</button></div></section>}
-    {cam && <section className="pilha"><h2>Lançar gasto</h2><div className="gastos">{TIPOS.map(([t, n]) => <button key={t} onClick={() => setTipo(t)}><Icone n={t} />{n}</button>)}</div></section>}
+    {cam && <section className="pilha"><h2>Lançar gasto</h2><div className="gastos">{TIPOS.map(([t, n]) => <button key={t} onClick={() => setTipo(t)}><Icone n={t} />{n}</button>)}</div><button className="bt" onClick={() => setVer(true)}><Icone n="mecanica" />Vai consertar? Compare mecânicos</button></section>}
     <section className="papel entra"><h2 style={{ marginBottom: 10 }}>Próximas viagens</h2>{proximas.length ? proximas.map(v => <div className="fila via" key={v.id}><div><h3>{v.destino}</h3><p className="suave p">Sai {dt(v.data_saida)}, {nu(v.km_previsto)} km, {v.carga}</p></div>{!atual && <button className="bt forte" onClick={() => setKm(v)}>Iniciar</button>}</div>) : <p className="suave">Nenhuma viagem programada.</p>}</section>
-    {tipo && <Lancar tipo={tipo} fechar={() => setTipo(null)} />}{km && <KmJanela v={km} fechar={() => setKm(null)} />}
+    {ver && cam && <Janela titulo="Antes do conserto" fechar={() => setVer(false)}><Consulta cam={cam.id} /></Janela>}{tipo && <Lancar tipo={tipo} fechar={() => setTipo(null)} />}{km && <KmJanela v={km} fechar={() => setKm(null)} />}
   </>
 }
 
@@ -103,7 +109,7 @@ function Gastos() {
   const { d, api, fazer } = useApp(), [apagar, setApagar] = useState<Lancamento | null>(null)
   const ls = [...d.lancamentos].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 60)
   return <><h1>Meus gastos</h1>
-    <section className="papel entra">{ls.length ? ls.map(l => <button className="fila via" key={l.id} onClick={() => setApagar(l)}><div><h3>{nomeTipo(l.tipo)}</h3><p className="suave p">{dt(l.data)}{l.litros ? `, ${nu(l.litros)} litros` : ''}{l.descricao ? `, ${l.descricao}` : ''}{l.comprovante ? ', com foto' : ''}</p></div><div className="dir"><b className="num" style={{ fontSize: 19 }}>{rs2(l.valor)}</b>{l.pendente && <><br /><span className="selo limite">Aguardando sinal</span></>}</div></button>) : <p className="suave">Nenhum gasto lançado ainda.</p>}</section>
+    <section className="papel entra">{ls.length ? ls.map(l => <button className="fila via" key={l.id} onClick={() => setApagar(l)}><div><h3>{d.servicos.find(x => x.id === l.servico_id)?.nome ?? nomeTipo(l.tipo)}</h3><p className="suave p">{dt(l.data)}{l.prestador_id && `, ${d.prestadores.find(x => x.id === l.prestador_id)?.nome}`}{l.litros ? `, ${nu(l.litros)} litros` : ''}{l.descricao ? `, ${l.descricao}` : ''}{l.comprovante ? ', com foto' : ''}</p></div><div className="dir"><b className="num" style={{ fontSize: 19 }}>{rs2(l.valor)}</b>{l.pendente && <><br /><span className="selo limite">Aguardando sinal</span></>}</div></button>) : <p className="suave">Nenhum gasto lançado ainda.</p>}</section>
     {apagar && <Janela titulo={nomeTipo(apagar.tipo)} fechar={() => setApagar(null)} acao="Apagar lançamento" enviar={() => fazer(() => api.excluirLancamento(apagar.id), 'Lançamento apagado')}><p>{rs2(apagar.valor)} em {dt(apagar.data)}. {apagar.descricao}</p><p className="suave">Errou? Apague e lance de novo. Isso só é possível nas primeiras 24 horas.</p></Janela>}
   </>
 }
