@@ -1,0 +1,39 @@
+import { useEffect, useState } from 'react'
+import { Info } from '../ajuda'
+import { hoje } from '../dados/api'
+import { maisDias } from '../dominio/analise'
+import { estranhos } from '../dominio/dinheiro'
+import type { Lancamento, Pagador, TipoLancamento } from '../dominio/tipos'
+import { Campo, Icone, Janela, Num, Seg, dt, escreve, nu, rs2, useApp, useForm } from '../ui'
+
+export const TIPOS: [TipoLancamento, string][] = [['combustivel', 'Abastecimento'], ['pedagio', 'Pedágio'], ['mecanica', 'Mecânica'], ['pneus', 'Pneus'], ['outros', 'Outro gasto']]
+export const nomeTipo = (t: string) => TIPOS.find(x => x[0] === t)![1]
+
+/** Ver o comprovante, corrigir ou apagar. O motorista, só nas primeiras 24 horas e antes do acerto. */
+export function Gasto({ l, fechar }: { l: Lancamento; fechar(): void }) {
+  const { d, s, api, fazer } = useApp(), adm = s.papel === 'admin', comb = l.tipo === 'combustivel', c = d.caminhoes.find(x => x.id === l.caminhao_id)
+  const fechado = d.acertos.some(a => a.viagem_id === l.viagem_id), novo = l.pendente || (l.criado_em ? Date.now() - Date.parse(l.criado_em) < 864e5 : l.data >= maisDias(hoje(), -1)), pode = adm || (novo && !fechado)
+  const f = useForm({ valor: escreve(l.valor), litros: escreve(l.litros), km: escreve(l.km), descricao: l.descricao ?? '', data: l.data, vence: l.vencimento ?? '' }), [cheio, setCheio] = useState(l.tanque_cheio), [quem, setQuem] = useState<Pagador>(l.pago_por)
+  const [foto, setFoto] = useState<string | null | undefined>(l.comprovante ? undefined : null), [certeza, setCerteza] = useState(false), [erro, setErro] = useState(''), avisos = adm ? estranhos(l, d) : []
+  useEffect(() => { if (l.comprovante) void api.linkComprovante(l.comprovante).then(setFoto, () => setFoto(null)) }, [l.comprovante, api])
+  const faz = async (g: () => Promise<void>, m: string) => { setErro(''); try { await fazer(g, m); fechar() } catch (e) { setErro((e as Error).message) } }
+  return <Janela titulo={d.servicos.find(x => x.id === l.servico_id)?.nome ?? nomeTipo(l.tipo)} fechar={fechar} acao="Salvar correção" enviar={pode ? async () => {
+    const km = f.v.km.trim() ? Math.round(f.num('km', 'Km do painel', 1)) : null
+    if (comb && km == null) throw new Error('Confira o campo "Km do painel".')
+    if (!f.v.data || f.v.data > hoje()) throw new Error('Confira a data.')
+    if (quem === 'empresa' && f.v.vence && f.v.vence < f.v.data) throw new Error('O vencimento não pode ser antes da compra.')
+    await fazer(() => api.corrigirLancamento({ ...l, valor: f.num('valor', 'Valor', .01), litros: comb ? f.num('litros', 'Litros', .1, 5000) : null, km, tanque_cheio: comb && cheio, descricao: f.v.descricao.trim() || null, data: f.v.data, pago_por: quem, vencimento: quem === 'empresa' && f.v.vence || null }), 'Gasto corrigido')
+  } : undefined}>
+    <p className="suave">{c?.placa}, {dt(l.data)}{adm && l.motorista_id && `, ${d.motoristas.find(m => m.id === l.motorista_id)?.nome}`}{l.prestador_id && `, ${d.prestadores.find(p => p.id === l.prestador_id)?.nome}`}</p>
+    {avisos.length > 0 && <div className="nota"><div className="linha" style={{ gap: 0, flexWrap: 'nowrap' }}><b>Confira este gasto</b><Info k="conferir" /></div>{avisos.map(a => <p key={a}>{a}.</p>)}<button type="button" className="bt" style={{ marginTop: 10 }} onClick={() => faz(() => api.conferirGasto(l.id), 'Marcado como certo')}><Icone n="ok" />Está certo</button></div>}
+    {foto ? <a href={foto} target="_blank" rel="noreferrer"><img src={foto} alt="Comprovante" style={{ width: '100%', maxHeight: 360, objectFit: 'contain', borderRadius: 12, background: 'var(--chao)' }} /></a> : <p className="suave p">{!l.comprovante ? 'Sem foto do comprovante.' : foto === undefined ? 'Abrindo o comprovante…' : 'Comprovante indisponível sem internet.'}</p>}
+    {pode ? <><div className="duas"><Campo r="Valor pago"><Num {...f.liga('valor')} rs /></Campo>{comb && <Campo r="Litros"><Num {...f.liga('litros')} /></Campo>}<Campo r={comb ? 'Km do painel' : 'Km (opcional)'}><Num {...f.liga('km')} /></Campo><Campo r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo></div>
+      {comb && <label className="check">Completou o tanque<input type="checkbox" checked={cheio} onChange={e => setCheio(e.target.checked)} /></label>}
+      <Campo r={comb ? 'Posto (opcional)' : 'Descrição (opcional)'}><input {...f.liga('descricao')} /></Campo>
+      <Seg<Pagador> rotulo="Quem pagou" v={quem} muda={setQuem} itens={adm ? [['motorista', 'Motorista pagou'], ['empresa', 'A empresa']] : [['motorista', 'Eu paguei'], ['empresa', 'A empresa']]} />
+      {quem === 'empresa' && l.tipo !== 'pedagio' && <Campo r="Vencimento, se for a prazo"><input type="date" {...f.liga('vence')} /></Campo>}
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      <div><button type="button" className="bt txt" style={{ color: 'var(--ruim)' }} onClick={() => certeza ? faz(() => api.excluirLancamento(l.id), 'Gasto apagado') : setCerteza(true)}>{certeza ? 'Confirmar: apagar de vez' : 'Apagar este gasto'}</button></div></>
+      : <><table><tbody><tr><td>Valor</td><td className="dir num">{rs2(l.valor)}</td></tr>{l.litros && <tr><td>Litros</td><td className="dir num">{nu(l.litros)}</td></tr>}{l.km && <tr><td>Km do painel</td><td className="dir num">{nu(l.km)}</td></tr>}{l.descricao && <tr><td>Descrição</td><td className="dir">{l.descricao}</td></tr>}<tr><td>Quem pagou</td><td className="dir">{l.pago_por === 'motorista' ? 'Você' : 'A empresa'}</td></tr></tbody></table><p className="suave p">{fechado ? 'O acerto desta viagem já foi fechado.' : 'Já passaram 24 horas.'} Para corrigir, fale com o administrador.</p></>}
+  </Janela>
+}

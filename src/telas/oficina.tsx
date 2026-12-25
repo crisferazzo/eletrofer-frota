@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Info } from '../ajuda'
 import { hoje } from '../dados/api'
 import { avaliar, haQuanto, retornos, semAcento, ultimaVez } from '../dominio/oficina'
 import type { Prestador, Servico } from '../dominio/tipos'
@@ -53,13 +54,14 @@ function FormPrestador({ p, fechar }: { p?: Prestador; fechar(): void }) {
       <div><h3>Serviços feitos</h3>{feitos.slice(0, 40).map(x => { const r = rs_.find(y => y.de.id === x.id), v = d.lancamentos.find(l => l.id === x.id)?.valor; return <div className="fila via" key={x.id}><div><h3>{d.servicos.find(s => s.id === x.servico_id)?.nome}</h3><p className="p suave">{d.caminhoes.find(c => c.id === x.caminhao_id)?.placa}, {dt(x.data)}{v != null && `, ${rs(v)}`}</p></div>{r && <span className="selo prejuizo">Voltou em {haQuanto(r.dias)}</span>}</div> })}{!feitos.length && <p className="suave">Nenhum ainda.</p>}</div></>}</Janela>
 }
 function FormServico({ s, fechar }: { s?: Servico; fechar(): void }) {
-  const { d, api, fazer } = useApp(), f = useForm({ nome: s?.nome ?? '', prazo: escreve(s ? s.retorno_dias : 365) }), [ativo, setAtivo] = useState(s?.ativo ?? true)
+  const { d, api, fazer } = useApp(), f = useForm({ nome: s?.nome ?? '', prazo: escreve(s ? s.retorno_dias : 365) }), [ativo, setAtivo] = useState(s?.ativo ?? true), [rev, setRev] = useState(s?.conta_revisao ?? false)
   return <Janela titulo={s ? s.nome : 'Novo serviço'} fechar={fechar} enviar={async () => {
     const nome = f.txt('nome', 'Nome').replace(/\s+/g, ' ')
     if (nome.length < 2 || nome.length > 80) throw new Error('Confira o campo "Nome".')
     if (d.servicos.some(x => x.id !== s?.id && semAcento(x.nome) === semAcento(nome))) throw new Error('Já existe um cadastro com esse nome.')
-    await fazer(() => api.salvarServico({ id: s?.id ?? crypto.randomUUID(), nome, retorno_dias: f.v.prazo.trim() ? Math.round(f.num('prazo', 'Prazo', 1, 1825)) : null, ativo }), 'Serviço salvo')
-  }}><Campo r="Nome"><input {...f.liga('nome')} /></Campo><Campo r="Conta como retorno em até (dias)" dica="Se o mesmo caminhão precisar de novo antes disso, o alerta aparece. Deixe vazio para serviços de rotina."><Num {...f.liga('prazo')} /></Campo>
+    await fazer(() => api.salvarServico({ id: s?.id ?? crypto.randomUUID(), nome, retorno_dias: f.v.prazo.trim() ? Math.round(f.num('prazo', 'Prazo', 1, 1825)) : null, ativo, conta_revisao: rev }), 'Serviço salvo')
+  }}><Campo r="Nome"><input {...f.liga('nome')} /></Campo><Campo r="Conta como retorno em até (dias)" i={<Info k="retorno" />} dica="Se o mesmo caminhão precisar de novo antes disso, o alerta aparece. Deixe vazio para serviços de rotina."><Num {...f.liga('prazo')} /></Campo>
+    <label className="check"><span>Vale como revisão<small className="suave">Recomeça a contagem de km da revisão do caminhão.</small></span><input type="checkbox" checked={rev} onChange={e => setRev(e.target.checked)} /></label>
     <label className="check">Aparece na lista do motorista<input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /></label></Janela>
 }
 

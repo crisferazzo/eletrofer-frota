@@ -1,12 +1,16 @@
 import './painel.css'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Info, T } from '../ajuda'
 import { hoje } from '../dados/api'
-import { GRUPOS, aVencer, consumoReal, situacao, type AnaliseViagem, type Grupo } from '../dominio/custos'
+import { GRUPOS, aPagar, consumoReal, fretesDe, situacao, type AnaliseViagem, type Grupo } from '../dominio/custos'
 import { agrupar, altaDiesel, anterior, custoVazio, dieselExtra, faltou, janela, maisDias, noPeriodo, oficina, parados, parteVazia, porque, resumo, rotas, semanas, type Resumo } from '../dominio/analise'
+import { aConferir, aReceber, revisao, vencimentos } from '../dominio/dinheiro'
 import { haQuanto, retornos } from '../dominio/oficina'
 import { PAINEIS, PAINEIS_PADRAO, type Dados, type PainelId } from '../dominio/tipos'
 import { Icone, Janela, Placa, Seg, Valor, dt, nu, pct, rs, rs2, useApp } from '../ui'
+import { nomeTipo } from './gasto'
+import { Perguntar } from './perguntar'
 
 const CURTO: Record<Grupo, string> = { combustivel: 'Diesel', pedagio: 'Pedágio', motorista: 'Motorista', manutencao: 'Pneus e oficina', fixos: 'IPVA e seguro', financiamento: 'Parcela' }
 const cidade = (s: string) => s.split(',')[0]
@@ -43,7 +47,7 @@ function Folha({ m, x, abre, fechar }: { m: M; x: Parameters<Abre>[0]; abre: Abr
     const r = m.rotas.find(y => y.k === x.rota)!
     return <Janela titulo={r.k} fechar={fechar}><Fatos i={[['Viagens', r.n], ['Resultado', rs(r.lucro), r.lucro < 0], ['Frete por km', rs2(r.freteKm), r.freteKm < r.minimoKm], ['Mínimo por km', rs2(r.minimoKm)], [`Para ${pct(m.alvo)}`, rs2(r.alvoKm)], ['Faltou cobrar', rs(r.falta)]]} /><h3>Viagens</h3><div>{[...r.as].sort((a, b) => a.lucro - b.lucro).map(a => <L key={a.viagem.id} n={<>{m.d.caminhoes.find(c => c.id === a.viagem.caminhao_id)!.placa} <span className="suave p">{dt(a.viagem.data_saida)}</span></>} v={rs(a.lucro)} r={a.lucro < 0} ir={() => abre({ via: a })} />)}</div></Janela>
   }
-  const T: Record<Tema, () => [string, ReactNode, string]> = {
+  const telas: Record<Tema, () => [string, ReactNode, string]> = {
     frete: () => ['Frete abaixo da meta', <div>{[...m.rotas].filter(r => r.falta > 0).sort((a, b) => b.falta - a.falta).map((r, _, z) => <L key={r.k} n={cidade(r.k)} v={rs(r.falta)} p={r.falta / z[0].falta} c="var(--laranja)" sub={`${rs2(r.freteKm)}/km. Meta ${rs2(r.alvoKm)}`} ir={() => abre({ rota: r.k })} />)}</div>, `Quanto faltou cobrar para cada viagem chegar a ${pct(m.alvo)} de margem.`],
     parado: () => ['Caminhão parado', <div>{m.par.filter(p => p.custo > 0).map((p, _, z) => <L key={p.c.id} n={p.c.placa} v={rs(p.custo)} p={p.custo / z[0].custo} c="var(--laranja)" sub={`Rodou ${p.rodou} de ${nu(p.esperado)} dias. ${rs(p.porDia)} por dia parado`} />)}</div>, `Salário, IPVA, seguro e parcela dos dias sem viagem. A meta usa os ${m.d.parametros.dias_operacao_ano} dias de operação por ano dos Ajustes. Este valor não está no resultado das viagens.`],
     vazio: () => ['Volta vazia', <div>{m.rotas.map(r => ({ r, v: custoVazio(r.as) })).sort((a, b) => b.v - a.v).map(({ r, v }, _, z) => <L key={r.k} n={cidade(r.k)} v={rs(v)} p={v / (z[0].v || 1)} c="var(--laranja)" sub={`${nu(r.as.reduce((s, a) => s + a.km * parteVazia(a.viagem), 0))} km sem carga`} />)}</div>, 'Diesel, pneus e oficina dos km sem carga. É o que uma carga de retorno ajudaria a pagar.'],
@@ -53,7 +57,7 @@ function Folha({ m, x, abre, fechar }: { m: M; x: Parameters<Abre>[0]; abre: Abr
     perdas: () => ['Fretes no prejuízo', <div>{m.as.filter(a => a.lucro < 0).sort((a, b) => a.lucro - b.lucro).map(a => <L key={a.viagem.id} n={cidade(a.viagem.destino)} v={rs(a.lucro)} r sub={`${m.d.caminhoes.find(c => c.id === a.viagem.caminhao_id)!.placa}, ${dt(a.viagem.data_saida)}. Frete ${rs(a.frete!)}, mínimo ${rs(a.freteMinimo)}`} ir={() => abre({ via: a })} />)}</div>, 'Mínimo é o frete que só paga os custos da viagem.'],
     porque: () => ['Por que mudou', <div>{[...m.porque].sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).map((q, _, z) => <L key={q.k} n={CURTO[q.k as Grupo] ?? q.nome} v={sinal(q.v)} r={q.v < 0} p={Math.abs(q.v) / (Math.abs(z[0].v) || 1)} c={q.v < 0 ? 'var(--ruim)' : 'var(--ganho)'} />)}</div>, `De ${rs(m.a0.lucro)} para ${rs(m.t.lucro)} em relação aos ${m.dias} dias anteriores. As partes somam a diferença.`],
   }
-  const [titulo, corpo, nota] = T[x.tema]()
+  const [titulo, corpo, nota] = telas[x.tema]()
   return <Janela titulo={titulo} fechar={fechar}>{corpo}<p className="p suave">{nota}</p></Janela>
 }
 
@@ -68,7 +72,7 @@ const Topo = ({ m, abre }: { m: M; abre: Abre }) => { const v = m.t.lucro - m.a0
 /* 1. Saldo: quem deu e quem tirou, a partir do zero */
 function Saldo({ m, abre }: { m: M; abre: Abre }) {
   const mx = Math.max(...m.cams.map(c => Math.abs(c.lucro)), 1), neg = Math.min(0, ...m.cams.map(c => c.lucro)) / mx, z = -neg / (1 - neg) * 100
-  return <section className="papel saldo"><h2>Por caminhão</h2>{m.cams.map(c => { const w = Math.abs(c.lucro) / mx * (100 / (1 - neg)); return <button key={c.k} className="toque" onClick={() => abre({ cam: c.k })}><Placa p={c.c.placa} /><div className="eixo"><i style={{ left: (c.lucro < 0 ? z - w : z) + '%', width: Math.max(w, .8) + '%', background: c.lucro < 0 ? 'var(--ruim)' : 'var(--tinta)' }} /><u style={{ left: z + '%' }} /></div><b className="num" style={{ color: cor(c.lucro) }}>{rs(c.lucro)}</b></button> })}</section>
+  return <section className="papel saldo"><T k="saldo" t="Por caminhão" />{m.cams.map(c => { const w = Math.abs(c.lucro) / mx * (100 / (1 - neg)); return <button key={c.k} className="toque" onClick={() => abre({ cam: c.k })}><Placa p={c.c.placa} /><div className="eixo"><i style={{ left: (c.lucro < 0 ? z - w : z) + '%', width: Math.max(w, .8) + '%', background: c.lucro < 0 ? 'var(--ruim)' : 'var(--tinta)' }} /><u style={{ left: z + '%' }} /></div><b className="num" style={{ color: cor(c.lucro) }}>{rs(c.lucro)}</b></button> })}</section>
 }
 
 /* 2. Decisões: o que fazer, em ordem de dinheiro */
@@ -84,14 +88,14 @@ function Decisoes({ m, abre }: { m: M; abre: Abre }) {
     ...(o && o.gasto > o.reserva ? [{ v: o.gasto - o.reserva, i: 'mecanica', t: `Rever a oficina do ${o.c.placa}`, s: `${rs(o.gasto)}, reserva ${rs(o.reserva)}`, a: o.reserva / o.gasto, ir: () => abre({ tema: 'oficina' as const }) }] : []),
     ...(fin ? [{ v: -fin.lucro, i: 'painel', t: `${fin.c.placa} não paga a parcela`, s: `Sobram ${rs(fin.lucro + fin.g.financiamento)} de ${rs(fin.g.financiamento)}`, a: Math.max(0, 1 + fin.lucro / fin.g.financiamento), ir: () => abre({ cam: fin.k }) }] : []),
   ].sort((a, b) => b.v - a.v)
-  return <section className="dec"><h2>O que fazer</h2>{!l.length && <p className="papel suave">Nada pendente no período.</p>}{l.map((x, i) => <button key={x.t} className="toque" style={{ animationDelay: i * 50 + 'ms' }} onClick={x.ir}><span className="anel" style={{ '--a': x.a } as CSSProperties}><Icone n={x.i} /></span><div><h3>{x.t}</h3><p className="p suave">{x.s}</p></div><b className="num">{rs(x.v)}</b></button>)}{l.length > 1 && <p className="p suave">Os valores se sobrepõem. Não some um com o outro.</p>}</section>
+  return <section className="dec"><T k="decisoes" t="O que fazer" />{!l.length && <p className="papel suave">Nada pendente no período.</p>}{l.map((x, i) => <button key={x.t} className="toque" style={{ animationDelay: i * 50 + 'ms' }} onClick={x.ir}><span className="anel" style={{ '--a': x.a } as CSSProperties}><Icone n={x.i} /></span><div><h3>{x.t}</h3><p className="p suave">{x.s}</p></div><b className="num">{rs(x.v)}</b></button>)}{l.length > 1 && <p className="p suave">Os valores se sobrepõem. Não some um com o outro.</p>}</section>
 }
 
 /* 3. Mapa: rota x caminhão, a cor é a margem */
 function Mapa({ m, abre }: { m: M; abre: Abre }) {
   const cs = [...m.cams].sort((a, b) => a.c.placa.localeCompare(b.c.placa)), tom = (x: number) => { const k = Math.min(1, Math.abs(x) / .3); return `color-mix(in oklab, var(${x < 0 ? '--ruim-m' : '--bom-m'}) ${Math.round(18 + k * 82)}%, var(--meio))` }
   const cel = (x: Resumo | undefined, ir: () => void, k: string, forte?: boolean) => x?.n ? <button key={k} className={'cel toque' + (forte ? ' tot' : '')} style={forte ? { color: cor(Math.round(x.margem * 100)) } : { background: tom(x.margem), color: Math.abs(x.margem) > .17 ? '#fff' : undefined }} aria-label={`Margem ${pct(x.margem)}`} onClick={ir}>{nu(Math.round(x.margem * 100) || 0)}</button> : <span key={k} className="cel" />
-  return <section className="papel"><h2>Margem, em %</h2><div className="mapa" style={{ '--c': cs.length } as CSSProperties}><span />{cs.map(c => <button key={c.k} className="pl toque" onClick={() => abre({ cam: c.k })}>{c.c.placa}</button>)}<span className="pl">Total</span>
+  return <section className="papel"><T k="mapa" t="Margem, em %" /><div className="mapa" style={{ '--c': cs.length } as CSSProperties}><span />{cs.map(c => <button key={c.k} className="pl toque" onClick={() => abre({ cam: c.k })}>{c.c.placa}</button>)}<span className="pl">Total</span>
     {m.rotas.map(r => [<button key={r.k} className="ro toque" onClick={() => abre({ rota: r.k })}>{cidade(r.k)}</button>, ...cs.map(c => { const as = r.as.filter(a => a.viagem.caminhao_id === c.k), x = resumo(as); return cel(x, () => abre(as.length === 1 ? { via: as[0] } : { rota: r.k }), r.k + c.k) }), cel(r, () => abre({ rota: r.k }), r.k + 't', true)])}
     <span className="ro">Total</span>{cs.map(c => cel(c, () => abre({ cam: c.k }), c.k + 't', true))}{cel(m.t, () => abre({ tema: 'porque' }), 'tt', true)}</div></section>
 }
@@ -100,7 +104,7 @@ function Mapa({ m, abre }: { m: M; abre: Abre }) {
 function Cem({ m, abre }: { m: M; abre: Abre }) {
   const [q, setQ] = useState(''), r: Resumo = m.cams.find(c => c.k === q) ?? m.t, esc = Math.max(100, r.total / (r.frete || 1) * 100)
   let resta = 100
-  return <section className="papel cem"><h2>De cada R$ 100 de frete</h2><div className="fichas"><button aria-pressed={!q} onClick={() => setQ('')}>Frota</button>{m.cams.map(c => <button key={c.k} aria-pressed={q === c.k} onClick={() => setQ(c.k)}>{c.c.placa}</button>)}</div>
+  return <section className="papel cem"><T k="cem" t="De cada R$ 100 de frete" /><div className="fichas"><button aria-pressed={!q} onClick={() => setQ('')}>Frota</button>{m.cams.map(c => <button key={c.k} aria-pressed={q === c.k} onClick={() => setQ(c.k)}>{c.c.placa}</button>)}</div>
     {GRUPOS.map(([k]) => { const v = r.g[k] / (r.frete || 1) * 100, a = resta; resta -= v; const base = esc - 100; return <div className="deg" key={k}><span>{CURTO[k]}</span><div><i style={{ left: (base + a - v) / esc * 100 + '%', width: v / esc * 100 + '%', background: `var(--${k})` }} /></div><b className="num">{nu(v, 0)}</b></div> })}
     <div className="deg fim"><span>{r.lucro < 0 ? 'Faltou' : 'Sobrou'}</span><div><i style={{ left: (r.lucro < 0 ? 0 : esc - 100) / esc * 100 + '%', width: Math.max(.6, Math.abs(r.margem * 100) / esc * 100) + '%', background: r.lucro < 0 ? 'var(--ruim)' : 'var(--tinta)' }} /></div><b className="num" style={{ color: cor(r.margem * 100) }}>{nu(Math.abs(Math.round(r.margem * 100)))}</b></div>
     {q && <button className="bt" onClick={() => abre({ cam: q })}>Abrir o caminhão</button>}</section>
@@ -116,7 +120,7 @@ function Ritmo({ m, abre }: { m: M; abre: Abre }) {
   const pos: number[] = []; const pt = raz.map(({ r }) => { const x = P(r); let n = 0; while (pos[n] != null && x - pos[n] < 5.2) n++; pos[n] = x; return n }), alt = Math.max(...pt) + 1
   return <div className="pilha">{s.length > 1 && <section className="papel"><h2>Por km, semana a semana</h2><div className="par"><div><p className="p suave"><i className="tr" style={{ background: 'var(--tinta)' }} />Frete</p><b className="num">{rs2(f[i])}</b></div><div><p className="p suave"><i className="tr" style={{ background: 'var(--laranja)' }} />Custo</p><b className="num">{rs2(c[i])}</b></div><div><p className="p suave">{dt(s[i].de)} a {dt(s[i].ate)}</p><b className="num" style={{ color: cor(s[i].lucro) }}>{rs(s[i].lucro)}</b></div></div>
     <svg className="ritmo" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Frete e custo por km nas últimas semanas"><path d={li(f) + [...c].map((_, k) => `L${X(s.length - 1 - k)} ${Y(c[s.length - 1 - k])}`).join('') + 'Z'} fill="var(--linha)" opacity=".6" /><line x1={X(i)} x2={X(i)} y1="0" y2={H} stroke="var(--borda)" strokeDasharray="3 4" /><path d={li(c)} className="tl" stroke="var(--laranja)" /><path d={li(f)} className="tl" stroke="var(--tinta)" />{[[f, 'var(--tinta)'], [c, 'var(--laranja)']].map(([v, k]) => <circle key={k as string} cx={X(i)} cy={Y((v as number[])[i])} r="5" fill={k as string} stroke="var(--papel)" strokeWidth="2" />)}{s.map((x, k) => <rect key={x.de} x={X(k) - W / s.length / 2} width={W / s.length} y="0" height={H} fill="transparent" onMouseEnter={() => setI(k)} onClick={() => setI(k)} />)}</svg></section>}
-    <section className="papel"><h2>{m.t.prejuizos ? `${m.t.prejuizos} de ${m.t.n} viagens não se pagaram` : `As ${m.t.n} viagens se pagaram`}</h2><div className="pontos" style={{ height: alt * 20 + 30 }}><u style={{ left: P(1) + '%' }} /><u className="meta" style={{ left: P(1 / (1 - m.alvo)) + '%' }} />{raz.map(({ a, r }, k) => <button key={a.viagem.id} aria-label={`${a.viagem.destino} ${rs(a.lucro)}`} style={{ left: P(r) + '%', bottom: 28 + pt[k] * 20, background: r < 1 ? 'var(--ruim)' : 'var(--tinta)' }} onClick={() => abre({ via: a })} />)}<small style={{ left: P(1) + '%' }}>mínimo</small><small style={{ left: P(1 / (1 - m.alvo)) + '%' }}>meta</small></div></section></div>
+    <section className="papel"><T k="ritmo" t={m.t.prejuizos ? `${m.t.prejuizos} de ${m.t.n} viagens não se pagaram` : `As ${m.t.n} viagens se pagaram`} /><div className="pontos" style={{ height: alt * 20 + 30 }}><u style={{ left: P(1) + '%' }} /><u className="meta" style={{ left: P(1 / (1 - m.alvo)) + '%' }} />{raz.map(({ a, r }, k) => <button key={a.viagem.id} aria-label={`${a.viagem.destino} ${rs(a.lucro)}`} style={{ left: P(r) + '%', bottom: 28 + pt[k] * 20, background: r < 1 ? 'var(--ruim)' : 'var(--tinta)' }} onClick={() => abre({ via: a })} />)}<small style={{ left: P(1) + '%' }}>mínimo</small><small style={{ left: P(1 / (1 - m.alvo)) + '%' }}>meta</small></div></section></div>
 }
 
 const TELA: Record<PainelId, (p: { m: M; abre: Abre }) => ReactNode> = { saldo: Saldo, decisoes: Decisoes, mapa: Mapa, cem: Cem, ritmo: Ritmo }
@@ -124,23 +128,47 @@ const TELA: Record<PainelId, (p: { m: M; abre: Abre }) => ReactNode> = { saldo: 
 function alertas(d: Dados) {
   const h = hoje(), placa = (id: string) => d.caminhoes.find(c => c.id === id)?.placa ?? '', nome = (l: { id: string; nome: string }[], id: string) => l.find(x => x.id === id)?.nome ?? ''
   return [
+    ...(xs => xs.length ? [{ k: 'q', i: 'dinheiro', t: xs.length === 1 ? `${xs[0].cliente?.nome ?? 'Um frete'} não pagou ${rs(xs[0].aberto)}` : `${xs.length} fretes atrasados, ${rs(xs.reduce((a, x) => a + x.aberto, 0))}`, s: xs.length === 1 ? `Viagem ${xs[0].v.numero}, venceu em ${dt(xs[0].vence)}` : [...new Set(xs.map(x => x.cliente?.nome ?? 'sem cliente'))].slice(0, 3).join(', '), p: '/dinheiro' }] : [])(aReceber(d, h).filter(x => x.situacao === 'atrasado')),
+    ...d.acertos.filter(a => a.concorda === false && !a.pago_em).map(a => ({ k: 'a' + a.viagem_id, i: 'acerto', t: `${nome(d.motoristas, a.motorista_id)} não concordou com o acerto`, s: a.motivo ?? '', p: `/acertos?v=${a.viagem_id}` })),
+    ...(xs => xs.length ? [{ k: 'g', i: xs[0].l.tipo, t: xs.length === 1 ? `Confira um gasto de ${rs(xs[0].l.valor)}` : `${xs.length} gastos para conferir`, s: `${placa(xs[0].l.caminhao_id)}, ${nomeTipo(xs[0].l.tipo).toLowerCase()}: ${xs[0].m[0].toLowerCase()}`, p: xs.length === 1 ? `/pagar?g=${xs[0].l.id}` : '/pagar' }] : [])(aConferir(d, maisDias(h, -30))),
     ...retornos(d).filter(r => r.para.data >= maisDias(h, -60)).reverse().map(r => ({ k: 'r' + r.para.id, i: 'mecanica', t: `${nome(d.servicos, r.de.servico_id)} do ${placa(r.de.caminhao_id)} voltou em ${haQuanto(r.dias)}`, s: `Feito antes por ${nome(d.prestadores, r.de.prestador_id)}`, p: '/oficinas' })),
-    ...d.motoristas.filter(m => m.ativo && m.cnh_validade && m.cnh_validade < maisDias(h, 30)).map(m => ({ k: m.id, i: 'limite', t: `CNH de ${m.nome}`, s: `${m.cnh_validade! < h ? 'Venceu' : 'Vence'} em ${dt(m.cnh_validade!)}`, p: '/motoristas' })),
+    ...vencimentos(d).filter(x => x.data <= maisDias(h, 30)).map(x => ({ k: x.k, i: 'data', t: `${x.nome} de ${x.de}`, s: `${x.data < h ? 'Venceu' : 'Vence'} em ${dt(x.data)}`, p: x.motorista ? '/motoristas' : '/frota' })),
+    ...d.caminhoes.filter(c => c.ativo).flatMap(c => { const x = revisao(d, c); return x && x.faltam <= 1000 ? [{ k: 'w' + c.id, i: 'mecanica', t: x.faltam <= 0 ? `${c.placa} passou da revisão` : `Revisão do ${c.placa} em ${nu(x.faltam)} km`, s: `Prevista para ${nu(x.proxima)} km`, p: '/frota' }] : [] }),
     ...d.caminhoes.filter(c => c.ativo).flatMap(c => { const r = consumoReal(d.lancamentos.filter(l => l.caminhao_id === c.id)); return r && r < c.consumo_kml * .92 ? [{ k: c.id, i: 'combustivel', t: `${c.placa} gasta mais diesel`, s: `${nu(r, 2)} km/l. Esperado ${nu(c.consumo_kml, 2)}`, p: '/frota' }] : [] }),
     ...d.financiamentos.flatMap(f => { const s = situacao(f, h); return s.proximo && s.proximo <= maisDias(h, 5) ? [{ k: 'f' + f.caminhao_id, i: 'painel', t: `Parcela do ${placa(f.caminhao_id)}`, s: `${rs(s.parcela)} em ${dt(s.proximo)}`, p: '/frota' }] : [] }),
-    ...aVencer(d, h).filter(l => l.vencimento! <= maisDias(h, 5)).map(l => ({ k: 'v' + l.id, i: l.tipo, t: `Conta de ${rs2(l.valor)} vence em ${dt(l.vencimento!)}`, s: `${placa(l.caminhao_id)}${l.descricao ? `, ${l.descricao}` : ''}`, p: '/viagens' })),
+    ...aPagar(d).filter(l => l.vencimento! <= maisDias(h, 5)).map(l => ({ k: 'v' + l.id, i: l.tipo, t: `Conta de ${rs2(l.valor)} ${l.vencimento! < h ? 'venceu' : 'vence'} em ${dt(l.vencimento!)}`, s: `${placa(l.caminhao_id)}${l.descricao ? `, ${l.descricao}` : ''}`, p: '/pagar' })),
   ]
 }
 
+/** Até a primeira viagem concluída com frete, o painel vira uma lista do que falta fazer. */
+export function passos(d: Dados) {
+  const pronta = d.viagens.some(v => v.status === 'concluida' && fretesDe(d, v.id).length > 0)
+  const l: [string, string, string, boolean][] = [
+    ['Cadastre um caminhão', 'Placa, modelo e média de consumo.', '/frota', d.caminhoes.length > 0],
+    ['Preencha os custos dele', 'IPVA, seguro, pneus e reserva de oficina. Sem isso, o lucro parece maior do que é.', '/frota', d.caminhaoCustos.some(c => c.ipva_anual + c.seguro_anual + c.pneus_valor_jogo + c.manutencao_km > 0)],
+    ['Cadastre o motorista', 'Com o e-mail dele, para ele entrar no app.', '/motoristas', d.motoristas.length > 0],
+    ['Ligue o motorista ao caminhão', 'No cadastro do caminhão, escolha quem dirige.', '/frota', d.atribuicoes.some(a => !a.fim)],
+    ['Crie a primeira viagem', 'Destino, km, cliente e valor do frete.', '/viagens', d.viagens.some(v => v.status !== 'cancelada' && fretesDe(d, v.id).length > 0)],
+    ['Peça ao motorista para iniciar e concluir', 'Ele informa o km do painel e lança os gastos pelo celular.', '/viagens', pronta],
+  ]
+  return { pronta, l }
+}
+function Primeiros({ d }: { d: Dados }) {
+  const ir = useNavigate(), { l } = passos(d), vez = l.findIndex(x => !x[3]), feitos = l.filter(x => x[3]).length
+  return <section className="papel pilha"><div className="linha entre"><h2>Primeiros passos</h2><span className="suave num">{feitos} de {l.length}</span></div><div className="prop"><i style={{ width: feitos / l.length * 100 + '%' }} /></div>
+    <div className="passos">{l.map(([t, x, p, ok], i) => <button key={t} className={'passo' + (ok ? ' feito' : i === vez ? ' vez' : '')} onClick={() => ir(p)}><i>{ok ? <Icone n="ok" /> : i + 1}</i><div><h3>{t}</h3>{!ok && <p className="suave p">{x}</p>}</div></button>)}</div></section>
+}
+
 export function Painel() {
-  const { d, s } = useApp(), ir = useNavigate(), [dias, setDias] = useState(30), [x, setX] = useState<Parameters<Abre>[0] | null>(null)
+  const { d, s } = useApp(), ir = useNavigate(), [dias, setDias] = useState(30), [x, setX] = useState<Parameters<Abre>[0] | null>(null), [pergunta, setPergunta] = useState(false), [tudo, setTudo] = useState(false), pronta = useMemo(() => passos(d).pronta, [d])
   const m = useMemo(() => montar(d, dias), [d, dias]), al = useMemo(() => alertas(d), [d])
   const meus = d.acessos.find(a => a.email === s.email.toLowerCase())?.paineis ?? PAINEIS_PADRAO
   return <>
-    <div className="linha entre"><h1>Resultado</h1><Seg<number> rotulo="Período" v={dias} muda={setDias} itens={[[30, '30 dias'], [60, '60 dias'], [90, '90 dias']]} /></div>
-    {!m.as.length ? <section className="papel pilha"><p>Os resultados aparecem quando houver viagens concluídas com valor de frete.</p><div><button className="bt forte" onClick={() => ir('/viagens')}>Ir para viagens</button></div></section>
-      : <><Topo m={m} abre={setX} /><div className="paineis" key={dias}>{PAINEIS.filter(([k]) => meus.includes(k)).map(([k]) => { const T = TELA[k]; return <T key={k} m={m} abre={setX} /> })}</div><Blocos m={m} abre={setX} /></>}
-    {al.length > 0 && <section className="papel"><h2>Precisa de atenção</h2>{al.map(a => <button className="fila aten" key={a.k} onClick={() => ir(a.p)}><Icone n={a.i} /><div><h3>{a.t}</h3><p className="p suave">{a.s}</p></div></button>)}</section>}
-    <button className="bt" onClick={() => ir('/ajustes')}><Icone n="ajustes" />Escolher painéis</button>
+    <div className="linha entre"><div className="ti"><h1>{pronta ? 'Resultado' : 'Vamos começar'}</h1>{pronta && <Info k="resultado" />}</div>{pronta && <Seg<number> rotulo="Período" v={dias} muda={setDias} itens={[[30, '30 dias'], [60, '60 dias'], [90, '90 dias']]} />}</div>
+    {pronta && <button className="busca-ia" onClick={() => setPergunta(true)}><Icone n="lupa" />Pergunte: quem está me devendo?</button>}
+    {!pronta ? <Primeiros d={d} /> : !m.as.length ? <section className="papel pilha"><p>Nenhuma viagem com frete foi concluída neste período.</p><div><button className="bt forte" onClick={() => ir('/viagens')}>Ir para viagens</button></div></section>
+      : <><Topo m={m} abre={setX} /><div className="paineis" key={dias}>{PAINEIS.filter(([k]) => meus.includes(k)).map(([k]) => { const Tela = TELA[k]; return <Tela key={k} m={m} abre={setX} /> })}</div><Blocos m={m} abre={setX} /></>}
+    {al.length > 0 && <section className="papel"><h2>Precisa de atenção</h2>{al.slice(0, tudo || al.length <= 6 ? undefined : 5).map(a => <button className="fila aten" key={a.k} onClick={() => ir(a.p)}><Icone n={a.i} /><div><h3>{a.t}</h3><p className="p suave">{a.s}</p></div></button>)}{!tudo && al.length > 6 && <button className="bt" style={{ marginTop: 10 }} onClick={() => setTudo(true)}>Ver mais {al.length - 5}</button>}</section>}
+    {pronta && <button className="bt" onClick={() => ir('/ajustes')}><Icone n="ajustes" />Escolher painéis</button>}{pergunta && <Perguntar fechar={() => setPergunta(false)} />}
     {x && <Folha key={JSON.stringify('via' in x ? x.via.viagem.id : x)} m={m} x={x} abre={setX} fechar={() => setX(null)} />}</>
 }

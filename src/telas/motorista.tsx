@@ -1,16 +1,16 @@
-import { useMemo, useState } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Info, T } from '../ajuda'
 import { compararRotas, consumoDe } from '../dominio/custos'
 import type { Lancamento, OpcaoRota, Pagador, TipoLancamento, Viagem } from '../dominio/tipos'
 import { hoje } from '../dados/api'
 import { Campo, Icone, Janela, Nav, Num, Placa, Seg, dt, escreve, ler, nu, rs, rs2, tempo, useApp, useForm } from '../ui'
 import { CaixaAvisos, ConviteAvisos } from '../avisos'
 import { Cabecalho } from '../cabecalho'
-import { nomeForma, peso } from './ficha'
+import { MeuAcerto, SeloAcerto, nomeForma } from './acerto'
+import { peso } from './ficha'
+import { Gasto, TIPOS, nomeTipo } from './gasto'
 import { Aviso, Consulta, Escolha, ordena, type Item } from './oficina'
-
-export const TIPOS: [TipoLancamento, string][] = [['combustivel', 'Abastecimento'], ['pedagio', 'Pedágio'], ['mecanica', 'Mecânica'], ['pneus', 'Pneus'], ['outros', 'Outro gasto']]
-export const nomeTipo = (t: string) => TIPOS.find(x => x[0] === t)![1]
 
 function useMeu() {
   const { d, s } = useApp()
@@ -33,10 +33,10 @@ function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
   const f = useForm({ valor: '', litros: '', km: '', descricao: '', data: hoje(), vence: '' }), [quemPagou, setQuemPagou] = useState<Pagador>('motorista')
   const [cheio, setCheio] = useState(true), [foto, setFoto] = useState<File | null>(null)
   const previa = useMemo(() => foto ? URL.createObjectURL(foto) : '', [foto])
-  const comb = tipo === 'combustivel', preco = ler(f.v.valor) / ler(f.v.litros)
+  const comb = tipo === 'combustivel', rev = !!d.servicos.find(x => x.id === servico?.id)?.conta_revisao, preco = ler(f.v.valor) / ler(f.v.litros)
   return <Janela titulo={nomeTipo(tipo)} fechar={fechar} acao="Lançar gasto" enviar={async () => {
     const id = crypto.randomUUID(), valor = f.num('valor', 'Valor pago', .01)
-    const km = comb || f.v.km.trim() ? Math.round(f.num('km', 'Km do painel', 1)) : null
+    const km = comb || rev || f.v.km.trim() ? Math.round(f.num('km', 'Km do painel', 1)) : null
     if (km != null && km < cam!.km_atual - 3000) throw new Error(`O km parece baixo. O último registro do caminhão foi ${nu(cam!.km_atual)}.`)
     if (mec && !servico) throw new Error('Escolha o serviço feito.')
     if (mec && !quem) throw new Error('Informe o mecânico ou a oficina.')
@@ -50,10 +50,10 @@ function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
       {servico && <><Escolha r="Mecânico ou oficina" dica="Buscar ou incluir" itens={ordena(d.prestadores)} todos={d.prestadores} v={quem} muda={setQuem} incluir="s" /><Aviso cam={cam!.id} servico={servico} em={f.v.data} mecanico={quem} /></>}</>}
     <Campo r="Valor pago"><Num {...f.liga('valor')} rs auto={!mec} /></Campo>
     {comb && <Campo r="Litros" dica={preco > 0 && isFinite(preco) ? <>{rs2(preco)} por litro{(preco < 3 || preco > 12) && <b> — confira os valores</b>}</> : null}><Num {...f.liga('litros')} /></Campo>}
-    <Campo r={comb ? 'Km do painel' : 'Km do painel (opcional)'} dica={`Último registro: ${nu(cam!.km_atual)} km`}><Num {...f.liga('km')} /></Campo>
-    {comb && <label className="check">Completei o tanque<input type="checkbox" checked={cheio} onChange={e => setCheio(e.target.checked)} /></label>}
+    <Campo r={comb || rev ? 'Km do painel' : 'Km do painel (opcional)'} dica={`${rev ? 'Serve para avisar a próxima revisão. ' : ''}Último registro: ${nu(cam!.km_atual)} km`}><Num {...f.liga('km')} /></Campo>
+    {comb && <div className="linha" style={{ gap: 6, flexWrap: 'nowrap' }}><label className="check" style={{ flex: 1 }}>Completei o tanque<input type="checkbox" checked={cheio} onChange={e => setCheio(e.target.checked)} /></label><Info k="tanque" /></div>}
     <div className="duas"><Campo r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo><Campo r={comb ? 'Posto (opcional)' : 'Descrição (opcional)'}><input {...f.liga('descricao')} /></Campo></div>
-    <div className="pilha" style={{ gap: 6 }}><span className="rot">Quem pagou</span><Seg<Pagador> rotulo="Quem pagou" v={quemPagou} muda={setQuemPagou} itens={[['motorista', 'Eu paguei'], ['empresa', 'A empresa']]} /><small className="suave">{quemPagou === 'motorista' ? 'Com seu dinheiro ou com o adiantamento.' : tipo === 'pedagio' ? 'Inclui tag e vale-pedágio.' : 'Conta da empresa ou compra a prazo.'}</small></div>
+    <div className="com-i pilha" style={{ gap: 6 }}><Info k="quem_pagou" /><span className="rot">Quem pagou</span><Seg<Pagador> rotulo="Quem pagou" v={quemPagou} muda={setQuemPagou} itens={[['motorista', 'Eu paguei'], ['empresa', 'A empresa']]} /><small className="suave">{quemPagou === 'motorista' ? 'Com seu dinheiro ou com o adiantamento.' : tipo === 'pedagio' ? 'Inclui tag e vale-pedágio.' : 'Conta da empresa ou compra a prazo.'}</small></div>
     {quemPagou === 'empresa' && tipo !== 'pedagio' && <Campo r="Vencimento, se for a prazo"><input type="date" {...f.liga('vence')} /></Campo>}
     <label className="foto">{previa ? <img src={previa} alt="" /> : <Icone n="camera" />}<span>{foto ? 'Comprovante anexado. Trocar foto' : 'Fotografar comprovante (opcional)'}</span><input id="foto" type="file" accept="image/*" onChange={e => setFoto(e.target.files?.[0] ?? null)} /></label>
   </Janela>
@@ -79,16 +79,17 @@ function KmJanela({ v, fechar }: { v: Viagem; fechar(): void }) {
 
 function Inicio() {
   const { atual, cam, eu, proximas } = useMeu(), { d } = useApp(), ir = useNavigate()
-  const [tipo, setTipo] = useState<TipoLancamento | null>(null), [km, setKm] = useState<Viagem | null>(null), [ver, setVer] = useState(false)
+  const [tipo, setTipo] = useState<TipoLancamento | null>(null), [km, setKm] = useState<Viagem | null>(null), [ver, setVer] = useState(false), conf = d.acertos.filter(a => a.concorda == null), [ac, setAc] = useState<string | null>(null), aberto = d.acertos.find(a => a.viagem_id === ac)
   const meus = d.lancamentos.filter(l => l.viagem_id === atual?.id), gasto = atual ? meus.reduce((a, l) => a + l.valor, 0) : 0
   const pago = atual ? meus.filter(l => l.pago_por === 'motorista').reduce((a, l) => a + l.valor, 0) : 0, adiantado = d.adiantamentos.filter(a => a.viagem_id === atual?.id).reduce((a, x) => a + x.valor, 0)
   return <>
     <div className="linha entre"><h1>Olá, {eu?.nome.split(' ')[0]}</h1>{cam && <Placa p={cam.placa} />}</div>
+    {conf.map(a => <button className="papel fila cam convida" key={a.viagem_id} onClick={() => setAc(a.viagem_id)}><Icone n="acerto" /><div><h3>Confira seu acerto</h3><p className="suave p">{d.viagens.find(v => v.id === a.viagem_id)?.destino}, {a.saldo < 0 ? 'você devolve' : 'você recebe'} {rs2(Math.abs(a.saldo))}</p></div></button>)}
     {!cam && <p className="nota">Nenhum caminhão está atribuído a você. Fale com o administrador da frota.</p>}
     {atual && <section className="atual"><Trajeto v={atual} /><p className="suave">{atual.carga ?? 'Carga não informada'}, {nu(atual.km_previsto + atual.km_vazio)} km ida e volta. Gastos lançados: {rs(gasto)}</p><Cargas v={atual} />{(adiantado > 0 || pago > 0) && <div className="duas"><div><p className="suave p">Adiantado a você</p><b className="num">{rs2(adiantado)}</b></div><div><p className="suave p">Você já pagou</p><b className="num">{rs2(pago)}</b></div></div>}<div className="linha"><button className="bt forte" style={{ flex: 1 }} onClick={() => setKm(atual)}>Concluir viagem</button><button className="bt" onClick={() => ir('/rota')}>Ver rota</button></div></section>}
     {cam && <section className="pilha"><h2>Lançar gasto</h2><div className="gastos">{TIPOS.map(([t, n]) => <button key={t} onClick={() => setTipo(t)}><Icone n={t} />{n}</button>)}</div><button className="bt" onClick={() => setVer(true)}><Icone n="mecanica" />Vai consertar? Compare mecânicos</button></section>}
     <section className="papel entra"><h2 style={{ marginBottom: 10 }}>Próximas viagens</h2>{proximas.length ? proximas.map(v => <div className="fila via" key={v.id}><div><h3>{v.destino}</h3><p className="suave p">Sai {dt(v.data_saida)}, {nu(v.km_previsto)} km{v.carga && `, ${v.carga}`}</p><Cargas v={v} /></div>{!atual && <button className="bt forte" onClick={() => setKm(v)}>Iniciar</button>}</div>) : <p className="suave">Nenhuma viagem programada.</p>}</section>
-    {ver && cam && <Janela titulo="Antes do conserto" fechar={() => setVer(false)}><Consulta cam={cam.id} /></Janela>}{tipo && <Lancar tipo={tipo} fechar={() => setTipo(null)} />}{km && <KmJanela v={km} fechar={() => setKm(null)} />}
+    {ver && cam && <Janela titulo="Antes do conserto" fechar={() => setVer(false)}><Consulta cam={cam.id} /></Janela>}{tipo && <Lancar tipo={tipo} fechar={() => setTipo(null)} />}{km && <KmJanela v={km} fechar={() => setKm(null)} />}{aberto && <MeuAcerto a={aberto} fechar={() => setAc(null)} />}
   </>
 }
 
@@ -119,12 +120,14 @@ function Rota() {
 }
 
 function Gastos() {
-  const { d, api, fazer } = useApp(), [apagar, setApagar] = useState<Lancamento | null>(null)
-  const ls = [...d.lancamentos].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 60)
-  return <><h1>Meus gastos</h1>
-    <section className="papel entra">{ls.length ? ls.map(l => <button className="fila via" key={l.id} onClick={() => setApagar(l)}><div><h3>{d.servicos.find(x => x.id === l.servico_id)?.nome ?? nomeTipo(l.tipo)}</h3><p className="suave p">{dt(l.data)}{l.prestador_id && `, ${d.prestadores.find(x => x.id === l.prestador_id)?.nome}`}{l.litros ? `, ${nu(l.litros)} litros` : ''}{l.descricao ? `, ${l.descricao}` : ''}{l.pago_por === 'empresa' ? ', pago pela empresa' : ''}{l.comprovante ? ', com foto' : ''}</p></div><div className="dir"><b className="num" style={{ fontSize: 19 }}>{rs2(l.valor)}</b>{l.pendente && <><br /><span className="selo limite">Aguardando sinal</span></>}</div></button>) : <p className="suave">Nenhum gasto lançado ainda.</p>}</section>
-    {apagar && <Janela titulo={nomeTipo(apagar.tipo)} fechar={() => setApagar(null)} acao="Apagar lançamento" enviar={() => fazer(() => api.excluirLancamento(apagar.id), 'Lançamento apagado')}><p>{rs2(apagar.valor)} em {dt(apagar.data)}. {apagar.descricao}</p><p className="suave">Errou? Apague e lance de novo. Isso só é possível nas primeiras 24 horas.</p></Janela>}
-  </>
+  const { d } = useApp(), [ab, setAb] = useState<Lancamento | null>(null), [ps, setPs] = useSearchParams(), [ac, setAc] = useState<string | null>(null), pedido = ps.get('acerto'), [tudo, setTudo] = useState(false)
+  // Aberto pelo aviso: /gastos?acerto=viagem
+  useEffect(() => { if (!pedido) return; if (d.acertos.some(a => a.viagem_id === pedido)) setAc(pedido); setPs({}, { replace: true }) }, [pedido]) // eslint-disable-line
+  const ls = [...d.lancamentos].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 60), as = [...d.acertos].sort((a, b) => b.fechado_em.localeCompare(a.fechado_em)).slice(0, 12), a = d.acertos.find(x => x.viagem_id === ac)
+  return <><h1>Gastos e acertos</h1>
+    {as.length > 0 && <section className="papel"><T k="acerto" t="Meus acertos" />{as.slice(0, tudo ? undefined : 3).map(x => <button className="fila via" key={x.viagem_id} onClick={() => setAc(x.viagem_id)}><div><h3>{d.viagens.find(v => v.id === x.viagem_id)?.destino ?? 'Viagem'}</h3><p className="suave p">{x.saldo < 0 ? 'Você devolve' : 'Você recebe'}</p></div><div className="dir"><b className="num" style={{ fontSize: 19 }}>{rs2(Math.abs(x.saldo))}</b><div style={{ marginTop: 4 }}><SeloAcerto a={x} /></div></div></button>)}{!tudo && as.length > 3 && <button className="bt" style={{ marginTop: 10 }} onClick={() => setTudo(true)}>Ver mais {as.length - 3}</button>}</section>}
+    <section className="papel entra"><h2>Lançamentos</h2><p className="suave p" style={{ margin: '2px 0 6px' }}>Toque para ver a foto, corrigir ou apagar. Vale por 24 horas.</p>{ls.length ? ls.map(l => <button className="fila via" key={l.id} onClick={() => setAb(l)}><div><h3>{d.servicos.find(x => x.id === l.servico_id)?.nome ?? nomeTipo(l.tipo)}</h3><p className="suave p">{[dt(l.data), d.prestadores.find(x => x.id === l.prestador_id)?.nome, l.litros && `${nu(l.litros)} litros`, l.descricao, l.pago_por === 'empresa' && 'pago pela empresa', l.comprovante && 'com foto'].filter(Boolean).join(', ')}</p></div><div className="dir"><b className="num" style={{ fontSize: 19 }}>{rs2(l.valor)}</b>{l.pendente && <><br /><span className="selo limite">Aguardando sinal</span></>}</div></button>) : <p className="suave">Nenhum gasto lançado ainda.</p>}</section>
+    {ab && <Gasto l={ab} fechar={() => setAb(null)} />}{a && <MeuAcerto a={a} fechar={() => setAc(null)} />}</>
 }
 
 export function AppMotorista() {

@@ -1,0 +1,67 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Info, T } from '../ajuda'
+import { hoje } from '../dados/api'
+import { GRUPOS, analisarViagem, fretesDe, type Resultado } from '../dominio/custos'
+import type { Dados, Lancamento, Viagem } from '../dominio/tipos'
+import { BarraCusto, Campo, Icone, Janela, Legenda, Num, Placa, Seg, Selo, dt, escreve, nu, pct, rs, rs2, useApp, useForm } from '../ui'
+import { EditorFretes, Ficha, lerFretes, linhaFrete } from './ficha'
+import { Gasto, nomeTipo } from './gasto'
+import type { Item } from './oficina'
+
+export const nomeDe = (d: Dados, id: string) => d.motoristas.find(m => m.id === id)?.nome ?? 'Sem motorista'
+export const camDe = (d: Dados, id: string) => d.caminhoes.find(c => c.id === id)!
+
+export const TabelaCusto = ({ r }: { r: Resultado }) => <table><tbody>{GRUPOS.map(([k, n]) => <tr key={k}><td><span className="linha" style={{ gap: 9, flexWrap: 'nowrap' }}><i className="cor" style={{ background: `var(--${k})` }} />{n}</span></td><td className="dir suave">{r.total ? pct(r.grupos[k] / r.total) : ''}</td><td className="dir num">{rs(r.grupos[k])}</td></tr>)}<tr className="total"><td>Custo total</td><td className="dir suave">{rs2(r.custoKm)}/km</td><td className="dir num">{rs(r.total)}</td></tr></tbody></table>
+
+function Detalhe({ v, fechar, editar, repetir }: { v: Viagem; fechar(): void; editar(): void; repetir(): void }) {
+  const { d } = useApp(), a = analisarViagem(v, d), c = camDe(d, v.caminhao_id), ls = d.lancamentos.filter(l => l.viagem_id === v.id)
+  const [gasto, setGasto] = useState<Lancamento | null>(null)
+  return <><Janela titulo={`Viagem ${v.numero}: ${v.destino}`} fechar={fechar}>
+    <div className="linha"><Placa p={c.placa} /><div style={{ flex: '1 1 160px' }}><p>{nomeDe(d, v.motorista_id)}</p><p className="suave p">{v.origem}, {dt(v.data_saida)}{v.data_chegada ? ` a ${dt(v.data_chegada)}` : ''}, {nu(a.km)} km no total</p></div><Selo v={a.veredito} previsto={v.status !== 'concluida'} /></div>
+    <div className="acoes-l"><button type="button" className="bt" onClick={repetir}><Icone n="repetir" />Repetir viagem</button><button type="button" className="bt" onClick={editar}>Editar</button></div>
+    <BarraCusto grupos={a.grupos} frete={a.frete} toque /><Legenda />
+    {a.frete != null && <div className="linha entre"><div><p className="suave p">Frete</p><b className="num" style={{ fontSize: 24 }}>{rs(a.frete)}</b></div><div><p className="suave p">{a.lucro < 0 ? 'Prejuízo' : 'Lucro'}</p><b className="num" style={{ fontSize: 24, color: a.lucro < 0 ? 'var(--ruim)' : 'var(--bom)' }}>{rs(Math.abs(a.lucro))}</b></div><div><p className="suave p">Frete mínimo <Info k="frete_minimo" /></p><b className="num" style={{ fontSize: 24 }}>{rs(a.freteMinimo)}</b></div><div><p className="suave p">Para {nu(d.parametros.margem_alvo_pct)}% de margem</p><b className="num" style={{ fontSize: 24 }}>{rs(a.freteAlvo)}</b></div></div>}
+    <Ficha v={v} />
+    <T h={3} k="custo" t="Custo da viagem" /><TabelaCusto r={a} />
+    {a.pedagioEstimado && <p className="nota">{v.status === 'concluida' ? 'O motorista não lançou pedágio. A conta usa o valor previsto.' : 'Pedágio ainda pelo valor previsto.'}</p>}
+    {ls.length > 0 && <div><h3 style={{ marginBottom: 8 }}>Gastos lançados</h3>{ls.map(l => <button type="button" className="fila via" key={l.id} onClick={() => setGasto(l)}><div>{d.servicos.find(x => x.id === l.servico_id)?.nome ?? nomeTipo(l.tipo)}<p className="suave p">{[dt(l.data), d.prestadores.find(x => x.id === l.prestador_id)?.nome, l.litros && `${nu(l.litros)} litros`, l.pago_por === 'motorista' ? 'pago por ele' : 'pago pela empresa', l.vencimento && (l.pago_em ? `pago em ${dt(l.pago_em)}` : `vence ${dt(l.vencimento)}`), l.comprovante && 'com foto'].filter(Boolean).join(', ')}</p></div><span className="num">{rs2(l.valor)}</span></button>)}</div>}
+  </Janela>{gasto && <Gasto l={gasto} fechar={() => setGasto(null)} />}</>
+}
+
+export function FormViagem({ v, base, de, cliente, fechar }: { v?: Viagem; base?: Partial<Record<string, string>>; de?: Viagem; cliente?: Item | null; fechar(): void }) {
+  const { d, api, fazer } = useApp(), m = v ?? de, at = d.atribuicoes.find(a => !a.fim && (!m || a.caminhao_id === m.caminhao_id))
+  const f = useForm({ caminhao: m?.caminhao_id ?? at?.caminhao_id ?? d.caminhoes[0]?.id ?? '', motorista: v?.motorista_id ?? at?.motorista_id ?? de?.motorista_id ?? d.motoristas[0]?.id ?? '', origem: m?.origem ?? d.viagens.at(-1)?.origem ?? '', destino: m?.destino ?? '', carga: m?.carga ?? '', data: v?.data_saida ?? hoje(), dias: escreve(m?.dias_previstos ?? 1), km: escreve(m?.km_previsto), vazio: escreve(m?.km_vazio ?? 0), pedagio: escreve(m?.pedagio_previsto ?? 0), status: v?.status ?? 'planejada', ...base } as Record<string, string>)
+  const [fretes, setFretes] = useState(() => { const quem = (id?: string | null) => d.clientes.find(c => c.id === id) ?? null, x = m ? fretesDe(d, m.id).map(y => linhaFrete(v ? y : { ...y, id: crypto.randomUUID(), vencimento: null }, '', quem(y.cliente_id))) : []; return x.length ? x : [linhaFrete(undefined, base?.frete, cliente, base?.vale)] })
+  const troca = (id: string) => f.setV(x => ({ ...x, caminhao: id, motorista: d.atribuicoes.find(a => a.caminhao_id === id && !a.fim)?.motorista_id ?? x.motorista }))
+  return <Janela titulo={v ? `Editar viagem ${v.numero}` : de ? `Repetir viagem ${de.numero}` : 'Nova viagem'} acao={v ? 'Salvar' : 'Criar viagem'} fechar={fechar} enviar={async () => {
+    if (!f.v.caminhao || !f.v.motorista) throw new Error('Cadastre um caminhão e um motorista antes.')
+    const x: Viagem = { ...(v ?? { id: crypto.randomUUID(), numero: 0, data_chegada: null, km_inicial: null, km_final: null }), caminhao_id: f.v.caminhao, motorista_id: f.v.motorista, origem: f.txt('origem', 'Saída'), destino: f.txt('destino', 'Destino'), carga: f.v.carga.trim() || null, status: f.v.status as Viagem['status'], data_saida: f.txt('data', 'Data de saída'), dias_previstos: Math.round(f.num('dias', 'Dias', 1, 90)), km_previsto: Math.round(f.num('km', 'Km carregado', 1, 20000)), km_vazio: Math.round(f.num('vazio', 'Km vazio', 0, 20000)), pedagio_previsto: f.num('pedagio', 'Pedágio previsto') }
+    const fs = lerFretes(fretes, x.id)
+    const novos = [...new Map(fretes.flatMap(l => l.cliente && fs.some(y => y.id === l.id) && !d.clientes.some(c => c.id === l.cliente!.id) ? [[l.cliente.id, l.cliente] as const] : [])).values()]
+    await fazer(async () => { for (const c of novos) await api.salvarCliente({ id: c.id, nome: c.nome, telefone: null, prazo_dias: null, ativo: true }); await api.salvarViagem(x, fs) }, v ? 'Viagem salva' : 'Viagem criada')
+  }}>
+    {de && <p className="suave">Trajeto, km, pedágio, cliente e frete vieram da viagem {de.numero}. Confira a data e salve.</p>}
+    <div className="duas"><Campo r="Caminhão"><select id="f-cam" value={f.v.caminhao} onChange={e => troca(e.target.value)}>{d.caminhoes.filter(c => c.ativo || c.id === v?.caminhao_id).map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>
+      <Campo r="Motorista"><select {...f.liga('motorista')}>{d.motoristas.filter(m => m.ativo || m.id === v?.motorista_id).map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></Campo>
+      <Campo r="Saída"><input {...f.liga('origem')} /></Campo><Campo r="Destino"><input {...f.liga('destino')} placeholder="Cidade, UF" /></Campo><Campo r="Data de saída"><input type="date" {...f.liga('data')} /></Campo><Campo r="Dias de viagem"><Num {...f.liga('dias')} /></Campo>
+      <Campo r="Km carregado"><Num {...f.liga('km')} /></Campo><Campo r="Km vazio" i={<Info k="vazio" />}><Num {...f.liga('vazio')} /></Campo>
+      <Campo r="Pedágio previsto"><Num {...f.liga('pedagio')} rs /></Campo>
+      <Campo r="Carga"><input {...f.liga('carga')} /></Campo>{v && <Campo r="Situação" dica="Iniciar e concluir é feito pelo motorista, com o km do painel."><select {...f.liga('status')}><option value={v.status}>{SIT[v.status]}</option>{v.status !== 'cancelada' && <option value="cancelada">Cancelada</option>}</select></Campo>}</div>
+    <EditorFretes xs={fretes} muda={setFretes} />
+  </Janela>
+}
+const SIT = { planejada: 'Planejada', em_andamento: 'Em andamento', concluida: 'Concluída', cancelada: 'Cancelada' }
+
+export function Viagens() {
+  const { d } = useApp(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [ab, setAb] = useState<Viagem | null>(null), [ed, setEd] = useState<{ v?: Viagem; de?: Viagem } | null>(null), [n, setN] = useState(40)
+  const [ps, setPs] = useSearchParams(), pedida = ps.get('v')
+  // Aberta por uma notificação: /viagens?v=id
+  useEffect(() => { if (!pedida) return; const v = d.viagens.find(x => x.id === pedida); if (v) setAb(v); setPs({}, { replace: true }) }, [pedida]) // eslint-disable-line
+  const vs = useMemo(() => d.viagens.filter(v => (st === 'todas' ? v.status !== 'cancelada' : v.status === st) && `${v.destino} ${v.origem} ${camDe(d, v.caminhao_id)?.placa} ${nomeDe(d, v.motorista_id)} ${v.numero}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.data_saida.localeCompare(a.data_saida)), [d, st, q])
+  return <><div className="linha entre"><h1>Viagens</h1><button className="bt forte" onClick={() => setEd({})}><Icone n="mais" />Nova</button></div>
+    <div className="linha"><div style={{ flex: '1 1 330px' }}><Seg<string> rotulo="Situação" v={st} muda={setSt} itens={[['todas', 'Todas'], ['planejada', 'Planejadas'], ['em_andamento', 'Rodando'], ['concluida', 'Concluídas']]} /></div><input id="busca" type="search" aria-label="Buscar viagem" placeholder="Buscar destino, placa ou motorista" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 240px', width: 'auto' }} /></div>
+    <section className="papel entra" key={st}><Legenda />{vs.slice(0, n).map((v, i) => { const a = analisarViagem(v, d); return <button className="fila cam" key={v.id} style={i ? {} : { marginTop: 14 }} onClick={() => setAb(v)}><Placa p={camDe(d, v.caminhao_id).placa} /><div className="meio"><h3>{v.destino}</h3><p className="suave p" style={{ marginBottom: 4 }}>{dt(v.data_saida)}, {nomeDe(d, v.motorista_id)}{v.status !== 'concluida' ? `. ${SIT[v.status]}` : ''}</p><BarraCusto grupos={a.grupos} frete={a.frete} /></div><div className="dir"><Selo v={a.veredito} previsto={v.status !== 'concluida'} />{a.frete != null && <p className="num" style={{ fontSize: 19, fontWeight: 700, marginTop: 5 }}>{rs(a.lucro)}</p>}</div></button> })}{!vs.length && <p className="suave" style={{ marginTop: 14 }}>Nenhuma viagem encontrada.</p>}{vs.length > n && <button className="bt" onClick={() => setN(n + 40)}>Mostrar mais</button>}</section>
+    {ab && <Detalhe v={ab} fechar={() => setAb(null)} editar={() => { setEd({ v: ab }); setAb(null) }} repetir={() => { setEd({ de: ab }); setAb(null) }} />}{ed && <FormViagem {...ed} fechar={() => setEd(null)} />}</>
+}
+
