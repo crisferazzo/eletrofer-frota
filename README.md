@@ -32,6 +32,17 @@ React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos, no
 
 9. **Notificações.** **Feito em 25/12/2026.** Para refazer, rode as migrações 7 e 8 e publique a função: `npm run funcao` e `npx supabase functions deploy avisos`. Sem senha para copiar: a função cria as próprias chaves no primeiro uso. Em outro projeto, troque o endereço e a chave pública: `update avisos_config set url = 'https://SEU-PROJETO.supabase.co/functions/v1/avisos', chave_publica_projeto = 'sb_publishable_...'`.
 
+10. **Segurança (migração 13).** **Feito em 25/12/2026:** migração, funções `avisos` e `rotas` e o gancho *Authentication > Hooks > Before User Created* com `public.so_cadastrados`, que só cria conta para quem o administrador cadastrou. Em outro projeto, rode a migração antes de publicar as funções e mantenha a confirmação de e-mail ligada em *Authentication > Sign In / Providers > Email*.
+
+## Segurança
+
+O aplicativo é público e a chave também: quem protege os dados é o banco. Toda regra importante precisa existir lá, porque um motorista pode chamar a API sem passar pelas telas. `tests/seguranca.test.ts` repete os ataques já conhecidos.
+
+- **Quem é quem:** só vale sessão aberta por código ou Google. Sessão com senha não enxerga nada, e trocar o e-mail da conta derruba o acesso.
+- **Limites por pessoa e por dia** (`privado.usos`): 80 cálculos de rota, 80 buscas de postos, 200 consultas de trânsito, 60 cadastros (postos, oficinas e serviços, só motorista) e 200 gastos (só motorista). Para mudar, edite `usar_rotas`, `limita_cadastro` e `guarda_lancamento` em uma nova migração.
+- **Política de conteúdo** (`vite.config.ts`): a página só fala com os endereços listados ali. Um serviço novo precisa entrar na lista.
+- **Versões travadas:** as Actions usam o código do commit, e as funções usam a versão do `package-lock.json`. `overrides`, no `package.json`, corrige alertas de ferramentas de build; remova quando `vite-plugin-pwa` e `potrace` se atualizarem.
+
 ## Como o custo é calculado
 
 A regra está em `src/dominio/custos.ts`, usada por todas as telas.

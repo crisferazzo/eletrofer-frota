@@ -1,11 +1,23 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+/**
+ * O que a página pode carregar. Se um dia entrar código estranho, ele não roda nem manda dados para fora.
+ * Endereço novo (mapa, foto, servidor) precisa entrar aqui. O GitHub Pages não aceita cabeçalhos, por isso vai em <meta>.
+ */
+const politica = (supabase: string): Plugin => ({
+  name: 'politica-de-conteudo', apply: 'build',
+  transformIndexHtml: () => [{ tag: 'meta', injectTo: 'head-prepend', attrs: { 'http-equiv': 'Content-Security-Policy', content: [
+    "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "font-src 'self'", "manifest-src 'self'", "worker-src 'self'",
+    `img-src 'self' data: blob: https://tile.openstreetmap.org https://lh3.googleusercontent.com ${supabase}`, `connect-src 'self' ${supabase}`, "base-uri 'none'", "form-action 'self'",
+  ].map(x => x.trim()).join('; ') } }],
+})
 
 export default defineConfig(({ mode }) => ({
   base: './',
   build: { outDir: mode === 'demo' ? 'dist-demo' : 'dist' },
-  plugins: [react(), VitePWA({
+  plugins: [react(), politica(mode === 'demo' ? '' : new URL(loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL || 'http://localhost').origin), VitePWA({
     disable: mode === 'demo',
     registerType: 'autoUpdate',
     injectRegister: null, // quem registra é prepararSemSinal, que tenta de novo se falhar
