@@ -18,6 +18,7 @@ const gravar = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.s
 type R = { error: { message: string; code?: string } | null; status?: number }
 const traduz = (m: string) => /duplicate key.*placa/.test(m) ? 'Já existe um caminhão com essa placa.'
   : /duplicate key.*acessos/.test(m) ? 'Esse e-mail já está em uso por outro cadastro.'
+  : /duplicate key.*(prestador|servico)_nome/.test(m) ? 'Já existe um cadastro com esse nome.'
   : /row-level security/.test(m) ? 'Você não tem permissão para isso.'
   : /Token has expired or is invalid/.test(m) ? 'Código incorreto ou vencido. Peça um novo.'
   : /rate limit|security purposes/.test(m) ? 'Muitos pedidos seguidos. Espere um minuto e tente de novo.'
@@ -50,6 +51,11 @@ async function enviar(a: Acao): Promise<string> {
           if (!(Number((error as any).statusCode) >= 400 && Number((error as any).statusCode) < 500)) return 'depois'
           l.comprovante = null // foto recusada não pode impedir o gasto de chegar
         }
+      }
+      if (a.oficina) {
+        const o = a.oficina, x = await sb.rpc('resolver_oficina', { p_prestador: o.prestador.id, p_prestador_nome: o.prestador.nome, p_servico: o.servico.id, p_servico_nome: o.servico.nome })
+        if (x.error) return classifica(x)
+        Object.assign(l, x.data[0]) // o servidor pode já ter esse nome com outro id
       }
       return classifica(await sb.from('lancamentos').insert(l))
     }
@@ -90,7 +96,12 @@ export const api: Api = {
     const { data } = sb.auth.onAuthStateChange(e => { if (e === 'SIGNED_IN' || e === 'SIGNED_OUT') setTimeout(f) })
     return () => data.subscription.unsubscribe()
   },
-  entrarGoogle: () => ok(sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } })),
+  async entrarGoogle() {
+    // Provedor desligado levaria a uma página de erro em inglês, fora do app. Na dúvida (sem resposta), segue.
+    const c = await fetch(url + '/auth/v1/settings', { headers: { apikey: chave }, signal: AbortSignal.timeout(6000) }).then(x => x.json()).catch(() => null)
+    if (c?.external?.google === false) throw new Error('O acesso com Google ainda não foi ligado. Use "Entrar com e-mail".')
+    await ok(sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }))
+  },
   enviarCodigo: email => ok(sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } })),
   validarCodigo: (email, token) => ok(sb.auth.verifyOtp({ email, token, type: 'email' })),
   async sair() { localStorage.removeItem(CACHE); localStorage.removeItem(QUEM); await sb.auth.signOut({ scope: 'local' }) },
@@ -102,8 +113,9 @@ export const api: Api = {
       const d: Dados = vazio()
       const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)
       const adm = s.papel === 'admin'
-      const [m, c, a, v, l] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde])])
-      Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l })
+      const [m, c, a, v, l, pr, se, of] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), sb.rpc('historico_oficina')])
+      if (of.error) throw new Error(traduz(of.error.message))
+      Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l, prestadores: pr, servicos: se, oficina: of.data })
       if (adm) {
         const [mc, cc, fi, f, ac, p] = await Promise.all([tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'viagem_id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
         Object.assign(d, { motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f, acessos: ac, parametros: p[0] })
@@ -114,7 +126,7 @@ export const api: Api = {
       return aplicar(d, fila)
     } catch (e) {
       const c = ler<Dados>(CACHE)
-      if (c) return aplicar(c, fila)
+      if (c) return aplicar({ ...vazio(), ...c }, fila) // cópia de uma versão anterior pode não ter as listas novas
       throw e
     }
   },
@@ -138,7 +150,11 @@ export const api: Api = {
   salvarParametros: p => ok(sb.from('parametros').update({ dias_operacao_ano: p.dias_operacao_ano, preco_diesel: p.preco_diesel, margem_alvo_pct: p.margem_alvo_pct }).eq('id', 1)),
   salvarAcesso: a => ok(sb.from('acessos').upsert({ email: a.email, papel: a.papel, motorista_id: a.motorista_id, ativo: a.ativo })),
 
-  lancar: (l, foto) => agir({ tipo: 'lancar', id: l.id, user: eu(), l, foto }),
+  salvarPaineis: (email, paineis) => ok(sb.from('acessos').update({ paineis }).eq('email', email)),
+  salvarPrestador: p => ok(sb.from('prestadores').upsert({ id: p.id, nome: p.nome, ativo: p.ativo })),
+  salvarServico: x => ok(sb.from('servicos').upsert({ id: x.id, nome: x.nome, retorno_dias: x.retorno_dias, ativo: x.ativo })),
+
+  lancar: (l, foto, oficina) => agir({ tipo: 'lancar', id: l.id, user: eu(), l, foto, oficina }),
   iniciarViagem: (viagem, km) => agir({ tipo: 'iniciar', id: 'i' + viagem, user: eu(), viagem, km, data: hoje() }),
   concluirViagem: (viagem, km) => agir({ tipo: 'concluir', id: 'c' + viagem, user: eu(), viagem, km, data: hoje() }),
   sincronizar() {

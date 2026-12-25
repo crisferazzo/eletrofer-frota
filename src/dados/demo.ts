@@ -1,6 +1,7 @@
 import { FORMAS, type Dados, type Lancamento, type OpcaoRota, type Papel, type Sessao, type Viagem } from '../dominio/tipos'
 import { valorParcela } from '../dominio/custos'
 import { hoje, vazio, type Api } from './api'
+import { anotar } from './fila'
 
 // Dados fictícios. Semente fixa: a demonstração é sempre igual, com datas relativas a hoje.
 let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
@@ -32,13 +33,17 @@ function criar(): Dados {
   const destinos: [string, number, number][] = [['São Paulo, SP', 410, 27], ['Florianópolis, SC', 300, 18], ['Londrina, PR', 380, 62], ['Joinville, SC', 130, 12], ['Porto Alegre, RS', 740, 34], ['Cascavel, PR', 500, 70], ['Campinas, SP', 480, 41], ['Ponta Grossa, PR', 115, 16]]
   const cargas = ['Betoneiras', 'Compressores', 'Geradores', 'Andaimes', 'Ferragens', 'Máquinas de solda']
   const add = (o: Partial<Lancamento>) => d.lancamentos.push({ id: 'l' + d.lancamentos.length, viagem_id: null, litros: null, km: null, tanque_cheio: false, descricao: null, comprovante: null, ...o } as Lancamento)
+  const servicos: [string, number | null][] = [['Troca de óleo e filtros', null], ['Revisão preventiva', null], ['Freios', 120], ['Suspensão', 240], ['Alternador e bateria', 365], ['Câmbio', 365], ['Carburador', 365], ['Embreagem', 365], ['Motor', 365]]
+  servicos.forEach(([nome, retorno_dias], i) => d.servicos.push({ id: 's' + i, nome, retorno_dias, ativo: true }))
+  ;['Oficina Boa Vista', 'Mecânica do Tião', 'Auto Elétrica Central', 'Freios Paraná'].forEach((nome, i) => d.prestadores.push({ id: 'p' + i, nome, ativo: true }))
+  const mec = (i: number, quando: number, valor: number, servico: number, prestador: number, km: number, descricao: string | null = null) => add({ caminhao_id: 'c' + i, motorista_id: 'm' + i, tipo: 'mecanica', data: dia(quando), valor, km, descricao, servico_id: 's' + servico, prestador_id: 'p' + prestador })
   let n = 100
   d.caminhoes.forEach((c, i) => {
     let km = [312400, 398100, 274900, 221300, 688200, 96400][i]
     const fi = d.financiamentos.find(f => f.caminhao_id === c.id), parcela = fi ? valorParcela(fi) : 0
     const real = c.consumo_kml * [1.02, .98, .99, 1.03, .86, 1][i]
     add({ caminhao_id: c.id, motorista_id: 'm' + i, tipo: 'combustivel', data: dia(-66), valor: 1800, litros: 300, km, tanque_cheio: true, descricao: 'Posto da base' })
-    for (let t = -62 + i; t < -3; t += Math.round(entre(6, 9))) {
+    for (let t = -62 + i; t < -3; t += Math.round(entre(3, 5.4))) {
       const [destino, dist, ped] = destinos[Math.floor(rnd() * destinos.length)]
       const rodado = Math.round(dist * 2 * entre(1, 1.05)), dias = dist > 350 ? 3 : 2
       const custo = rodado / real * 6.1 + ped * c.eixos * 2 + dias * (parcela * 12 / 264 + (i < 2 ? 470 : 360)) + rodado * [.82, .85, .56, .54, .82, .34][i]
@@ -50,9 +55,12 @@ function criar(): Dados {
       add({ caminhao_id: c.id, motorista_id: 'm' + i, viagem_id: v.id, tipo: 'pedagio', data: v.data_saida, valor: Math.round(ped * c.eixos * 2 * entre(.97, 1.06) * 100) / 100, descricao: 'Praças ida e volta' })
     }
     c.km_atual = km
-    if (i !== 5) add({ caminhao_id: c.id, motorista_id: 'm' + i, tipo: 'mecanica', data: dia(-20 - i), valor: [1450, 2100, 890, 640, 5380][i], descricao: ['Troca de óleo e filtros', 'Lonas de freio', 'Alternador', 'Troca de óleo', 'Reparo do câmbio'][i] })
+    if (i !== 5) mec(i, -20 - i, [1450, 2100, 890, 640, 5380][i], [0, 2, 4, 0, 5][i], [1, 3, 2, 1, 1][i], km - 4200)
     if (i === 1 || i === 4) add({ caminhao_id: c.id, motorista_id: 'm' + i, tipo: 'pneus', data: dia(-33), valor: 4200, descricao: '2 pneus dianteiros' })
   })
+  // Serviços antigos: o câmbio do Ford voltou; o alternador do Volvo e o carburador do Atego servem para testar o alerta
+  mec(4, -96, 4200, 5, 0, 679800); mec(0, -75, 1980, 4, 2, 311700); mec(3, -140, 760, 6, 0, 214900); mec(1, -210, 3900, 7, 1, 371200); mec(5, -120, 1150, 2, 3, 91000)
+  d.oficina = d.lancamentos.filter(l => l.prestador_id).map(l => ({ id: l.id, caminhao_id: l.caminhao_id, prestador_id: l.prestador_id!, servico_id: l.servico_id!, data: l.data, km: l.km }))
   const nova = (i: number, st: Viagem['status'], x: number, saida: number, dias: number, frete: number, carga: string) => {
     const [destino, dist, ped] = destinos[x], c = d.caminhoes[i]
     d.viagens.push({ id: 'v' + n, numero: n, caminhao_id: c.id, motorista_id: 'm' + i, origem: 'Curitiba, PR', destino, carga, status: st, data_saida: dia(saida), data_chegada: null, dias_previstos: dias, km_previsto: dist, km_vazio: dist, pedagio_previsto: ped * c.eixos * 2, km_inicial: st === 'em_andamento' ? c.km_atual : null, km_final: null })
@@ -62,7 +70,7 @@ function criar(): Dados {
   nova(2, 'em_andamento', 1, 0, 2, 2700, 'Andaimes'); nova(4, 'planejada', 5, 2, 3, 4300, 'Betoneiras')
   return d
 }
-const CH = 'frota-demo3-' + hoje()
+const CH = 'frota-demo5-' + hoje()
 let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
 let sessao: Sessao | null = null
 const ouvintes = new Set<() => void>()
@@ -87,7 +95,7 @@ export const api: Api = {
     if (q.papel === 'admin') return d
     // Mesmo recorte que as regras do banco aplicam ao motorista
     const m = q.motorista_id, vs = d.viagens.filter(v => v.motorista_id === m), at = d.atribuicoes.filter(a => a.motorista_id === m)
-    return { ...vazio(), parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
+    return { ...vazio(), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
   },
   salvarMotorista: (m, c, email) => muda(() => {
     por(dados.motoristas, m, x => x.id === m.id); por(dados.motoristaCustos, c, x => x.motorista_id === m.id)
@@ -110,7 +118,11 @@ export const api: Api = {
   }),
   salvarParametros: p => muda(() => { dados.parametros = p }),
   salvarAcesso: a => muda(() => por(dados.acessos, a, x => x.email === a.email)),
-  lancar: (l, foto) => muda(() => {
+  salvarPaineis: (email, paineis) => muda(() => { Object.assign(dados.acessos.find(a => a.email === email)!, { paineis }) }),
+  async salvarPrestador(p) { if (dados.prestadores.some(x => x.id !== p.id && x.nome.toLowerCase() === p.nome.toLowerCase())) throw new Error('Já existe um cadastro com esse nome.'); await muda(() => por(dados.prestadores, p, x => x.id === p.id)) },
+  async salvarServico(p) { if (dados.servicos.some(x => x.id !== p.id && x.nome.toLowerCase() === p.nome.toLowerCase())) throw new Error('Já existe um cadastro com esse nome.'); await muda(() => por(dados.servicos, p, x => x.id === p.id)) },
+  lancar: (l, foto, oficina) => muda(() => {
+    if (oficina) anotar(dados, l, oficina)
     dados.lancamentos.unshift(l); if (foto && l.comprovante) fotos.set(l.comprovante, URL.createObjectURL(foto))
     const c = dados.caminhoes.find(x => x.id === l.caminhao_id)!; if (l.km && l.km > c.km_atual && l.km - c.km_atual < 10000) c.km_atual = l.km
   }),
@@ -121,7 +133,7 @@ export const api: Api = {
     await muda(() => { Object.assign(v, { status: 'concluida', km_final: km, data_chegada: hoje() }); const c = dados.caminhoes.find(x => x.id === v.caminhao_id)!; c.km_atual = Math.max(c.km_atual, km) })
   },
   async sincronizar() { return 0 },
-  excluirLancamento: id => muda(() => { dados.lancamentos = dados.lancamentos.filter(l => l.id !== id) }),
+  excluirLancamento: id => muda(() => { dados.lancamentos = dados.lancamentos.filter(l => l.id !== id); dados.oficina = dados.oficina.filter(l => l.id !== id) }),
   async linkComprovante(p) { return fotos.get(p) ?? null },
   async rotas(o, de, c): Promise<OpcaoRota[]> {
     await new Promise(r => setTimeout(r, 500))

@@ -1,4 +1,4 @@
-import type { Acesso, Caminhao, CaminhaoCustos, Dados, Financiamento, FormaPagamento, Lancamento, Motorista, MotoristaCustos, OpcaoRota, Papel, Parametros, Sessao, Viagem } from '../dominio/tipos'
+import type { Acesso, Caminhao, CaminhaoCustos, Dados, Financiamento, FormaPagamento, Lancamento, Motorista, MotoristaCustos, Oficina, OpcaoRota, PainelId, Papel, Parametros, Prestador, Servico, Sessao, Viagem } from '../dominio/tipos'
 
 export interface Api {
   demo: boolean
@@ -16,8 +16,11 @@ export interface Api {
   salvarViagem(v: Viagem, frete: { valor: number; forma: FormaPagamento | null } | null): Promise<void>
   salvarParametros(p: Parametros): Promise<void>
   salvarAcesso(a: Acesso): Promise<void>
+  salvarPaineis(email: string, p: PainelId[]): Promise<void>
+  salvarPrestador(p: Prestador): Promise<void>
+  salvarServico(s: Servico): Promise<void>
   /** Estas quatro funcionam sem sinal: entram na fila do aparelho e seguem quando a internet volta. */
-  lancar(l: Lancamento, foto: Blob | null): Promise<void>
+  lancar(l: Lancamento, foto: Blob | null, oficina?: Oficina): Promise<void>
   iniciarViagem(id: string, km: number): Promise<void>
   concluirViagem(id: string, km: number): Promise<void>
   sincronizar(): Promise<number>
@@ -27,4 +30,4 @@ export interface Api {
 }
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const hoje = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do aparelho
-export const vazio = (): Dados => ({ motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], lancamentos: [], acessos: [], parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })
+export const vazio = (): Dados => ({ motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })

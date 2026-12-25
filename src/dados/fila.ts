@@ -1,7 +1,7 @@
-import type { Dados, Lancamento } from '../dominio/tipos'
+import type { Dados, Lancamento, Oficina } from '../dominio/tipos'
 
 export type Acao =
-  | { tipo: 'lancar'; id: string; user: string; l: Lancamento; foto: Blob | null }
+  | { tipo: 'lancar'; id: string; user: string; l: Lancamento; foto: Blob | null; oficina?: Oficina }
   | { tipo: 'iniciar' | 'concluir'; id: string; user: string; viagem: string; km: number; data: string }
 export type Item = Acao & { criado: number; erro?: string }
 
@@ -25,10 +25,10 @@ export const listar = async (user: string) => (await op<Item[]>('readonly', s =>
 
 /** Aplica o que ainda não subiu sobre os dados do servidor, para o motorista ver o que acabou de fazer. */
 export function aplicar(d: Dados, fila: Item[]): Dados {
-  const r = { ...d, viagens: d.viagens.map(v => ({ ...v })), lancamentos: [...d.lancamentos] }
+  const r = { ...d, viagens: d.viagens.map(v => ({ ...v })), lancamentos: [...d.lancamentos], prestadores: [...d.prestadores], servicos: [...d.servicos], oficina: [...d.oficina] }
   for (const i of fila) {
     if (i.erro) continue
-    if (i.tipo === 'lancar') { if (!r.lancamentos.some(l => l.id === i.l.id)) r.lancamentos.unshift({ ...i.l, pendente: true }) }
+    if (i.tipo === 'lancar') { if (!r.lancamentos.some(l => l.id === i.l.id)) { r.lancamentos.unshift({ ...i.l, pendente: true }); if (i.oficina) anotar(r, i.l, i.oficina) } }
     else {
       const v = r.viagens.find(x => x.id === i.viagem)
       if (v && i.tipo === 'iniciar' && v.status === 'planejada') Object.assign(v, { status: 'em_andamento', km_inicial: i.km, data_saida: i.data })
@@ -36,4 +36,11 @@ export function aplicar(d: Dados, fila: Item[]): Dados {
     }
   }
   return r
+}
+
+/** Inclui o serviço no histórico e, se forem novos, o mecânico e o tipo de serviço nas listas. */
+export function anotar(d: Dados, l: Lancamento, o: Oficina) {
+  if (!d.prestadores.some(p => p.id === o.prestador.id)) d.prestadores.push({ ...o.prestador, ativo: true })
+  if (!d.servicos.some(s => s.id === o.servico.id)) d.servicos.push({ ...o.servico, retorno_dias: 365, ativo: true })
+  if (!d.oficina.some(x => x.id === l.id)) d.oficina.push({ id: l.id, caminhao_id: l.caminhao_id, prestador_id: o.prestador.id, servico_id: o.servico.id, data: l.data, km: l.km })
 }
