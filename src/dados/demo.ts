@@ -1,0 +1,136 @@
+import { FORMAS, type Dados, type Lancamento, type OpcaoRota, type Papel, type Sessao, type Viagem } from '../dominio/tipos'
+import { valorParcela } from '../dominio/custos'
+import { hoje, vazio, type Api } from './api'
+
+// Dados fictícios. Semente fixa: a demonstração é sempre igual, com datas relativas a hoje.
+let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
+const entre = (a: number, b: number) => a + rnd() * (b - a)
+const dia = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE') }
+
+function criar(): Dados {
+  const d = vazio(); d.parametros = { dias_operacao_ano: 264, preco_diesel: 6.12, margem_alvo_pct: 15 }
+  const nomes = ['Valdir Souza', 'Marcos Teixeira', 'Edson Prado', 'Jonas Ribeiro', 'Cleber Antunes', 'Rogério Lima']
+  const frota: [string, string, number, number, number, number, number, number, number][] = [
+    // placa, modelo, ano, eixos, km/l, ipva, seguro, jogo de pneus, manutenção/km
+    ['RHA4C21', 'Volvo FH 460', 2021, 5, 2.35, 7800, 24500, 38000, .42], ['BDT7E90', 'Scania R450', 2020, 5, 2.3, 7100, 23800, 38000, .45],
+    ['AZK3F15', 'VW Constellation 24.280', 2018, 3, 3.1, 3600, 13200, 19500, .36], ['QJP2B48', 'Mercedes Atego 2430', 2019, 3, 3.25, 3900, 13900, 19500, .34],
+    ['MLX9A07', 'Ford Cargo 2429', 2014, 3, 2.75, 1900, 9800, 19500, .62], ['RKD5H33', 'VW Delivery 11.180', 2022, 2, 5.1, 3300, 8900, 9200, .24]]
+  nomes.forEach((nome, i) => {
+    d.motoristas.push({ id: 'm' + i, nome, telefone: `(41) 5550-01${10 + i}`, cnh_categoria: i < 2 ? 'E' : i < 5 ? 'D' : 'C', cnh_validade: dia([420, 900, 24, 610, -9, 1200][i]), ativo: true })
+    d.motoristaCustos.push({ motorista_id: 'm' + i, salario_mensal: i < 2 ? 3650 : 2900, encargos_pct: 68, comissao_pct: i < 2 ? 4 : 2, diaria: 70 })
+    d.acessos.push({ email: `motorista${i + 1}@exemplo.com`, papel: 'motorista', motorista_id: 'm' + i, ativo: true })
+  })
+  d.acessos.push({ email: 'admin@exemplo.com', papel: 'admin', motorista_id: null, ativo: true })
+  frota.forEach(([placa, modelo, ano, eixos, kml, ipva, seguro, pneus, man], i) => {
+    d.caminhoes.push({ id: 'c' + i, placa, modelo, ano, eixos, km_atual: 0, consumo_kml: kml, altura_m: i < 2 ? 4.2 : 3.6, largura_m: 2.6, comprimento_m: i < 2 ? 18.6 : 10.5, peso_kg: [41500, 41500, 23000, 23000, 23000, 10700][i], ativo: true })
+    d.caminhaoCustos.push({ caminhao_id: 'c' + i, ipva_anual: ipva, seguro_anual: seguro, outros_anual: 2400, pneus_valor_jogo: pneus, pneus_vida_km: 95000, manutencao_km: man })
+    d.atribuicoes.push({ id: 'a' + i, caminhao_id: 'c' + i, motorista_id: 'm' + i, inicio: dia(-300), fim: null })
+  })
+  // Quatro caminhões financiados; os dois mais antigos já estão quitados
+  const fin: [number, number, number, number, number][] = [[0, 516000, 34, 26, 3], [1, 432000, 45, 3, 12], [3, 273600, 21, 27, 19], [5, 188400, 14, 34, 8]]
+  fin.forEach(([i, valor, pagas, faltam, dias]) => d.financiamentos.push({ caminhao_id: 'c' + i, valor_total: valor, parcelas_pagas: pagas, parcelas_restantes: faltam, proximo_vencimento: dia(dias) }))
+  const destinos: [string, number, number][] = [['São Paulo, SP', 410, 27], ['Florianópolis, SC', 300, 18], ['Londrina, PR', 380, 62], ['Joinville, SC', 130, 12], ['Porto Alegre, RS', 740, 34], ['Cascavel, PR', 500, 70], ['Campinas, SP', 480, 41], ['Ponta Grossa, PR', 115, 16]]
+  const cargas = ['Betoneiras', 'Compressores', 'Geradores', 'Andaimes', 'Ferragens', 'Máquinas de solda']
+  const add = (o: Partial<Lancamento>) => d.lancamentos.push({ id: 'l' + d.lancamentos.length, viagem_id: null, litros: null, km: null, tanque_cheio: false, descricao: null, comprovante: null, ...o } as Lancamento)
+  let n = 100
+  d.caminhoes.forEach((c, i) => {
+    let km = [312400, 398100, 274900, 221300, 688200, 96400][i]
+    const fi = d.financiamentos.find(f => f.caminhao_id === c.id), parcela = fi ? valorParcela(fi) : 0
+    const real = c.consumo_kml * [1.02, .98, .99, 1.03, .86, 1][i]
+    add({ caminhao_id: c.id, motorista_id: 'm' + i, tipo: 'combustivel', data: dia(-66), valor: 1800, litros: 300, km, tanque_cheio: true, descricao: 'Posto da base' })
+    for (let t = -62 + i; t < -3; t += Math.round(entre(6, 9))) {
+      const [destino, dist, ped] = destinos[Math.floor(rnd() * destinos.length)]
+      const rodado = Math.round(dist * 2 * entre(1, 1.05)), dias = dist > 350 ? 3 : 2
+      const custo = rodado / real * 6.1 + ped * c.eixos * 2 + dias * (parcela * 12 / 264 + (i < 2 ? 470 : 360)) + rodado * [.82, .85, .56, .54, .82, .34][i]
+      const v: Viagem = { id: 'v' + n, numero: n++, caminhao_id: c.id, motorista_id: 'm' + i, origem: 'Curitiba, PR', destino, carga: cargas[Math.floor(rnd() * 6)], status: 'concluida', data_saida: dia(t), data_chegada: dia(t + dias - 1), dias_previstos: dias, km_previsto: dist, km_vazio: dist, pedagio_previsto: ped * c.eixos * 2, km_inicial: km, km_final: km += rodado }
+      d.viagens.push(v)
+      d.fretes.push({ viagem_id: v.id, valor: Math.round(custo * (i === 4 ? entre(.84, 1.12) : entre(.98, 1.45)) / 50) * 50, forma_pagamento: FORMAS[n % 4][0] })
+      const litros = Math.round(rodado / real), preco = entre(5.95, 6.25)
+      add({ caminhao_id: c.id, motorista_id: 'm' + i, viagem_id: v.id, tipo: 'combustivel', data: v.data_chegada!, valor: Math.round(litros * preco * 100) / 100, litros, km, tanque_cheio: true, descricao: 'Posto BR-376' })
+      add({ caminhao_id: c.id, motorista_id: 'm' + i, viagem_id: v.id, tipo: 'pedagio', data: v.data_saida, valor: Math.round(ped * c.eixos * 2 * entre(.97, 1.06) * 100) / 100, descricao: 'Praças ida e volta' })
+    }
+    c.km_atual = km
+    if (i !== 5) add({ caminhao_id: c.id, motorista_id: 'm' + i, tipo: 'mecanica', data: dia(-20 - i), valor: [1450, 2100, 890, 640, 5380][i], descricao: ['Troca de óleo e filtros', 'Lonas de freio', 'Alternador', 'Troca de óleo', 'Reparo do câmbio'][i] })
+    if (i === 1 || i === 4) add({ caminhao_id: c.id, motorista_id: 'm' + i, tipo: 'pneus', data: dia(-33), valor: 4200, descricao: '2 pneus dianteiros' })
+  })
+  const nova = (i: number, st: Viagem['status'], x: number, saida: number, dias: number, frete: number, carga: string) => {
+    const [destino, dist, ped] = destinos[x], c = d.caminhoes[i]
+    d.viagens.push({ id: 'v' + n, numero: n, caminhao_id: c.id, motorista_id: 'm' + i, origem: 'Curitiba, PR', destino, carga, status: st, data_saida: dia(saida), data_chegada: null, dias_previstos: dias, km_previsto: dist, km_vazio: dist, pedagio_previsto: ped * c.eixos * 2, km_inicial: st === 'em_andamento' ? c.km_atual : null, km_final: null })
+    d.fretes.push({ viagem_id: 'v' + n++, valor: frete, forma_pagamento: st === 'planejada' ? null : 'pix' })
+  }
+  nova(0, 'em_andamento', 0, -1, 3, 8400, 'Geradores'); nova(0, 'planejada', 4, 4, 4, 12900, 'Compressores')
+  nova(2, 'em_andamento', 1, 0, 2, 2700, 'Andaimes'); nova(4, 'planejada', 5, 2, 3, 4300, 'Betoneiras')
+  return d
+}
+const CH = 'frota-demo3-' + hoje()
+let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
+let sessao: Sessao | null = null
+const ouvintes = new Set<() => void>()
+const muda = async (f: () => void) => { f(); try { sessionStorage.setItem(CH, JSON.stringify(dados)) } catch { /* segue em memória */ } }
+const por = <T,>(a: T[], x: T, igual: (y: T) => boolean) => { const i = a.findIndex(igual); if (i < 0) a.unshift(x); else a[i] = x }
+const fotos = new Map<string, string>()
+
+export const api: Api = {
+  demo: true,
+  async sessao() { return sessao },
+  aoMudarSessao(f) { ouvintes.add(f); return () => ouvintes.delete(f) },
+  async entrarGoogle() { await api.entrarDemo!('admin') },
+  async enviarCodigo() { /* nenhum e-mail é enviado na demonstração */ },
+  async validarCodigo() { await api.entrarDemo!('motorista') },
+  async entrarDemo(papel: Papel) {
+    sessao = { papel, motorista_id: papel === 'admin' ? null : 'm0', email: papel === 'admin' ? 'admin@exemplo.com' : 'motorista1@exemplo.com', userId: papel }
+    ouvintes.forEach(f => f())
+  },
+  async sair() { sessao = null; ouvintes.forEach(f => f()) },
+  async carregar(q) {
+    const d = structuredClone(dados)
+    if (q.papel === 'admin') return d
+    // Mesmo recorte que as regras do banco aplicam ao motorista
+    const m = q.motorista_id, vs = d.viagens.filter(v => v.motorista_id === m), at = d.atribuicoes.filter(a => a.motorista_id === m)
+    return { ...vazio(), parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
+  },
+  salvarMotorista: (m, c, email) => muda(() => {
+    por(dados.motoristas, m, x => x.id === m.id); por(dados.motoristaCustos, c, x => x.motorista_id === m.id)
+    dados.acessos = dados.acessos.filter(a => a.motorista_id !== m.id); if (email) dados.acessos.push({ email, papel: 'motorista', motorista_id: m.id, ativo: m.ativo })
+  }),
+  async salvarCaminhao(c, k, f) {
+    if (dados.caminhoes.some(x => x.placa === c.placa && x.id !== c.id)) throw new Error('Já existe um caminhão com essa placa.')
+    await muda(() => { por(dados.caminhoes, c, x => x.id === c.id); por(dados.caminhaoCustos, k, x => x.caminhao_id === c.id)
+      dados.financiamentos = dados.financiamentos.filter(x => x.caminhao_id !== c.id); if (f) dados.financiamentos.push(f) })
+  },
+  atribuir: (c, m) => muda(() => {
+    if (dados.atribuicoes.some(a => a.caminhao_id === c && a.motorista_id === m && !a.fim)) return
+    dados.atribuicoes.forEach(a => { if (!a.fim && (a.caminhao_id === c || a.motorista_id === m)) a.fim = hoje() })
+    if (m) dados.atribuicoes.push({ id: crypto.randomUUID(), caminhao_id: c, motorista_id: m, inicio: hoje(), fim: null })
+  }),
+  salvarViagem: (v, frete) => muda(() => {
+    if (!v.numero) v = { ...v, numero: Math.max(0, ...dados.viagens.map(x => x.numero)) + 1 }
+    por(dados.viagens, v, x => x.id === v.id); dados.fretes = dados.fretes.filter(f => f.viagem_id !== v.id)
+    if (frete != null) dados.fretes.push({ viagem_id: v.id, valor: frete.valor, forma_pagamento: frete.forma })
+  }),
+  salvarParametros: p => muda(() => { dados.parametros = p }),
+  salvarAcesso: a => muda(() => por(dados.acessos, a, x => x.email === a.email)),
+  lancar: (l, foto) => muda(() => {
+    dados.lancamentos.unshift(l); if (foto && l.comprovante) fotos.set(l.comprovante, URL.createObjectURL(foto))
+    const c = dados.caminhoes.find(x => x.id === l.caminhao_id)!; if (l.km && l.km > c.km_atual && l.km - c.km_atual < 10000) c.km_atual = l.km
+  }),
+  iniciarViagem: (id, km) => muda(() => { Object.assign(dados.viagens.find(v => v.id === id)!, { status: 'em_andamento', km_inicial: km, data_saida: hoje() }) }),
+  async concluirViagem(id, km) {
+    const v = dados.viagens.find(x => x.id === id)!
+    if (km <= v.km_inicial!) throw new Error(`O km final deve ser maior que o inicial (${v.km_inicial})`)
+    await muda(() => { Object.assign(v, { status: 'concluida', km_final: km, data_chegada: hoje() }); const c = dados.caminhoes.find(x => x.id === v.caminhao_id)!; c.km_atual = Math.max(c.km_atual, km) })
+  },
+  async sincronizar() { return 0 },
+  excluirLancamento: id => muda(() => { dados.lancamentos = dados.lancamentos.filter(l => l.id !== id) }),
+  async linkComprovante(p) { return fotos.get(p) ?? null },
+  async rotas(o, de, c): Promise<OpcaoRota[]> {
+    await new Promise(r => setTimeout(r, 500))
+    const v = dados.viagens.find(x => x.origem === o && x.destino === de)
+    const km = v?.km_previsto ?? 150 + [...(o + de)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 700
+    const ped = (km * .066) * c.eixos, m = (k: number, vel: number) => Math.round(k / vel * 60)
+    return [
+      { nome: 'Rodovia principal', km, minutos: m(km, 68), pedagio: Math.round(ped), temPedagio: true, caminhao: true },
+      { nome: 'Rodovia alternativa', km: Math.round(km * 1.07), minutos: m(km * 1.07, 62), pedagio: Math.round(ped * .42), temPedagio: true, caminhao: true },
+      { nome: 'Sem pedágio', km: Math.round(km * 1.24), minutos: m(km * 1.24, 52), pedagio: 0, temPedagio: false, caminhao: false }]
+  },
+}

@@ -1,0 +1,169 @@
+import { createClient } from '@supabase/supabase-js'
+import type { Dados, Sessao } from '../dominio/tipos'
+import { hoje, vazio, type Api } from './api'
+import { aplicar, guardar, listar, remover, type Acao, type Item } from './fila'
+
+const url = import.meta.env.VITE_SUPABASE_URL, chave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+export const configurado = Boolean(url && chave)
+const sb = createClient(url || 'http://localhost', chave || 'x', {
+  auth: { flowType: 'pkce' },
+  // Sinal fraco: desiste em 15 s e deixa a fila cuidar. Fotos ganham mais tempo.
+  global: { fetch: (u, o) => fetch(u, { ...o, signal: o?.signal ?? AbortSignal.timeout(String(u).includes('/storage/') ? 60000 : 15000) }) },
+})
+
+const CACHE = 'frota:dados', QUEM = 'frota:sessao'
+const ler = <T,>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') } catch { return null } }
+const gravar = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* sem espaço: segue sem cache */ } }
+
+type R = { error: { message: string; code?: string } | null; status?: number }
+const traduz = (m: string) => /duplicate key.*placa/.test(m) ? 'Já existe um caminhão com essa placa.'
+  : /duplicate key.*acessos/.test(m) ? 'Esse e-mail já está em uso por outro cadastro.'
+  : /row-level security/.test(m) ? 'Você não tem permissão para isso.'
+  : /Token has expired or is invalid/.test(m) ? 'Código incorreto ou vencido. Peça um novo.'
+  : /rate limit|security purposes/.test(m) ? 'Muitos pedidos seguidos. Espere um minuto e tente de novo.'
+  : /not authorized/.test(m) ? 'O envio de e-mails ainda não foi liberado para esse endereço. Avise o administrador.' : m
+const ok = async (p: PromiseLike<R>) => { const { error } = await p; if (error) throw new Error(traduz(error.message)) }
+
+/** O Supabase devolve no máximo 1000 linhas por consulta: busca em páginas para nunca cortar custos em silêncio. */
+async function tudo(tabela: string, ordem: string, desde?: [string, string]) {
+  const linhas: any[] = []
+  for (let i = 0; ; i += 1000) {
+    let q = sb.from(tabela).select('*').order(ordem, { ascending: false })
+    if (ordem === 'data' || ordem === 'data_saida') q = q.order('id')
+    if (desde) q = q.gte(desde[0], desde[1])
+    const { data, error } = await q.range(i, i + 999)
+    if (error) throw new Error(traduz(error.message))
+    linhas.push(...data)
+    if (data.length < 1000) return linhas
+  }
+}
+
+/** 'ok' | 'depois' (sem sinal ou servidor fora) | mensagem de recusa definitiva */
+async function enviar(a: Acao): Promise<string> {
+  if (!navigator.onLine) return 'depois'
+  try {
+    if (a.tipo === 'lancar') {
+      const { pendente: _, ...l } = a.l
+      if (a.foto && l.comprovante) {
+        const { error } = await sb.storage.from('comprovantes').upload(l.comprovante, a.foto, { contentType: 'image/jpeg' })
+        if (error && !/exists|duplicate/i.test(error.message)) {
+          if (!(Number((error as any).statusCode) >= 400 && Number((error as any).statusCode) < 500)) return 'depois'
+          l.comprovante = null // foto recusada não pode impedir o gasto de chegar
+        }
+      }
+      return classifica(await sb.from('lancamentos').insert(l))
+    }
+    return classifica(await sb.rpc(a.tipo + '_viagem', { p_id: a.viagem, p_km: a.km, p_data: a.data }))
+  } catch { return 'depois' }
+}
+function classifica({ error, status = 0 }: R): string {
+  if (!error || error.code === '23505') return 'ok' // 23505: já tinha chegado
+  if (!status || status === 401 || status === 408 || status === 429 || status >= 500) return 'depois'
+  return traduz(error.message)
+}
+async function agir(a: Acao) {
+  const antes = (await listar(a.user)).filter(i => !i.erro)
+  const r = antes.length ? 'depois' : await enviar(a) // respeita a ordem de quem já está esperando
+  if (r === 'ok') return
+  if (r !== 'depois') throw new Error(r)
+  await guardar({ ...a, criado: Date.now() } as Item)
+  if (antes.length) void api.sincronizar()
+}
+const eu = () => ler<Sessao>(QUEM)!.userId
+let enviando: Promise<number> | null = null
+
+export const api: Api = {
+  demo: false,
+  async sessao() {
+    const { data } = await sb.auth.getSession()
+    if (!data.session) return navigator.onLine ? null : ler<Sessao>(QUEM)
+    const { data: a, error } = await sb.rpc('meu_acesso')
+    const antiga = ler<Sessao>(QUEM)
+    if (error) { if (antiga?.userId === data.session.user.id) return antiga; throw new Error('Não foi possível conferir seu acesso. Verifique a internet.') }
+    if (!a?.length) { localStorage.removeItem(CACHE); localStorage.removeItem(QUEM); return 'sem_acesso' }
+    const s: Sessao = { papel: a[0].papel, motorista_id: a[0].motorista_id, email: data.session.user.email!, userId: data.session.user.id }
+    if (antiga && antiga.userId !== s.userId) localStorage.removeItem(CACHE)
+    gravar(QUEM, s)
+    return s
+  },
+  aoMudarSessao(f) {
+    const { data } = sb.auth.onAuthStateChange(e => { if (e === 'SIGNED_IN' || e === 'SIGNED_OUT') setTimeout(f) })
+    return () => data.subscription.unsubscribe()
+  },
+  entrarGoogle: () => ok(sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } })),
+  enviarCodigo: email => ok(sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } })),
+  validarCodigo: (email, token) => ok(sb.auth.verifyOtp({ email, token, type: 'email' })),
+  async sair() { localStorage.removeItem(CACHE); localStorage.removeItem(QUEM); await sb.auth.signOut({ scope: 'local' }) },
+
+  async carregar(s) {
+    const fila = await listar(s.userId).catch(() => [])
+    try {
+      if (!navigator.onLine) throw new Error('Sem internet e sem dados guardados neste aparelho.')
+      const d: Dados = vazio()
+      const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)
+      const adm = s.papel === 'admin'
+      const [m, c, a, v, l] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde])])
+      Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l })
+      if (adm) {
+        const [mc, cc, fi, f, ac, p] = await Promise.all([tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'viagem_id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
+        Object.assign(d, { motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f, acessos: ac, parametros: p[0] })
+      } else {
+        const { data } = await sb.rpc('preco_diesel'); if (data) d.parametros.preco_diesel = Number(data)
+      }
+      if (!adm) gravar(CACHE, d) // dados sigilosos do administrador não ficam no aparelho
+      return aplicar(d, fila)
+    } catch (e) {
+      const c = ler<Dados>(CACHE)
+      if (c) return aplicar(c, fila)
+      throw e
+    }
+  },
+  async salvarMotorista(m, c, email) {
+    await ok(sb.from('motoristas').upsert(m))
+    await ok(sb.from('motorista_custos').upsert(c))
+    const { data: atual } = await sb.from('acessos').select('email').eq('motorista_id', m.id).maybeSingle()
+    if (!email) { if (atual) await ok(sb.from('acessos').delete().eq('motorista_id', m.id)) }
+    else if (!atual) await ok(sb.from('acessos').insert({ email, papel: 'motorista', motorista_id: m.id, ativo: m.ativo }))
+    else await ok(sb.from('acessos').update(atual.email === email ? { ativo: m.ativo } : { email, ativo: m.ativo, user_id: null }).eq('motorista_id', m.id))
+  },
+  async salvarCaminhao(c, k, f) {
+    await ok(sb.from('caminhoes').upsert(c)); await ok(sb.from('caminhao_custos').upsert(k))
+    await ok(f ? sb.from('financiamentos').upsert(f) : sb.from('financiamentos').delete().eq('caminhao_id', c.id))
+  },
+  atribuir: (c, m) => ok(sb.rpc('atribuir_caminhao', { p_caminhao: c, p_motorista: m })),
+  async salvarViagem({ numero: _, ...v }, frete) {
+    await ok(sb.from('viagens').upsert(v))
+    await ok(frete == null ? sb.from('viagem_fretes').delete().eq('viagem_id', v.id) : sb.from('viagem_fretes').upsert({ viagem_id: v.id, valor: frete.valor, forma_pagamento: frete.forma }))
+  },
+  salvarParametros: p => ok(sb.from('parametros').update({ dias_operacao_ano: p.dias_operacao_ano, preco_diesel: p.preco_diesel, margem_alvo_pct: p.margem_alvo_pct }).eq('id', 1)),
+  salvarAcesso: a => ok(sb.from('acessos').upsert({ email: a.email, papel: a.papel, motorista_id: a.motorista_id, ativo: a.ativo })),
+
+  lancar: (l, foto) => agir({ tipo: 'lancar', id: l.id, user: eu(), l, foto }),
+  iniciarViagem: (viagem, km) => agir({ tipo: 'iniciar', id: 'i' + viagem, user: eu(), viagem, km, data: hoje() }),
+  concluirViagem: (viagem, km) => agir({ tipo: 'concluir', id: 'c' + viagem, user: eu(), viagem, km, data: hoje() }),
+  sincronizar() {
+    return enviando ??= (async () => {
+      let n = 0
+      for (const i of await listar(eu())) {
+        if (i.erro) continue
+        const { criado: _c, erro: _e, ...a } = i
+        const r = await enviar(a as Acao)
+        if (r === 'depois') break
+        if (r === 'ok') { await remover(i.id); n++ } else await guardar({ ...i, erro: r })
+      }
+      return n
+    })().finally(() => { enviando = null })
+  },
+  async excluirLancamento(id) {
+    if ((await listar(eu())).some(i => i.id === id)) return void await remover(id)
+    const { data, error } = await sb.from('lancamentos').delete().eq('id', id).select('id')
+    if (error) throw new Error(traduz(error.message))
+    if (!data.length) throw new Error('Só dá para apagar nas primeiras 24 horas. Fale com o administrador.')
+  },
+  async linkComprovante(p) { return (await sb.storage.from('comprovantes').createSignedUrl(p, 300)).data?.signedUrl ?? null },
+  async rotas(origem, destino, c) {
+    const { data, error } = await sb.functions.invoke('rotas', { body: { origem, destino, caminhao_id: c.id } })
+    if (error) { const r = await (error as any).context?.json?.().catch(() => null); throw new Error(r?.erro ?? 'Não foi possível consultar as rotas. Verifique a internet.') }
+    return data.rotas
+  },
+}
