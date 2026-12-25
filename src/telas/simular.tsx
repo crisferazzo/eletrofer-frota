@@ -8,9 +8,11 @@ import { pedagioDaIda, textoProposta } from '../dominio/proposta'
 import type { Dados, FormaPagamento } from '../dominio/tipos'
 import { copiar, zap } from '../pdf'
 import { BarraCusto, Campo, Icone, Janela, Num, Seg, Selo, Valor, dt, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
+import { Foto } from '../veiculo'
 import { Formas, nomeForma } from './acerto'
 import { Escolha, ordena, type Item } from './oficina'
-import { FormViagem, TabelaCusto, nomeDe } from './viagens'
+import { JanelaRota } from './rotas'
+import { BotaoRota, FormViagem, TabelaCusto, camposDaRota, nomeDe, type RotaFeita } from './viagens'
 
 type Paga = 'incluso' | 'cliente'
 /** Os números da última viagem do caminhão, para começar de algo real. */
@@ -21,7 +23,7 @@ function daUltima(d: Dados, caminhao: string) {
 
 export function Simulador() {
   const { d } = useApp(), h = hoje(), [ini] = useState(() => daUltima(d, (d.viagens.filter(v => v.status !== 'cancelada').sort((a, b) => b.data_saida.localeCompare(a.data_saida)).find(v => d.caminhoes.some(c => c.id === v.caminhao_id && c.ativo))?.caminhao_id) ?? d.caminhoes.find(c => c.ativo)?.id ?? ''))
-  const f = useForm(ini.campos), [cliente, setCliente] = useState<Item | null>(ini.cliente), [de, setDe] = useState(ini.v), [paga, setPaga] = useState<Paga>('incluso'), [tela, setTela] = useState<'criar' | 'proposta' | null>(null)
+  const f = useForm(ini.campos), [cliente, setCliente] = useState<Item | null>(ini.cliente), [de, setDe] = useState(ini.v), [paga, setPaga] = useState<Paga>('incluso'), [tela, setTela] = useState<'criar' | 'proposta' | 'rota' | null>(null), [feita, setFeita] = useState<RotaFeita | null>(null), chave = `${f.v.caminhao}|${f.v.origem.trim()}|${f.v.destino.trim()}`
   const rotas = useMemo(() => precosPorRota(d, h), [d, h]), c = d.caminhoes.find(x => x.id === f.v.caminhao)
   if (!c) return <><h1>Simular frete</h1><p>Cadastre um caminhão para simular.</p></>
   const ls = d.lancamentos.filter(l => l.caminhao_id === c.id), mot = d.atribuicoes.find(a => a.caminhao_id === c.id && !a.fim)?.motorista_id, z = (k: keyof typeof f.v) => Math.max(0, ler(f.v[k]) || 0)
@@ -37,14 +39,15 @@ export function Simulador() {
       {piso && <div className={abaixo ? 'nota forte' : 'nota bem'}><div className="linha" style={{ gap: 0, flexWrap: 'nowrap' }}><b>{abaixo ? `Abaixo do piso da ANTT: faltam ${rs2(minimoLegal - frete)}` : frete ? 'Dentro do piso da ANTT' : 'Piso da ANTT'}</b><Info k="piso_antt" /></div><p className="p">Piso {rs2(piso.valor)}{paga === 'incluso' && ida > 0 && `, mais cerca de ${rs2(ida)} de pedágio da ida`}. {nu(z('km'))} km, {piso.eixos} eixos, {CARGAS_ANTT[f.v.antt as CargaAntt][0].toLowerCase()}. <a href={PISO_LINK} target="_blank" rel="noreferrer">{PISO_ATO}</a>, vale desde {dt(PISO_DESDE)} de {PISO_DESDE.slice(0, 4)}.{velha && ' A tabela muda quando o diesel varia: confira se há uma mais nova.'}</p></div>}
       <div className="acoes-l"><button className="bt forte" disabled={!frete} onClick={() => setTela('proposta')}><Icone n="enviar" />Montar proposta</button><button className="bt" onClick={() => setTela('criar')}>Criar viagem</button></div>
       <TabelaCusto r={r} /><p className="suave p">{nu(consumo, 2)} km/l, diesel a {rs2(diesel)}, motorista {mot ? nomeDe(d, mot) : 'não atribuído (custo zero)'}.</p></section>
-    <section className="papel pilha">{de && <p className="suave p">Começa com os dados da viagem {de.numero}, de {dt(de.data_saida)}. Mude o que precisar.</p>}<Campo r="Caminhão"><select id="f-caminhao" value={f.v.caminhao} onChange={e => troca(e.target.value)}>{d.caminhoes.filter(x => x.ativo).map(x => <option key={x.id} value={x.id}>{x.placa} {x.modelo}</option>)}</select></Campo>
+    <section className="papel pilha">{de && <p className="suave p">Começa com os dados da viagem {de.numero}, de {dt(de.data_saida)}. Mude o que precisar.</p>}<div className="garagem"><Foto c={c} /><Campo r="Caminhão"><select id="f-caminhao" value={f.v.caminhao} onChange={e => troca(e.target.value)}>{d.caminhoes.filter(x => x.ativo).map(x => <option key={x.id} value={x.id}>{x.modelo}, {x.placa}</option>)}</select></Campo></div>
       <Campo r="Frete oferecido" dica={rota ? <>Suas {rota.n > 1 ? `${rota.n} viagens` : 'viagem'} para {cidade(rota.destino)}: cobrou {rs(rota.cobrado)} em média. Para a sua margem, seriam {rs(rota.sugerido)}.</> : null}><Num {...f.liga('frete')} rs /></Campo>
-      <div className="duas"><Campo r="Saída"><input {...f.liga('origem')} placeholder="Cidade, UF" /></Campo><Campo r="Destino"><input {...f.liga('destino')} placeholder="Cidade, UF" /></Campo><Campo r="Km carregado"><Num {...f.liga('km')} /></Campo><Campo r="Km vazio" i={<Info k="vazio" />}><Num {...f.liga('vazio')} /></Campo><Campo r="Pedágio, ida e volta"><Num {...f.liga('pedagio')} rs /></Campo><Campo r="Dias de viagem"><Num {...f.liga('dias')} /></Campo></div>
+      <div className="duas"><Campo r="Saída"><input {...f.liga('origem')} placeholder="Cidade, UF" /></Campo><Campo r="Destino"><input {...f.liga('destino')} placeholder="Cidade, UF" /></Campo><BotaoRota cheia ok={feita?.chave === chave} ativo={!!f.v.origem.trim() && !!f.v.destino.trim()} abrir={() => setTela('rota')} /><Campo r="Km carregado"><Num {...f.liga('km')} /></Campo><Campo r="Km vazio" i={<Info k="vazio" />}><Num {...f.liga('vazio')} /></Campo><Campo r="Pedágio, ida e volta"><Num {...f.liga('pedagio')} rs /></Campo><Campo r="Dias de viagem"><Num {...f.liga('dias')} /></Campo></div>
       <div className="com-i pilha" style={{ gap: 6 }}><span className="rot">Pedágio da ida</span><Seg<Paga> rotulo="Pedágio da ida" v={paga} muda={setPaga} itens={[['incluso', 'Dentro do frete'], ['cliente', 'Cliente paga à parte']]} /><Info k="vale_pedagio" /></div>
       <Campo r="Tipo de carga na ANTT" i={<Info k="piso_antt" />}><select {...f.liga('antt')}><option value="">Não se aplica (própria ou fracionada)</option>{Object.entries(CARGAS_ANTT).map(([k, x]) => <option key={k} value={k}>{x[0]}</option>)}</select></Campo>
       <Escolha r="Cliente" dica="Buscar ou incluir" itens={ordena(d.clientes)} todos={d.clientes} v={cliente} muda={setCliente} incluir="s" /><Campo r="Carga (opcional)"><input {...f.liga('carga')} /></Campo></section></div>
     {rotas.length > 0 && <section className="papel"><div className="ti"><h2>Preço por rota</h2><Info k="preco_rota" /></div>{rotas.map(x => { const falta = x.sugerido - x.cobrado; return <button className="fila via" key={x.ultima.id} onClick={() => usa(x)}><div><h3>{cidade(x.destino)}</h3><p className="suave p">{x.n === 1 ? '1 viagem' : `${x.n} viagens`}, cobrou {rs(x.cobrado)} em média</p></div><div className="dir"><b className="num" style={{ fontSize: 18 }}>{rs(x.sugerido)}</b><p className="p" style={{ color: falta > 0 ? 'var(--ruim)' : 'var(--ganho)' }}>{falta > 0 ? `faltou ${rs(falta)}` : `sobrou ${rs(-falta)}`}</p></div></button> })}</section>}
-    {tela === 'criar' && <FormViagem cliente={cliente} base={{ caminhao: c.id, ...(mot ? { motorista: mot } : {}), origem: f.v.origem, destino: f.v.destino, carga: f.v.carga, km: f.v.km, vazio: f.v.vazio, dias: f.v.dias, pedagio: f.v.pedagio, frete: f.v.frete, vale: vale ? escreve(vale) : '' }} fechar={() => setTela(null)} />}
+    {tela === 'rota' && <JanelaRota cam={c} origem={f.v.origem} destino={f.v.destino} usar={o => { setFeita({ chave, o }); f.setV(x => ({ ...x, ...camposDaRota(o, x) })) }} fechar={() => setTela(null)} />}
+    {tela === 'criar' && <FormViagem cliente={cliente} rota={feita?.chave === chave ? feita : null} base={{ caminhao: c.id, ...(mot ? { motorista: mot } : {}), origem: f.v.origem, destino: f.v.destino, carga: f.v.carga, km: f.v.km, vazio: f.v.vazio, dias: f.v.dias, pedagio: f.v.pedagio, frete: f.v.frete, vale: vale ? escreve(vale) : '' }} fechar={() => setTela(null)} />}
     {tela === 'proposta' && <PropostaJ p={{ cliente, origem: f.v.origem, destino: f.v.destino, carga: f.v.carga, dias: z('dias'), frete, vale }} aviso={abaixo ? `O valor está ${rs2(minimoLegal - frete)} abaixo do piso da ANTT.` : r.lucro < 0 ? `Com este valor, a viagem dá prejuízo de ${rs(-r.lucro)}.` : ''} fechar={() => setTela(null)} />}</>
 }
 

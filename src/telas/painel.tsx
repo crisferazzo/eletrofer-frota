@@ -8,7 +8,8 @@ import { agrupar, altaDiesel, anterior, custoVazio, dieselExtra, faltou, janela,
 import { aConferir, aReceber, revisao, vencimentos } from '../dominio/dinheiro'
 import { haQuanto, retornos } from '../dominio/oficina'
 import { PAINEIS, PAINEIS_PADRAO, type Dados, type PainelId } from '../dominio/tipos'
-import { Icone, Janela, Placa, Seg, Valor, dt, nu, pct, rs, rs2, useApp } from '../ui'
+import { Icone, Janela, Seg, Valor, dt, nu, pct, rs, rs2, useApp } from '../ui'
+import { Veiculo } from '../veiculo'
 import { nomeTipo } from './gasto'
 import { Perguntar } from './perguntar'
 
@@ -72,7 +73,7 @@ const Topo = ({ m, abre }: { m: M; abre: Abre }) => { const v = m.t.lucro - m.a0
 /* 1. Saldo: quem deu e quem tirou, a partir do zero */
 function Saldo({ m, abre }: { m: M; abre: Abre }) {
   const mx = Math.max(...m.cams.map(c => Math.abs(c.lucro)), 1), neg = Math.min(0, ...m.cams.map(c => c.lucro)) / mx, z = -neg / (1 - neg) * 100
-  return <section className="papel saldo"><T k="saldo" t="Por caminhão" />{m.cams.map(c => { const w = Math.abs(c.lucro) / mx * (100 / (1 - neg)); return <button key={c.k} className="toque" onClick={() => abre({ cam: c.k })}><Placa p={c.c.placa} /><div className="eixo"><i style={{ left: (c.lucro < 0 ? z - w : z) + '%', width: Math.max(w, .8) + '%', background: c.lucro < 0 ? 'var(--ruim)' : 'var(--tinta)' }} /><u style={{ left: z + '%' }} /></div><b className="num" style={{ color: cor(c.lucro) }}>{rs(c.lucro)}</b></button> })}</section>
+  return <section className="papel saldo"><T k="saldo" t="Por caminhão" />{m.cams.map(c => { const w = Math.abs(c.lucro) / mx * (100 / (1 - neg)); return <button key={c.k} className="toque" onClick={() => abre({ cam: c.k })}><Veiculo c={c.c} /><div className="eixo"><i style={{ left: (c.lucro < 0 ? z - w : z) + '%', width: Math.max(w, .8) + '%', background: c.lucro < 0 ? 'var(--ruim)' : 'var(--tinta)' }} /><u style={{ left: z + '%' }} /></div><b className="num" style={{ color: cor(c.lucro) }}>{rs(c.lucro)}</b></button> })}</section>
 }
 
 /* 2. Decisões: o que fazer, em ordem de dinheiro */
