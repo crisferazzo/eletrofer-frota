@@ -13,7 +13,7 @@ export function modoDe(ua: string, toques: number): Modo | null {
 
 const CH = 'frota:instalar', SEMANA = 7 * 864e5
 const adiado = () => { try { return Date.now() - Number(localStorage.getItem(CH) ?? 0) < SEMANA } catch { return false } }
-const instalado = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+export const instalado = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 // O Chrome dispara o convite cedo, às vezes antes de a tela existir: guarda para usar no toque.
 let convite: Convite | null = null

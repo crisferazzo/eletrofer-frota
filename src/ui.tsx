@@ -24,7 +24,7 @@ export const escreve = (n: number | null | undefined) => n == null ? '' : String
 
 const I: Record<string, string> = {
   painel: 'M4 20V11M10 20V4M16 20v-7M21 20H3', simular: 'M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01', ajustes: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4', sair: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9', x: 'M6 6l12 12M18 6L6 18', camera: 'M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z', mais: 'M12 5v14M5 12h14',
-  parado: 'M9 5v14M15 5v14', ok: 'M4 12l5 5L20 6', limite: 'M4 12h16', ruim: 'M12 4v16M5 13l7 7 7-7', sobe: 'M12 20V4M5 11l7-7 7 7',
+  sino: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', parado: 'M9 5v14M15 5v14', ok: 'M4 12l5 5L20 6', limite: 'M4 12h16', ruim: 'M12 4v16M5 13l7 7 7-7', sobe: 'M12 20V4M5 11l7-7 7 7',
   combustivel: 'M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M2 21h14M7 7h4v4H7zM14 11h2a2 2 0 012 2v4a2 2 0 004 0V9l-4-4',
   pedagio: 'M4 21V9h6v12M2 21h20M3 9l4-4 4 4M10 13h11M14 13l2-3M18 13l2-3', mecanica: 'M14.5 6.5a4 4 0 005 5L21 13l-8 8-3-3 5-5M14.5 6.5L17 4a5 5 0 00-7 6l-7 7 3 3 4-4',
   pneus: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 3v5M12 16v5M3 12h5M16 12h5', outros: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',

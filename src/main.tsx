@@ -27,9 +27,14 @@ function App({ api }: { api: Api }) {
     if (!api.demo) void sobe()
     const volta = () => { if (document.visibilityState === 'visible' && !api.demo) void sobe() }
     const cada = api.demo ? 0 : window.setInterval(() => { if (navigator.onLine) void api.sincronizar().then(n => { if (n) void sobe() }).catch(() => {}) }, 60000)
+    // Notificação que chegou com o app aberto (atualiza a lista) ou foi tocada (abre a tela dela)
+    const recado = (e: MessageEvent) => { if (e.data?.ir) location.hash = '#' + e.data.ir; if (e.data?.aviso || e.data?.ir) void sobe() }
+    navigator.serviceWorker?.addEventListener('message', recado)
     addEventListener('online', sobe); document.addEventListener('visibilitychange', volta)
-    return () => { clearInterval(cada); removeEventListener('online', sobe); document.removeEventListener('visibilitychange', volta) }
+    return () => { clearInterval(cada); navigator.serviceWorker?.removeEventListener('message', recado); removeEventListener('online', sobe); document.removeEventListener('visibilitychange', volta) }
   }, [s, api, avisar])
+  const chave = d?.chavePush
+  useEffect(() => { if (chave && !api.demo) void api.renovarAvisos(chave).catch(() => { /* tenta na próxima abertura */ }) }, [chave, api])
 
   if (erro) return <div className="miolo"><div className="papel pilha"><h2>Não deu para abrir</h2><p className="erro">{erro}</p><button className="bt forte" onClick={entrar}>Tentar de novo</button></div></div>
   if (s === undefined) return <Espera />
