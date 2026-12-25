@@ -34,7 +34,7 @@ beforeAll(async () => {
     insert into caminhoes (id,placa,modelo,consumo_kml,km_atual) values ('${CA}','ABC1D23','X',2.5,1000),('${CB}','ABC1234','Y',2.5,1000);
     insert into atribuicoes (caminhao_id,motorista_id) values ('${CA}','${MA}'),('${CB}','${MB}');
     insert into viagens (id,caminhao_id,motorista_id,origem,destino,data_saida,km_previsto) values ('${VA}','${CA}','${MA}','o','d',current_date,100),('${VB}','${CB}','${MB}','o','d',current_date,100);
-    insert into viagem_fretes values ('${VA}',5000,'carta_frete');
+    insert into viagem_fretes (viagem_id,valor,forma_pagamento) values ('${VA}',5000,'carta_frete');
     insert into financiamentos values ('${CA}',480000,20,40,'2027-01-10');`)
   for (const u of [ADM, A, B]) await como(u, 'select * from meu_acesso()')
 }, 60000)
@@ -45,7 +45,7 @@ it('vincula pelo e-mail verificado e ignora não verificado', async () => {
   expect(await como(X, 'select * from caminhoes')).toHaveLength(0)
 })
 it('anônimo não lê tabelas nem executa funções', async () => {
-  for (const t of ['caminhoes', 'viagens', 'acessos', 'parametros']) await expect(como(null, `select * from ${t}`)).rejects.toThrow()
+  for (const t of ['caminhoes', 'viagens', 'acessos', 'parametros', 'viagem_fretes', 'adiantamentos']) await expect(como(null, `select * from ${t}`)).rejects.toThrow()
   await expect(como(null, 'select * from meu_acesso()')).rejects.toThrow()
   await expect(como(null, 'select preco_diesel()')).rejects.toThrow()
 })
@@ -106,6 +106,30 @@ it('mecânico incluído pelo motorista fica na base, sem duplicar, e o históric
   expect((await como(X, 'select historico_oficina() h'))[0].h).toEqual([])
   await expect(como(A, `insert into prestadores (nome) values ('Direto')`)).rejects.toThrow(); expect(await como(A, `update prestadores set nome='Zero'`)).toHaveLength(0)
   expect(await como(A, `update servicos set retorno_dias=1`)).toHaveLength(0); expect(await como(ADM, `update prestadores set ativo=false where id='${P1}'`)).toHaveLength(1)
+})
+it('valor do frete: oculto por padrão, liberado frete a frete, e só para o motorista da viagem', async () => {
+  const cargas = async (u: string) => (await como(u, 'select minhas_cargas() c'))[0].c
+  await como(ADM, `insert into viagem_fretes (viagem_id,trecho,peso_t,valor_t,valor,vale_pedagio,ordem) values ('${VA}','PG → Paranaguá',45.740,163,7455.62,321,1)`)
+  let c = await cargas(A); expect(c).toHaveLength(2); expect(c[1]).toMatchObject({ trecho: 'PG → Paranaguá', peso_t: 45.74, valor: null, valor_t: null, vale_pedagio: null, forma_pagamento: null })
+  for (const x of ['5000', '7455', '163', '321', 'carta_frete']) expect(JSON.stringify(c)).not.toContain(x)
+  expect(await como(A, 'update viagem_fretes set visivel_motorista = true')).toHaveLength(0) // não se libera sozinho
+  expect(await como(ADM, `update viagem_fretes set visivel_motorista = true where trecho is not null`)).toHaveLength(1)
+  c = await cargas(A); expect(c[0].valor).toBeNull(); expect(c[1]).toMatchObject({ valor: 7455.62, valor_t: 163, vale_pedagio: 321 })
+  expect(JSON.stringify(c)).not.toContain('5000'); expect(await como(A, 'select * from viagem_fretes')).toHaveLength(0)
+  expect(await cargas(B)).toEqual([]); expect(await cargas(X)).toEqual([]); await expect(como(null, 'select minhas_cargas()')).rejects.toThrow()
+  await como(ADM, `update viagem_fretes set visivel_motorista = false`); expect((await cargas(A))[1].valor).toBeNull()
+  await expect(como(ADM, `insert into viagem_fretes (viagem_id,peso_t,valor_t,valor) values ('${VA}',10,100,900)`)).rejects.toThrow()
+})
+it('adiantamento: o motorista vê o dele e não altera', async () => {
+  await como(ADM, `insert into adiantamentos (viagem_id,valor,forma_pagamento) values ('${VA}',500,'pix')`)
+  expect(await como(A, 'select * from adiantamentos')).toHaveLength(1); expect(await como(B, 'select * from adiantamentos')).toHaveLength(0)
+  await expect(como(A, `insert into adiantamentos (viagem_id,valor) values ('${VA}',1)`)).rejects.toThrow()
+  expect(await como(A, 'update adiantamentos set valor=1')).toHaveLength(0); expect(await como(A, 'delete from adiantamentos')).toHaveLength(0)
+})
+it('gasto: quem pagou e vencimento só em conta da empresa', async () => {
+  const g = (x: string) => como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,pago_por,vencimento) values ('${CA}','${MA}','outros',10,${x})`)
+  await g(`'empresa','2027-01-10'`); await g(`'motorista',null`)
+  await expect(g(`'motorista','2027-01-10'`)).rejects.toThrow(); await expect(g(`'outro',null`)).rejects.toThrow()
 })
 it('cada administrador escolhe os próprios painéis', async () => {
   expect((await como(ADM, `select paineis from acessos where email='chefe@x.com'`))[0].paineis).toEqual(['saldo', 'decisoes'])

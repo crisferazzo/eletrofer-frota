@@ -18,6 +18,7 @@ vi.stubGlobal('fetch', async (u: any, o: any = {}) => {
   if (url.includes('/rpc/meu_acesso')) return R([{ papel: 'motorista', motorista_id: 'm1' }])
   if (url.includes('/rpc/preco_diesel')) return R(6.3)
   if (url.includes('/rpc/historico_oficina')) return R([])
+  if (url.includes('/rpc/minhas_cargas')) return R([{ id: 'f1', viagem_id: 'v1', trecho: 'A → B', peso_t: 20, valor: null }])
   if (url.includes('/rpc/resolver_oficina') && !recusa) { chegou.push({ url, corpo }); return R([{ prestador_id: 'p-do-servidor', servico_id: corpo.p_servico }]) }
   if (o.method === 'POST') { if (recusa) return R({ code: '42501', message: recusa }, 403); chegou.push({ url, corpo }); return url.includes('/storage/') ? R({ Key: 'x', Id: '1' }) : new Response(null, { status: url.includes('/rpc/') ? 204 : 201 }) }
   if (url.includes('/viagens?')) return R([{ id: 'v1', status: 'planejada', data_saida: '2026-12-01' }])
@@ -57,7 +58,7 @@ it('recusa do servidor vira erro na hora e não fica reenviando', async () => {
 })
 it('abre sem internet com os últimos dados e limpa tudo ao sair', async () => {
   await api.carregar(s); sinal = false
-  expect((await api.carregar(s)).viagens).toHaveLength(1)
+  const d = await api.carregar(s); expect(d.viagens).toHaveLength(1); expect(d.cargas).toMatchObject([{ id: 'f1', valor: null }])
   await api.sair(); expect([...memoria.keys()].filter(k => k.startsWith('frota:'))).toEqual([])
 })
 
