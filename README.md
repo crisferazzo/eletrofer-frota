@@ -2,8 +2,8 @@
 
 PWA de gestão de frota. Responde a uma pergunta: **o frete pagou a viagem?**
 
-- **Administrador:** painel, viagens, dinheiro (receber, pagar, acertos, previsão, clientes), simulador que vira proposta, caminhões, motoristas, oficinas e ajustes. Cada um escolhe seus painéis em Ajustes (padrão: Saldo e Decisões).
-- **Motorista (celular):** iniciar e concluir viagem, ver as cargas e os adiantamentos, lançar gastos com foto (funciona sem sinal) e corrigi-los em até 24 horas, conferir o acerto, comparar rotas.
+- **Administrador:** painel, viagens, dinheiro (receber, pagar, acertos, previsão, clientes), simulador que vira proposta, caminhões, motoristas, oficinas, postos e ajustes. Cada um escolhe seus painéis em Ajustes (padrão: Saldo e Decisões).
+- **Motorista (celular):** iniciar e concluir viagem, ver as cargas e os adiantamentos, lançar gastos com foto (funciona sem sinal) e corrigi-los em até 24 horas, conferir o acerto, ver a rota no mapa e onde abastecer mais barato.
 - No primeiro acesso, um guia explica o app. Depois ele fica no menu do avatar, em Como usar o app. Os ícones (i) explicam os termos (`src/ajuda.tsx`).
 
 React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos, notificações e a função de rotas.
@@ -23,12 +23,8 @@ React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos, no
 5. **Login Google.** No Google Cloud, crie um cliente OAuth do tipo *Web application*. Origem: o domínio do app. Redirecionamento: copie da tela *Authentication > Providers > Google* do Supabase. Cole lá o Client ID e o Secret.
 6. **Código por e-mail.** O Supabase só libera esta edição depois do SMTP próprio (passo 7). Em *Authentication > Email Templates*, inclua `<p>Seu código: {{ .Token }}</p>` em **Magic link** e em **Confirm sign up** (usado no primeiro acesso).
 7. **Envio de e-mails (obrigatório).** O serviço padrão do Supabase só envia 2 mensagens por hora e só para membros da organização. Configure um SMTP próprio em *Authentication > SMTP*.
-8. **Rotas.** No Google Cloud, ative o faturamento e a *Routes API*, crie uma chave restrita a ela e defina uma cota diária. Depois:
-
-       npx supabase login
-       npx supabase link --project-ref djdxqinuxlapdsekjmps
-       npx supabase secrets set GOOGLE_MAPS_API_KEY=sua-chave
-       npx supabase functions deploy rotas
+8. **Rotas e postos.** Crie uma conta gratuita em https://account.heigit.org/signup (openrouteservice), copie a chave e salve em *Edge Functions > Secrets* com o nome `ORS_API_KEY`. Nada mais: a função `rotas` já está publicada. Para refazer: `npm run funcao` e `npx supabase functions deploy rotas`.
+   **Alertas de trânsito (opcional).** Desligados até existir o segredo `TOMTOM_API_KEY`. Antes, peça à TomTom a confirmação por escrito de que o plano gratuito vale para o uso interno da empresa. A resposta dela não pode ser guardada: só passa pela função até a tela.
 
 9. **Notificações.** **Feito em 25/12/2026.** Para refazer, rode as migrações 7 e 8 e publique a função: `npm run funcao` e `npx supabase functions deploy avisos`. Sem senha para copiar: a função cria as próprias chaves no primeiro uso. Em outro projeto, troque o endereço e a chave pública: `update avisos_config set url = 'https://SEU-PROJETO.supabase.co/functions/v1/avisos', chave_publica_projeto = 'sb_publishable_...'`.
 
@@ -76,7 +72,8 @@ Regras e textos ficam em `src/dominio/avisos.ts`. O banco anota o que aconteceu 
 | Na hora | viagem iniciada; viagem concluída, dizendo se o frete pagou os custos; gasto que levou a viagem ao prejuízo; conserto, pneus e outros gastos; mesmo serviço de novo antes do prazo; tanque com consumo 20% pior que o esperado; gasto fora do padrão; motorista confirmou ou não concordou com o acerto | nova viagem; viagem alterada, cancelada ou passada a outro; troca de caminhão; adiantamento; valor de frete liberado; acerto fechado e acerto pago |
 | Às 8h | conta a prazo e parcela (3 dias antes e no dia); conta vencida; frete não recebido (1, 7, 15 e 30 dias); licenciamento, seguro, IPVA e tacógrafo; exame toxicológico; revisão por km; CNH (30 e 7 dias antes e vencida); viagem que não saiu, passou do prazo ou está sem frete; resumo da semana, às segundas | viagem amanhã e hoje; iniciar ou concluir viagem esquecida; 2 dias sem lançar gastos; a própria CNH |
 
-- Diesel e pedágio normais não avisam. Quem fez a alteração não recebe o aviso dela.
+- Diesel: ao iniciar a viagem, ao abastecer e às 8h da véspera e do dia, o motorista sabe em qual posto parar, se o tanque não der para a viagem.
+- Diesel e pedágio normais não avisam o administrador. Quem fez a alteração não recebe o aviso dela.
 - Das 21h às 6h só toca o que é urgente para o motorista; o resto chega às 6h. Vários avisos juntos viram uma notificação só.
 - Lucro e valor de frete nunca aparecem no texto, porque ele fica visível na tela bloqueada.
 - Sem internet, o serviço guarda o aviso e entrega quando a conexão volta, enquanto ele fizer sentido (20 h a 3 dias). No Android, se houver registros parados no celular, ele lembra de abrir o app quando o sinal volta.
@@ -86,6 +83,19 @@ Regras e textos ficam em `src/dominio/avisos.ts`. O banco anota o que aconteceu 
 
 A regra está em `src/dominio/oficina.ts`. Se o mesmo caminhão precisa do mesmo serviço antes do prazo cadastrado, conta como retorno para quem fez o serviço **anterior**. O alerta usa o histórico da frota toda. Serviços de rotina (óleo, revisão) não têm prazo e não geram alerta. O motorista vê o histórico sem valores (`historico_oficina`).
 
+## Onde abastecer
+
+As contas estão em `src/dominio/diesel.ts`.
+
+- **Preço:** o último que a frota pagou em cada posto, por até 45 dias. O motorista recebe o preço, nunca quem abasteceu.
+- **Diesel no tanque:** último tanque cheio menos km ÷ média real, mais o que entrou depois. Precisa do tamanho do tanque no cadastro. O motorista corrige pelo marcador do painel.
+- **Posto indicado:** o mais barato que o diesel alcança com 12% de reserva. Se houver um mais barato adiante, sugere colocar só o bastante para chegar nele.
+- **Aviso ao administrador:** quando um abastecimento saiu caro e havia posto mais barato ao alcance.
+
+## Desenho dos caminhões
+
+`src/caminhao3d.ts` monta cada caminhão em 3D (three.js) a partir de cor, carroceria, eixos e cabine. A cabine sai do nome do modelo (`src/dominio/veiculo.ts`) e pode ser trocada no cadastro. Lembra o modelo, sem logotipo de montadora. A foto é feita uma vez por aparelho e guardada; ao mudar o desenho, troque o número de `COFRE` em `src/veiculo.tsx`.
+
 ## Decisões
 
 - Só entra quem o administrador cadastrou. O vínculo usa o e-mail verificado.
@@ -94,5 +104,6 @@ A regra está em `src/dominio/oficina.ts`. Se o mesmo caminhão precisa do mesmo
 - O código numérico é o caminho principal do e-mail: no iPhone, o link abre no Safari, fora do app instalado.
 - Parcelas do financiamento: o app conta uma como paga a cada vencimento. O administrador corrige editando o caminhão.
 - O login usa código de 6 números. Se mudar o tamanho no Supabase, ajuste `src/telas/login.tsx`.
-- Pedágio é estimado como tarifa de carro × eixos. O Google documenta passes de pedágio brasileiros, mas não garante cobertura nem preço de caminhão.
-- Rotas em modo caminhão exigem altura, largura, comprimento e peso cadastrados. As outras aparecem com aviso.
+- Rotas: openrouteservice, em modo caminhão, com as medidas do cadastro (`servidor/rotas.ts`). O mapa é o OpenStreetMap, colaborativo: pode faltar restrição, e o app diz para seguir as placas. Trocar de fornecedor é trocar esse arquivo.
+- Pedágio da rota: média do que a frota já pagou no mesmo destino, por eixo. Sem histórico, o app diz que falta o valor.
+- O navegador para de receber a posição com a tela apagada. Por isso o mapa mantém a tela ligada e os avisos com o app fechado saem no início da viagem, no abastecimento e às 8h.

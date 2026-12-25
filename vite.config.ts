@@ -20,7 +20,9 @@ export default defineConfig(({ mode }) => ({
       globPatterns: ['**/*.{js,css,html,svg,woff2}'],
       importScripts: ['avisos-sw.js'], // notificações com o app fechado
       // Foto do cabeçalho também sem sinal
-      runtimeCaching: [{ urlPattern: /^https:\/\/lh3\.googleusercontent\.com\//, handler: 'CacheFirst', options: { cacheName: 'foto', expiration: { maxEntries: 4, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [0, 200] } } }],
+      runtimeCaching: [{ urlPattern: /^https:\/\/lh3\.googleusercontent\.com\//, handler: 'CacheFirst', options: { cacheName: 'foto', expiration: { maxEntries: 4, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [0, 200] } } },
+        // Pedaços do mapa já vistos: aparecem sem sinal e não pesam no servidor do OpenStreetMap
+        { urlPattern: /^https:\/\/tile\.openstreetmap\.org\//, handler: 'CacheFirst', options: { cacheName: 'mapa', expiration: { maxEntries: 500, maxAgeSeconds: 30 * 86400, purgeOnQuotaError: true }, cacheableResponse: { statuses: [200] } } }],
     },
   })],
 }))
