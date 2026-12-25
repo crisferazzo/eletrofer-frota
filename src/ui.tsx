@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { GRUPOS, type Resultado, type Veredito } from './dominio/custos'
 import type { Dados, Sessao } from './dominio/tipos'
 import type { Api } from './dados/api'
+import { Icone } from './icones'
 import { calmo, nascer } from './movimento'
 
 export interface Contexto { d: Dados; s: Sessao; api: Api; fazer(f: () => Promise<void>, aviso?: string): Promise<void>; sair(): void; verGuia(): void; modo?: Modo }
@@ -26,18 +27,7 @@ export function ler(t: string): number {
 }
 export const escreve = (n: number | null | undefined) => n == null ? '' : String(n).replace('.', ',')
 
-const I: Record<string, string> = {
-  painel: 'M4 20V11M10 20V4M16 20v-7M21 20H3', simular: 'M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01', ajustes: 'M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4', sair: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9', x: 'M6 6l12 12M18 6L6 18', camera: 'M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z', mais: 'M12 5v14M5 12h14',
-  info: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5.500M12 7.500h.01', dinheiro: 'M3 6h18v12H3zM12 9.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM6.500 9.500v.01M17.500 14.500v.01', repetir: 'M4 11a7 7 0 0112-4.500L19 9M19 4v5h-5M20 13a7 7 0 01-12 4.500L5 15M5 20v-5h5', baixar: 'M12 4v11M7 11l5 5 5-5M5 20h14', enviar: 'M4 12l16-8-6 16-3-7zM11 13l9-9', copiar: 'M9 9h11v11H9zM5 15H4V4h11v1', lupa: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4.500 4.500', pessoas: 'M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7zM2.500 20a6.500 6.500 0 0113 0M16 4.500a3.500 3.500 0 010 6.500M18 14.500a6.500 6.500 0 013.500 5.500', data: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', livro: 'M4 5h6a2 2 0 012 2v13a2 2 0 00-2-2H4zM20 5h-6a2 2 0 00-2 2v13a2 2 0 012-2h6z', acerto: 'M6 3h9l4 4v14H6zM15 3v4h4M9 14l2 2 4-4',
-  tela: 'M3 4h18v12H3zM8 20h8M12 16v4M10 7.500l4.500 2.500-4.500 2.500z', cracha: 'M5 4h14v17H5zM12 8.500a2.300 2.300 0 100 4.600 2.300 2.300 0 000-4.600zM8.500 17.500a3.500 3.500 0 017 0M10 2.500h4', recolhe: 'M4 5h16v14H4zM9 5v14M16 9l-3 3 3 3', abre: 'M4 5h16v14H4zM9 5v14M13 9l3 3-3 3', cai: 'M12 5v14M6 13l6 6 6-6',
-  sino: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', parado: 'M9 5v14M15 5v14', ok: 'M4 12l5 5L20 6', limite: 'M4 12h16', ruim: 'M12 4v16M5 13l7 7 7-7', sobe: 'M12 20V4M5 11l7-7 7 7',
-  combustivel: 'M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M2 21h14M7 7h4v4H7zM14 11h2a2 2 0 012 2v4a2 2 0 004 0V9l-4-4',
-  pedagio: 'M4 21V9h6v12M2 21h20M3 9l4-4 4 4M10 13h11M14 13l2-3M18 13l2-3', mecanica: 'M14.5 6.5a4 4 0 005 5L21 13l-8 8-3-3 5-5M14.5 6.5L17 4a5 5 0 00-7 6l-7 7 3 3 4-4',
-  pneus: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 3v5M12 16v5M3 12h5M16 12h5', outros: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
-  ampliar: 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5', alvo: 'M12 5a7 7 0 100 14 7 7 0 000-14zM12 10a2 2 0 100 4 2 2 0 000-4zM12 2v3M12 19v3M2 12h3M19 12h3', alerta: 'M12 4l9.500 16h-19zM12 10v4.500M12 17.300h.01', relogio: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.500 2',
-  viagem: 'M2 6h12v11H2zM14 10h4l4 4v3h-8M6 20a2 2 0 100-4 2 2 0 000 4zM18 20a2 2 0 100-4 2 2 0 000 4z', rota: 'M6 21a3 3 0 100-6 3 3 0 000 6zM18 9a3 3 0 100-6 3 3 0 000 6zM9 18h7a4 4 0 000-8H8a3 3 0 010-6h7', lista: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
-}
-export const Icone = ({ n }: { n: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={I[n]} /></svg>
+export { Icone } from './icones'
 
 const V: Record<Veredito, [string, string]> = { compensou: ['Compensou', 'ok'], limite: ['No limite', 'limite'], prejuizo: ['Prejuízo', 'ruim'] }
 export const Selo = ({ v, previsto }: { v: Veredito | null; previsto?: boolean }) => v

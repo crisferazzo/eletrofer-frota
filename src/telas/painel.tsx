@@ -65,7 +65,7 @@ function Folha({ m, x, abre, fechar }: { m: M; x: Parameters<Abre>[0]; abre: Abr
 
 const Blocos = ({ m, abre }: { m: M; abre: Abre }) => {
   const g = m.of.reduce((s, o) => s + o.gasto - o.reserva, 0)
-  const b: [Tema, string, string, string][] = [['frete', 'viagem', 'Faltou cobrar', rs(m.falta)], ['parado', 'parado', 'Parado custou', rs(m.custoParado)], ['vazio', 'rota', 'Volta vazia', rs(m.vazio)], ['diesel', 'combustivel', 'Diesel a mais', rs(m.extra)], ['alta', 'painel', 'Diesel +10%', rs(-m.alta.perda)], ['oficina', 'mecanica', g > 0 ? 'Oficina passou' : 'Oficina, folga', rs(Math.abs(g))]]
+  const b: [Tema, string, string, string][] = [['frete', 'viagem', 'Faltou cobrar', rs(m.falta)], ['parado', 'parado', 'Parado custou', rs(m.custoParado)], ['vazio', 'rota', 'Volta vazia', rs(m.vazio)], ['diesel', 'combustivel', 'Diesel a mais', rs(m.extra)], ['alta', 'barras', 'Diesel +10%', rs(-m.alta.perda)], ['oficina', 'mecanica', g > 0 ? 'Oficina passou' : 'Oficina, folga', rs(Math.abs(g))]]
   return <section className="blocos">{b.map(([k, i, n, v]) => <button key={k} className="toque" onClick={() => abre({ tema: k })}><Icone n={i} /><span>{n}</span><b className="num">{v}</b></button>)}</section>
 }
 const Topo = ({ m, abre }: { m: M; abre: Abre }) => { const v = m.t.lucro - m.a0.lucro
@@ -88,7 +88,7 @@ function Decisoes({ m, abre }: { m: M; abre: Abre }) {
     ...(p?.parado >= 1 ? [{ v: p.custo, i: 'parado', t: `Achar carga para o ${p.c.placa}`, s: `Rodou ${p.rodou} de ${nu(p.esperado)} dias`, a: p.uso, ir: () => abre({ tema: 'parado' as const }) }] : []),
     ...(vz ? [{ v: vz.v, i: 'rota', t: `Buscar retorno de ${cidade(vz.x.k)}`, s: 'Volta sem carga', a: 1 - vz.x.as.reduce((s, a) => s + parteVazia(a.viagem), 0) / vz.x.n, ir: () => abre({ tema: 'vazio' as const }) }] : []),
     ...(o && o.gasto > o.reserva ? [{ v: o.gasto - o.reserva, i: 'mecanica', t: `Rever a oficina do ${o.c.placa}`, s: `${rs(o.gasto)}, reserva ${rs(o.reserva)}`, a: o.reserva / o.gasto, ir: () => abre({ tema: 'oficina' as const }) }] : []),
-    ...(fin ? [{ v: -fin.lucro, i: 'painel', t: `${fin.c.placa} não paga a parcela`, s: `Sobram ${rs(fin.lucro + fin.g.financiamento)} de ${rs(fin.g.financiamento)}`, a: Math.max(0, 1 + fin.lucro / fin.g.financiamento), ir: () => abre({ cam: fin.k }) }] : []),
+    ...(fin ? [{ v: -fin.lucro, i: 'barras', t: `${fin.c.placa} não paga a parcela`, s: `Sobram ${rs(fin.lucro + fin.g.financiamento)} de ${rs(fin.g.financiamento)}`, a: Math.max(0, 1 + fin.lucro / fin.g.financiamento), ir: () => abre({ cam: fin.k }) }] : []),
   ].sort((a, b) => b.v - a.v)
   return <section className="dec"><T k="decisoes" t="O que fazer" />{!l.length && <p className="papel suave">Nada pendente no período.</p>}{l.map((x, i) => <button key={x.t} className="toque" style={{ animationDelay: i * 12 + 'ms' }} onClick={x.ir}><span className="anel" style={{ '--a': x.a } as CSSProperties}><Icone n={x.i} /></span><div><h3>{x.t}</h3><p className="p suave">{x.s}</p></div><b className="num">{rs(x.v)}</b></button>)}{l.length > 1 && <p className="p suave">Os valores se sobrepõem. Não some um com o outro.</p>}</section>
 }
@@ -137,7 +137,7 @@ function alertas(d: Dados) {
     ...vencimentos(d).filter(x => x.data <= maisDias(h, 30)).map(x => ({ k: x.k, i: 'data', t: `${x.nome} de ${x.de}`, s: `${x.data < h ? 'Venceu' : 'Vence'} em ${dt(x.data)}`, p: x.motorista ? '/motoristas' : '/frota' })),
     ...d.caminhoes.filter(c => c.ativo).flatMap(c => { const x = revisao(d, c); return x && x.faltam <= 1000 ? [{ k: 'w' + c.id, i: 'mecanica', t: x.faltam <= 0 ? `${c.placa} passou da revisão` : `Revisão do ${c.placa} em ${nu(x.faltam)} km`, s: `Prevista para ${nu(x.proxima)} km`, p: '/frota' }] : [] }),
     ...d.caminhoes.filter(c => c.ativo).flatMap(c => { const r = consumoReal(d.lancamentos.filter(l => l.caminhao_id === c.id)); return r && r < c.consumo_kml * .92 ? [{ k: c.id, i: 'combustivel', t: `${c.placa} gasta mais diesel`, s: `${nu(r, 2)} km/l. Esperado ${nu(c.consumo_kml, 2)}`, p: '/frota' }] : [] }),
-    ...d.financiamentos.flatMap(f => { const s = situacao(f, h); return s.proximo && s.proximo <= maisDias(h, 5) ? [{ k: 'f' + f.caminhao_id, i: 'painel', t: `Parcela do ${placa(f.caminhao_id)}`, s: `${rs(s.parcela)} em ${dt(s.proximo)}`, p: '/frota' }] : [] }),
+    ...d.financiamentos.flatMap(f => { const s = situacao(f, h); return s.proximo && s.proximo <= maisDias(h, 5) ? [{ k: 'f' + f.caminhao_id, i: 'barras', t: `Parcela do ${placa(f.caminhao_id)}`, s: `${rs(s.parcela)} em ${dt(s.proximo)}`, p: '/frota' }] : [] }),
     ...aPagar(d).filter(l => l.vencimento! <= maisDias(h, 5)).map(l => ({ k: 'v' + l.id, i: l.tipo, t: `Conta de ${rs2(l.valor)} ${l.vencimento! < h ? 'venceu' : 'vence'} em ${dt(l.vencimento!)}`, s: `${placa(l.caminhao_id)}${l.descricao ? `, ${l.descricao}` : ''}`, p: '/pagar' })),
   ]
 }

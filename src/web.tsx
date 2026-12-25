@@ -12,8 +12,8 @@ export const useLargo = () => useSyncExternalStore(ouve, () => mq.matches)
 
 const MENU: [string, [string, string, string][]][] = [
   ['', [['/', 'Painel', 'painel'], ['/viagens', 'Viagens', 'rota'], ['/simular', 'Simular frete', 'simular']]],
-  ['Dinheiro', [['/dinheiro', 'A receber', 'dinheiro'], ['/pagar', 'A pagar', 'outros'], ['/acertos', 'Acertos', 'acerto'], ['/previsao', 'Previsão', 'data'], ['/clientes', 'Clientes', 'pessoas']]],
-  ['Frota', [['/frota', 'Caminhões', 'viagem'], ['/motoristas', 'Motoristas', 'cracha'], ['/oficinas', 'Oficinas', 'mecanica'], ['/postos', 'Postos', 'combustivel']]],
+  ['Dinheiro', [['/dinheiro', 'A receber', 'dinheiro'], ['/pagar', 'A pagar', 'outros'], ['/acertos', 'Acertos', 'acerto'], ['/previsao', 'Previsão', 'data'], ['/clientes', 'Clientes', 'clientes']]],
+  ['Frota', [['/frota', 'Caminhões', 'viagem'], ['/motoristas', 'Motoristas', 'volante'], ['/oficinas', 'Oficinas', 'mecanica'], ['/postos', 'Postos', 'combustivel']]],
 ]
 // Sem escolha guardada, janela estreita começa com o menu recolhido
 const CH = 'frota:menu-curto', lembra = () => { let x: string | null = null; try { x = localStorage.getItem(CH) } catch { /* sem armazenamento */ } return x ? x === '1' : innerWidth < 1180 }
