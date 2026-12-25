@@ -100,7 +100,8 @@ it('valor do frete: oculto por padrão, liberado frete a frete, e só para o mot
   const cargas = async (u: string) => (await como(u, 'select minhas_cargas() c'))[0].c
   await como(ADM, `insert into viagem_fretes (viagem_id,trecho,peso_t,valor_t,valor,vale_pedagio,ordem) values ('${VA}','PG → Paranaguá',45.740,163,7455.62,321,1)`)
   let c = await cargas(A); expect(c).toHaveLength(2); expect(c[1]).toMatchObject({ trecho: 'PG → Paranaguá', peso_t: 45.74, valor: null, valor_t: null, vale_pedagio: null, forma_pagamento: null })
-  for (const x of ['5000', '7455', '163', '321', 'carta_frete']) expect(JSON.stringify(c)).not.toContain(x)
+  const semId = JSON.stringify(c.map(({ id: _, ...x }: any) => x)) // o id é sorteado e pode conter esses números
+  for (const x of ['5000', '7455', '163', '321', 'carta_frete']) expect(semId).not.toContain(x)
   expect(await como(A, 'update viagem_fretes set visivel_motorista = true')).toHaveLength(0) // não se libera sozinho
   expect(await como(ADM, `update viagem_fretes set visivel_motorista = true where trecho is not null`)).toHaveLength(1)
   c = await cargas(A); expect(c[0].valor).toBeNull(); expect(c[1]).toMatchObject({ valor: 7455.62, valor_t: 163, vale_pedagio: 321 })
