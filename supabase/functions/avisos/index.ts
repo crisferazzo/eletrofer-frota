@@ -261,6 +261,217 @@ function vencimentos(d) {
 		motorista: m.id
 	}] : []])].sort((a, b) => a.data.localeCompare(b.data));
 }
+// src/dominio/rota.ts
+function decodifica(s) {
+	const r = [];
+	let i = 0, a = 0, b = 0;
+	const um = () => {
+		let v = 0, d = 0, c;
+		do {
+			c = s.charCodeAt(i++) - 63;
+			v |= (c & 31) << d;
+			d += 5;
+		} while (c >= 32 && i < s.length);
+		return v & 1 ? ~(v >> 1) : v >> 1;
+	};
+	while (i < s.length) {
+		a += um();
+		b += um();
+		r.push([a / 1e5, b / 1e5]);
+	}
+	return r;
+}
+const RAD = Math.PI / 180;
+function distKm(a, b) {
+	const x = Math.sin((b[0] - a[0]) * RAD / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin((b[1] - a[1]) * RAD / 2) ** 2;
+	return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+/** Ponto mais próximo em um pedaço da rota, em plano: entre dois pontos vizinhos a curva da Terra não pesa. */
+function noTrecho(p, a, b) {
+	const k = Math.cos(p[0] * RAD), bx = (b[1] - a[1]) * k, by = b[0] - a[0], px = (p[1] - a[1]) * k, py = p[0] - a[0], q = bx * bx + by * by;
+	const t = q ? Math.max(0, Math.min(1, (px * bx + py * by) / q)) : 0;
+	return {
+		t,
+		km: Math.hypot(px - t * bx, py - t * by) * 111.195
+	};
+}
+/** Onde este ponto cai na rota, quanto falta e a que distância dela ele está. */
+function onde(ps, p) {
+	let indice = 0, fora = 1e400, t = 0, falta = 0, total = 0;
+	for (let i = 0; i < ps.length - 1; i++) {
+		const x = noTrecho(p, ps[i], ps[i + 1]);
+		if (x.km < fora) {
+			fora = x.km;
+			indice = i;
+			t = x.t;
+		}
+	}
+	for (let i = 0; i < ps.length - 1; i++) {
+		const km = distKm(ps[i], ps[i + 1]);
+		total += km;
+		if (i > indice) falta += km;
+		else if (i === indice) falta += km * (1 - t);
+	}
+	return {
+		indice,
+		foraKm: fora,
+		faltaKm: falta,
+		feito: total ? 1 - falta / total : 0
+	};
+}
+/** Reserva que a conta nunca gasta: o consumo muda com carga, serra e vento. */
+const RESERVA = .12;
+const DIA$1 = 864e5;
+/** Diesel no tanque agora: parte do último "completei" (ou do que o motorista informou), desconta o que rodou e soma o que entrou. */
+function tanque(d, c, kmAgora = c.km_atual) {
+	const cap = c.tanque_litros;
+	if (!cap) return null;
+	const ls = d.lancamentos.filter((l) => l.caminhao_id === c.id && l.tipo === "combustivel" && l.km != null && l.litros).sort((a, b) => a.km - b.km || +a.tanque_cheio - +b.tanque_cheio);
+	const consumo = consumoDe(c, ls), cheio = ls.filter((l) => l.tanque_cheio).at(-1), med = c.medidor_km != null && c.medidor_litros != null && c.medidor_km >= (cheio?.km ?? 0) ? {
+		km: c.medidor_km,
+		litros: c.medidor_litros,
+		em: c.medidor_em ?? ""
+	} : null;
+	if (!cheio && !med) return null;
+	let km = med ? med.km : cheio.km, litros = med ? +med.litros : cap;
+	for (const l of ls) if (l.km > km || l.km === km && !l.tanque_cheio && (!med || (l.criado_em ?? "") > med.em)) {
+		litros = Math.max(0, litros - (l.km - km) / consumo);
+		litros = Math.min(cap, litros + l.litros);
+		km = l.km;
+	}
+	return {
+		litros: Math.max(0, litros - Math.max(0, kmAgora - km) / consumo),
+		capacidade: cap,
+		consumo,
+		km: Math.max(km, kmAgora),
+		base: med ? "medidor" : "cheio"
+	};
+}
+const precoVale = (p, hoje) => p.preco != null && p.em && (Date.parse(hoje) - Date.parse(p.em)) / DIA$1 <= 45 ? +p.preco : null;
+const cache = /* @__PURE__ */ new WeakMap();
+const desenho = (r) => {
+	let x = cache.get(r);
+	if (!x) {
+		const ps = decodifica(r.linha);
+		cache.set(r, x = {
+			ps,
+			total: ps.length > 1 ? onde(ps, ps[0]).faltaKm : 0
+		});
+	}
+	return x;
+};
+/** Postos à frente, da posição atual até o fim: o resto da ida e, se o caminhão volta pela mesma estrada, a volta. */
+function paradas(r, postos, hoje, feitoKm, voltando, temVolta) {
+	const { ps, total } = desenho(r), lista = [];
+	if (ps.length < 2) return {
+		lista,
+		faltaKm: 0
+	};
+	const add = (id, nome, ponto, preco, em, raio) => {
+		const o = onde(ps, ponto);
+		if (o.foraKm > raio) return;
+		const no = total - o.faltaKm, x = {
+			id,
+			nome,
+			ponto,
+			preco,
+			em,
+			desvio: o.foraKm
+		};
+		if (voltando) {
+			if (no < feitoKm - .3) lista.push({
+				...x,
+				km: feitoKm - no,
+				volta: true
+			});
+			return;
+		}
+		if (no > feitoKm + .3) lista.push({
+			...x,
+			km: no - feitoKm,
+			volta: false
+		});
+		if (temVolta) lista.push({
+			...x,
+			km: total - feitoKm + total - no,
+			volta: true
+		});
+	};
+	const meus = postos.filter((p) => p.ativo && p.lat != null && p.lon != null);
+	for (const p of meus) {
+		const v = precoVale(p, hoje);
+		add(p.id, p.nome, [+p.lat, +p.lon], v, v == null ? null : p.em, 3);
+	}
+	for (const [nome, la, lo] of r.postos ?? []) if (!meus.some((p) => distKm([+p.lat, +p.lon], [la, lo]) < .35)) add(null, nome, [la, lo], null, null, 1);
+	return {
+		lista: lista.sort((a, b) => a.km - b.km),
+		faltaKm: voltando ? feitoKm : total - feitoKm + (temVolta ? total : 0)
+	};
+}
+const PERTO = 40;
+function planejar(t, lista, faltaKm, media) {
+	const autonomia = t.litros * t.consumo, folga = t.capacidade * RESERVA, alcance = Math.max(0, (t.litros - folga) * t.consumo);
+	const base = {
+		nivel: "ok",
+		tanque: t,
+		autonomia,
+		alcance,
+		faltaKm,
+		melhor: null,
+		por: 0,
+		encher: false,
+		depois: null,
+		economia: 0,
+		proximo: lista[0] ?? null,
+		ultimo: null,
+		lista
+	};
+	if (alcance >= faltaKm) return base;
+	const da = lista.filter((p) => p.km <= alcance), pago = da.filter((p) => p.preco != null);
+	base.ultimo = da.at(-1) ?? null;
+	if (!da.length) return {
+		...base,
+		nivel: alcance < PERTO ? "critico" : "planeje",
+		melhor: lista[0] ?? null
+	};
+	if (!pago.length) return {
+		...base,
+		nivel: base.ultimo.km <= PERTO ? "agora" : "planeje"
+	};
+	const menor = Math.min(...pago.map((p) => p.preco)), melhor = pago.find((p) => p.preco <= menor + .02);
+	const chega = t.litros - melhor.km / t.consumo, cheio = t.capacidade * .97 - chega;
+	const depois = lista.filter((p) => p.preco != null && p.preco < melhor.preco - .04 && p.km > alcance && p.km - melhor.km <= (t.capacidade - folga) * t.consumo).sort((a, b) => a.km - b.km)[0] ?? null;
+	const por = Math.max(Math.min(cheio, t.capacidade * .15), Math.ceil(Math.min(cheio, depois ? (depois.km - melhor.km) / t.consumo + folga - chega : cheio) / 10) * 10);
+	const preciso = Math.min(por, Math.max(0, faltaKm / t.consumo - (t.litros - folga)));
+	return {
+		...base,
+		nivel: melhor.km <= PERTO ? "agora" : "planeje",
+		melhor,
+		por: Math.round(por / 10) * 10,
+		encher: !depois,
+		depois,
+		economia: Math.max(0, (media - melhor.preco) * preciso)
+	};
+}
+/** Preço médio que a frota vem pagando, para comparar. */
+function precoMedio(postos, hoje, padrao) {
+	const v = postos.map((p) => precoVale(p, hoje)).filter((x) => x != null);
+	return v.length ? v.reduce((a, b) => a + b, 0) / v.length : padrao;
+}
+/** gps: distância já feita na rota pela posição do celular. Sem ela, usa o último km informado. */
+function dieselDaViagem(d, v, hoje, gps) {
+	const c = d.caminhoes.find((x) => x.id === v.caminhao_id), r = d.rotas.find((x) => x.viagem_id === v.id);
+	if (!c?.tanque_litros) return "tanque";
+	const ini = v.km_inicial ?? c.km_atual, total = r ? desenho(r).total : v.km_previsto, temVolta = v.km_vazio >= v.km_previsto * .6;
+	const rodou = Math.max(0, Math.max(...d.lancamentos.filter((l) => l.viagem_id === v.id && l.km).map((l) => l.km), c.km_atual, ini) - ini);
+	const voltando = gps ? gps.voltando : v.status === "em_andamento" && temVolta && rodou > total * 1.03;
+	const feitoKm = gps ? gps.feitoKm : Math.max(0, Math.min(total, voltando ? total * 2 - rodou : rodou));
+	const t = tanque(d, c, Math.max(ini + (gps ? voltando ? total * 2 - feitoKm : feitoKm : 0), ini + rodou));
+	if (!t) return "medida";
+	if (!r) return "rota";
+	const { lista, faltaKm } = paradas(r, d.postos, hoje, feitoKm, voltando, temVolta && !voltando);
+	return planejar(t, lista, faltaKm, precoMedio(d.postos, hoje, +d.parametros.preco_diesel));
+}
 // src/dominio/avisos.ts
 const DIA = 864e5;
 const somaDias = (s, n) => new Date(Date.parse(s) + n * DIA).toISOString().slice(0, 10);
@@ -310,10 +521,11 @@ const aviso = (para, grupo, chave, titulo, corpo, link, o = {}) => ({
 	corpo,
 	link,
 	urgente: o.urgente ?? false,
-	horas: o.horas ?? 72
+	horas: o.horas ?? 72,
+	...o.mesmoAutor && { mesmoAutor: true }
 });
 /** Avisos na hora em que algo acontece. */
-function deEvento(e, d) {
+function deEvento(e, d, hoje = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })) {
 	const { placa, nome, rota } = ajuda(d), v = d.viagens.find((x) => x.id === e.ref), m = e.motorista_id;
 	switch (e.tipo) {
 		case "ligado": return [aviso("autor", "", `ligado:${e.id}`, "Notificações ligadas", "Os avisos da frota vão chegar aqui, mesmo com o app fechado.", "/", {
@@ -323,7 +535,7 @@ function deEvento(e, d) {
 		case "viagem_nova": return v && m ? [aviso(m, "viagens", `nova:${v.id}:${e.id}`, "Nova viagem", `${rota(v)}, saída ${dm(v.data_saida)}, ${placa(v.caminhao_id)}.`, "/", { urgente: true })] : [];
 		case "viagem_alterada": return v ? [aviso(v.motorista_id, "viagens", `alterada:${e.id}`, "Viagem alterada", `Agora: ${rota(v)}, saída ${dm(v.data_saida)}, ${placa(v.caminhao_id)}.`, "/", { urgente: true })] : [];
 		case "viagem_cancelada": return v && m ? [aviso(m, "viagens", `cancelada:${e.id}`, v.status === "cancelada" ? "Viagem cancelada" : "Viagem passou para outro motorista", `${rota(v)}, ${dm(v.data_saida)}, saiu da sua agenda.`, "/", { urgente: true })] : [];
-		case "viagem_iniciada": return v ? [aviso("admins", "viagens", `inicio:${v.id}`, `${placa(v.caminhao_id)} saiu para ${cidade(v.destino)}`, `${nome(v.motorista_id)} iniciou a viagem ${v.numero}.`, `/viagens?v=${v.id}`)] : [];
+		case "viagem_iniciada": return v ? [aviso("admins", "viagens", `inicio:${v.id}`, `${placa(v.caminhao_id)} saiu para ${cidade(v.destino)}`, `${nome(v.motorista_id)} iniciou a viagem ${v.numero}.`, `/viagens?v=${v.id}`), ...doDiesel(v, d, hoje)] : [];
 		case "viagem_concluida": {
 			if (!v) return [];
 			const r = analisarViagem(v, d).veredito;
@@ -349,7 +561,8 @@ function deEvento(e, d) {
 		}
 		case "gasto": {
 			const l = d.lancamentos.find((x) => x.id === e.ref);
-			return l ? doGasto(l, d) : [];
+			const vl = l && d.viagens.find((x) => x.id === l.viagem_id && x.status === "em_andamento");
+			return l ? [...doGasto(l, d, hoje), ...vl && l.km != null ? doDiesel(vl, d, hoje) : []] : [];
 		}
 	}
 	return [];
@@ -360,7 +573,29 @@ function doAcerto(e, a, v, nome) {
 	if (e.tipo === "acerto_pago") return [aviso(a.motorista_id, "dinheiro", `acertopago:${v.id}:${e.id}`, a.saldo > 0 ? "Acerto pago" : "Acerto quitado", `${rs(Math.abs(a.saldo))}, viagem para ${cidade(v.destino)}.`, "/gastos?acerto=" + v.id, { urgente: true })];
 	return a.concorda == null ? [] : [aviso("admins", "dinheiro", `acertoresp:${v.id}:${e.id}`, a.concorda ? `${nome} confirmou o acerto` : `${nome} não concordou com o acerto`, `Viagem ${v.numero}, ${cidade(v.destino)}.${a.motivo ? ` "${a.motivo}"` : ""}`, `/acertos?v=${v.id}`)];
 }
-function doGasto(l, d) {
+const l2 = (n) => rs(n) + " por litro";
+/** Avisa enquanto ainda dá para escolher o posto. Um aviso por abastecimento: só volta depois do próximo, ou se chegar à reserva. */
+function doDiesel(v, d, hoje) {
+	const p = dieselDaViagem(d, v, hoje);
+	if (typeof p === "string" || p.nivel === "ok") return [];
+	const ult = d.lancamentos.filter((l) => l.caminhao_id === v.caminhao_id && l.tipo === "combustivel").sort((a, b) => (b.km ?? 0) - (a.km ?? 0))[0]?.id ?? "0", critico = p.nivel === "critico", m = p.melhor, km = Math.round(m?.km ?? 0);
+	const titulo = critico ? "Diesel perto da reserva" : m?.preco ? `Abasteça no ${m.nome}, ${km ? `daqui a ${km} km` : "logo à frente"}` : "O diesel não dá para a viagem toda";
+	const corpo = m?.preco ? `${l2(m.preco)}, o mais barato até onde o diesel chega. Coloque perto de ${p.por} litros.` : critico ? m ? `Abasteça no próximo posto: ${m.nome}, daqui a ${km} km.` : "Abasteça no próximo posto." : `Ainda leva uns ${Math.floor(p.alcance / 10) * 10} km com folga. Abasteça antes disso.${p.lista.length ? " Veja os postos no mapa do app." : ""}`;
+	return [aviso(v.motorista_id, "diesel", `diesel:${v.id}:${ult}:${critico ? 1 : 0}`, titulo, corpo, "/", {
+		urgente: true,
+		horas: 10,
+		mesmoAutor: true
+	})];
+}
+/** Pagou caro com posto mais barato na mesma rota. Só quando a diferença pesa. */
+function pagouCaro(l, d, hoje, placa) {
+	const r = d.rotas.find((x) => x.viagem_id === l.viagem_id), preco = l.litros ? l.valor / l.litros : 0;
+	if (l.tipo !== "combustivel" || !r || !preco) return [];
+	const ps = decodifica(r.linha), b = d.postos.filter((p) => p.ativo && p.id !== l.posto_id && p.lat != null && precoVale(p, hoje) != null && onde(ps, [+p.lat, +p.lon]).foraKm <= 3).sort((x, y) => x.preco - y.preco)[0];
+	const dif = b ? preco - b.preco : 0;
+	return dif >= .15 && dif * l.litros >= 60 ? [aviso("admins", "oficina", `caro:${l.id}`, `${placa} abasteceu a ${rs(preco)}`, `No ${b.nome}, na mesma rota, a frota pagou ${rs(b.preco)}. Diferença de ${rs(dif * l.litros)} neste abastecimento.`, "/postos")] : [];
+}
+function doGasto(l, d, hoje) {
 	const { placa, nome } = ajuda(d), r = [], p = placa(l.caminhao_id), link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : "/";
 	const servico = d.servicos.find((s) => s.id === l.servico_id)?.nome, quem = d.prestadores.find((x) => x.id === l.prestador_id)?.nome;
 	const volta = l.servico_id ? retornos(d).find((x) => x.para.id === l.id) : void 0;
@@ -370,6 +605,7 @@ function doGasto(l, d) {
 	if (kml && normal && kml < normal * .8) r.push(aviso("admins", "oficina", `consumo:${l.id}`, `${p} gastou mais diesel que o normal`, `Fez ${n1(kml)} km/l no último tanque. O esperado é ${n1(normal)}.`, link));
 	const esquisito = estranhos(l, d);
 	if (esquisito.length) r.push(aviso("admins", "oficina", `estranho:${l.id}`, `${p}: confira este gasto de ${rs(l.valor)}`, `${TIPO[l.tipo]}, lançado por ${nome(l.motorista_id)}. ${esquisito.join(". ")}.`, `/pagar?g=${l.id}`));
+	r.push(...pagouCaro(l, d, hoje, p));
 	const v = d.viagens.find((x) => x.id === l.viagem_id);
 	if (v && analisarViagem(v, d).veredito === "prejuizo" && analisarViagem(v, {
 		...d,
@@ -410,7 +646,7 @@ function doDia(d, hoje) {
 	}
 	for (const v of d.viagens) if (v.status === "planejada") {
 		const n = faltam(hoje, v.data_saida);
-		if (n === 0 || n === 1) r.push(aviso(v.motorista_id, "viagens", `saida:${v.id}:${v.data_saida}:${n}`, `Viagem ${quando(n)}: ${cidade(v.destino)}`, `${placa(v.caminhao_id)}, saindo de ${cidade(v.origem)}. Ao sair, registre o km do painel.`, "/", hora));
+		if (n === 0 || n === 1) r.push(aviso(v.motorista_id, "viagens", `saida:${v.id}:${v.data_saida}:${n}`, `Viagem ${quando(n)}: ${cidade(v.destino)}`, `${placa(v.caminhao_id)}, saindo de ${cidade(v.origem)}. Ao sair, registre o km do painel.`, "/", hora), ...d.viagens.some((x) => x.caminhao_id === v.caminhao_id && x.status === "em_andamento") ? [] : doDiesel(v, d, hoje));
 		if (n < 0) {
 			r.push(aviso(v.motorista_id, "lembretes", `naosaiu:${v.id}:${v.data_saida}`, `Já saiu para ${cidade(v.destino)}?`, "Inicie a viagem no app com o km do painel.", "/", hora));
 			r.push(aviso("admins", "viagens", `naosaiu:${v.id}:${v.data_saida}`, `Viagem ${v.numero} ainda não saiu`, `${rota(v)}, prevista para ${dm(v.data_saida)}, com ${nome(v.motorista_id)}.`, `/viagens?v=${v.id}`));
@@ -582,7 +818,7 @@ async function rodar(rpc, segredo, dia, site, agora = Date.now(), buscar = fetch
 	}));
 	const novos = [];
 	const para = (a, autor) => {
-		for (const p of x.acessos) if (a.para === "autor" ? p.user_id === autor : (a.para === "admins" ? p.papel === "admin" : p.motorista_id === a.para && p.papel === "motorista") && (!autor || p.user_id !== autor)) novos.push({
+		for (const p of x.acessos) if (a.para === "autor" ? p.user_id === autor : (a.para === "admins" ? p.papel === "admin" : p.motorista_id === a.para && p.papel === "motorista") && (!autor || a.mesmoAutor || p.user_id !== autor)) novos.push({
 			...a,
 			email: p.email
 		});
@@ -594,7 +830,7 @@ async function rodar(rpc, segredo, dia, site, agora = Date.now(), buscar = fetch
 			console.error("aviso", String(e));
 		}
 	};
-	for (const e of x.eventos) tenta(() => deEvento(e, x.dados).forEach((a) => para(a, e.autor)));
+	for (const e of x.eventos) tenta(() => deEvento(e, x.dados, hojeEm(agora)).forEach((a) => para(a, e.autor)));
 	if (dia) tenta(() => doDia(x.dados, hojeEm(agora)).forEach((a) => para(a, null)));
 	await rpc("avisos_gravar", {
 		p_avisos: novos,
