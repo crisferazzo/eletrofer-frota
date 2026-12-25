@@ -109,6 +109,7 @@ const diasEntre = (a, b) => Math.max(1, Math.round((Date.parse(b) - Date.parse(a
 const consumoDe = (c, ls) => consumoReal(ls) ?? c.consumo_kml;
 const some = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
 const fretesDe = (d, viagem) => d.fretes.filter((f) => f.viagem_id === viagem);
+const arredonda = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 function analisarViagem(v, d) {
 	const doCam = d.lancamentos.filter((l) => l.caminhao_id === v.caminhao_id);
 	const cam = d.caminhoes.find((c) => c.id === v.caminhao_id);
@@ -139,6 +140,21 @@ function analisarViagem(v, d) {
 		})
 	};
 }
+/** Compras a prazo ainda não pagas, da que venceu há mais tempo para a mais distante. */
+const aPagar = (d) => d.lancamentos.filter((l) => l.vencimento && l.pago_por === "empresa" && !l.pago_em).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+/** Km por litro do último tanque: entre este abastecimento completo e o completo anterior. */
+function ultimoTanque(l, d) {
+	if (l.tipo !== "combustivel" || !l.tanque_cheio || l.km == null) return null;
+	const ls = d.lancamentos.filter((x) => x.caminhao_id === l.caminhao_id && x.tipo === "combustivel" && x.km != null && x.km <= l.km);
+	const antes = ls.filter((x) => x.tanque_cheio && x.km < l.km).sort((a, b) => b.km - a.km)[0];
+	return antes ? consumoReal(ls.filter((x) => x.km >= antes.km)) : null;
+}
+// src/dominio/analise.ts
+const maisDias = (s, n) => {
+	const d = /* @__PURE__ */ new Date(s + "T12:00:00Z");
+	d.setUTCDate(d.getUTCDate() + n);
+	return d.toISOString().slice(0, 10);
+};
 // src/dominio/oficina.ts
 const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 /**
@@ -160,12 +176,91 @@ function retornos(d) {
 	return r;
 }
 // src/dominio/tipos.ts
+const DOCUMENTOS = [
+	["licenciamento", "Licenciamento"],
+	["seguro", "Seguro"],
+	["ipva", "IPVA"],
+	["tacografo", "Tacógrafo"]
+];
 const FORMAS = [
 	["cheque", "Cheque"],
 	["pix", "Pix"],
 	["dinheiro", "Dinheiro"],
 	["carta_frete", "Carta-frete"]
 ];
+// src/dominio/dinheiro.ts
+const diasAte = (de, ate) => Math.round((Date.parse(ate) - Date.parse(de)) / 864e5);
+const fim = (v) => v.data_chegada ?? maisDias(v.data_saida, v.dias_previstos - 1);
+/** Data combinada ou, sem ela, a chegada mais o prazo do cliente. */
+const venceFrete = (f, v, c) => f.vencimento ?? maisDias(fim(v), c?.prazo_dias ?? 0);
+/** O que a empresa ainda tem para receber. Frete que o motorista recebe em mãos entra no acerto dele, não aqui. */
+function aReceber(d, hoje) {
+	const vs = new Map(d.viagens.map((v) => [v.id, v])), cs = new Map(d.clientes.map((c) => [c.id, c]));
+	return d.fretes.flatMap((f) => {
+		const v = vs.get(f.viagem_id), aberto = arredonda(f.valor - (f.recebido ?? 0));
+		if (!v || v.status === "cancelada" || f.recebido_por !== "empresa" || aberto < .01) return [];
+		const cliente = cs.get(f.cliente_id ?? "") ?? null, vence = venceFrete(f, v, cliente);
+		return [{
+			f,
+			v,
+			cliente,
+			aberto,
+			vence,
+			situacao: v.status === "concluida" || !!f.vencimento ? vence < hoje ? "atrasado" : "avencer" : "rodando"
+		}];
+	}).sort((a, b) => a.vence.localeCompare(b.vence));
+}
+const nu = (n, c = 0) => n.toLocaleString("pt-BR", {
+	minimumFractionDigits: c,
+	maximumFractionDigits: c
+});
+/** O que parece erro de digitação ou nota repetida. Vazio se está normal ou se o administrador já conferiu. */
+function estranhos(l, d) {
+	if (l.conferido) return [];
+	const r = [], c = d.caminhoes.find((x) => x.id === l.caminhao_id);
+	if (l.tipo !== "pedagio" && d.lancamentos.find((x) => x.id !== l.id && x.caminhao_id === l.caminhao_id && x.tipo === l.tipo && Math.abs(x.valor - l.valor) < .005 && x.litros === l.litros && Math.abs(diasAte(x.data, l.data)) <= 3)) r.push("Parece repetido: há outro igual, com o mesmo valor e quase a mesma data");
+	if (l.tipo === "combustivel" && l.litros && c) {
+		if (c.tanque_litros && l.litros > c.tanque_litros * 1.03) r.push(`${nu(l.litros)} litros, e o tanque leva ${nu(c.tanque_litros)}`);
+		const normal = precoDiesel(d.lancamentos.filter((x) => x.id !== l.id && x.caminhao_id === l.caminhao_id), d.parametros.preco_diesel), p = l.valor / l.litros;
+		if (p < normal * .7 || p > normal * 1.35) r.push(`R$ ${nu(p, 2)} por litro. O normal é R$ ${nu(normal, 2)}`);
+		const kml = ultimoTanque(l, d);
+		if (kml && kml > c.consumo_kml * 1.5) r.push(`Fez ${nu(kml, 1)} km/l, muito acima do normal. Pode faltar um abastecimento`);
+	}
+	return r;
+}
+/** Próxima revisão: a última registrada no cadastro ou lançada pelo motorista, mais o intervalo. */
+function revisao(d, c) {
+	if (!c.revisao_cada_km) return null;
+	const conta = new Set(d.servicos.filter((s) => s.conta_revisao).map((s) => s.id));
+	const ultima = Math.max(c.revisao_ultima_km ?? -1, ...d.oficina.filter((o) => o.caminhao_id === c.id && o.km != null && conta.has(o.servico_id)).map((o) => o.km));
+	return ultima < 0 ? null : {
+		ultima,
+		proxima: ultima + c.revisao_cada_km,
+		faltam: ultima + c.revisao_cada_km - c.km_atual
+	};
+}
+/** Tudo que vence por data: documentos do caminhão, CNH e exame toxicológico. O mais próximo primeiro. */
+function vencimentos(d) {
+	return [...d.documentos.filter((x) => d.caminhoes.some((c) => c.id === x.caminhao_id && c.ativo)).map((x) => ({
+		k: `${x.tipo}:${x.caminhao_id}`,
+		nome: DOCUMENTOS.find((t) => t[0] === x.tipo)[1],
+		de: d.caminhoes.find((c) => c.id === x.caminhao_id).placa,
+		data: x.validade,
+		motorista: null
+	})), ...d.motoristas.filter((m) => m.ativo).flatMap((m) => [...m.cnh_validade ? [{
+		k: "cnh:" + m.id,
+		nome: "CNH",
+		de: m.nome,
+		data: m.cnh_validade,
+		motorista: m.id
+	}] : [], ...m.toxicologico_validade ? [{
+		k: "tox:" + m.id,
+		nome: "Exame toxicológico",
+		de: m.nome,
+		data: m.toxicologico_validade,
+		motorista: m.id
+	}] : []])].sort((a, b) => a.data.localeCompare(b.data));
+}
 // src/dominio/avisos.ts
 const DIA = 864e5;
 const somaDias = (s, n) => new Date(Date.parse(s) + n * DIA).toISOString().slice(0, 10);
@@ -217,13 +312,6 @@ const aviso = (para, grupo, chave, titulo, corpo, link, o = {}) => ({
 	urgente: o.urgente ?? false,
 	horas: o.horas ?? 72
 });
-/** Km por litro do último tanque: entre este abastecimento completo e o completo anterior. */
-function ultimoTanque(l, d) {
-	if (l.tipo !== "combustivel" || !l.tanque_cheio || l.km == null) return null;
-	const ls = d.lancamentos.filter((x) => x.caminhao_id === l.caminhao_id && x.tipo === "combustivel" && x.km != null && x.km <= l.km);
-	const antes = ls.filter((x) => x.tanque_cheio && x.km < l.km).sort((a, b) => b.km - a.km)[0];
-	return antes ? consumoReal(ls.filter((x) => x.km >= antes.km)) : null;
-}
 /** Avisos na hora em que algo acontece. */
 function deEvento(e, d) {
 	const { placa, nome, rota } = ajuda(d), v = d.viagens.find((x) => x.id === e.ref), m = e.motorista_id;
@@ -253,12 +341,24 @@ function deEvento(e, d) {
 			const a = d.atribuicoes.find((x) => x.id === e.ref && !x.fim), c = a && d.caminhoes.find((x) => x.id === a.caminhao_id);
 			return a && c ? [aviso(a.motorista_id, "viagens", `cam:${a.id}`, `Seu caminhão agora é o ${c.placa}`, `${c.modelo}. Lance os gastos dele pelo app.`, "/", { urgente: true })] : [];
 		}
+		case "acerto":
+		case "acerto_pago":
+		case "acerto_resposta": {
+			const a = d.acertos.find((x) => x.viagem_id === e.ref);
+			return a && v ? doAcerto(e, a, v, nome(a.motorista_id)) : [];
+		}
 		case "gasto": {
 			const l = d.lancamentos.find((x) => x.id === e.ref);
 			return l ? doGasto(l, d) : [];
 		}
 	}
 	return [];
+}
+function doAcerto(e, a, v, nome) {
+	const conta = a.saldo > 0 ? `Você recebe ${rs(a.saldo)}` : a.saldo < 0 ? `Você devolve ${rs(-a.saldo)}` : "Nada a pagar nem a receber";
+	if (e.tipo === "acerto") return [aviso(a.motorista_id, "dinheiro", `acerto:${v.id}:${e.id}`, `Acerto da viagem para ${cidade(v.destino)}`, `${conta}. Confira e confirme no app.`, "/gastos?acerto=" + v.id, { urgente: true })];
+	if (e.tipo === "acerto_pago") return [aviso(a.motorista_id, "dinheiro", `acertopago:${v.id}:${e.id}`, a.saldo > 0 ? "Acerto pago" : "Acerto quitado", `${rs(Math.abs(a.saldo))}, viagem para ${cidade(v.destino)}.`, "/gastos?acerto=" + v.id, { urgente: true })];
+	return a.concorda == null ? [] : [aviso("admins", "dinheiro", `acertoresp:${v.id}:${e.id}`, a.concorda ? `${nome} confirmou o acerto` : `${nome} não concordou com o acerto`, `Viagem ${v.numero}, ${cidade(v.destino)}.${a.motivo ? ` "${a.motivo}"` : ""}`, `/acertos?v=${v.id}`)];
 }
 function doGasto(l, d) {
 	const { placa, nome } = ajuda(d), r = [], p = placa(l.caminhao_id), link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : "/";
@@ -268,6 +368,8 @@ function doGasto(l, d) {
 	else if (l.tipo === "mecanica" || l.tipo === "pneus" || l.tipo === "outros") r.push(aviso("admins", "oficina", `gasto:${l.id}`, `${p}: ${servico ?? TIPO[l.tipo]}, ${rs(l.valor)}`, `Lançado por ${nome(l.motorista_id)}${quem ? `, feito por ${quem}` : ""}${l.descricao ? `. ${l.descricao}` : ""}.`, link));
 	const kml = ultimoTanque(l, d), normal = d.caminhoes.find((c) => c.id === l.caminhao_id)?.consumo_kml;
 	if (kml && normal && kml < normal * .8) r.push(aviso("admins", "oficina", `consumo:${l.id}`, `${p} gastou mais diesel que o normal`, `Fez ${n1(kml)} km/l no último tanque. O esperado é ${n1(normal)}.`, link));
+	const esquisito = estranhos(l, d);
+	if (esquisito.length) r.push(aviso("admins", "oficina", `estranho:${l.id}`, `${p}: confira este gasto de ${rs(l.valor)}`, `${TIPO[l.tipo]}, lançado por ${nome(l.motorista_id)}. ${esquisito.join(". ")}.`, `/pagar?g=${l.id}`));
 	const v = d.viagens.find((x) => x.id === l.viagem_id);
 	if (v && analisarViagem(v, d).veredito === "prejuizo" && analisarViagem(v, {
 		...d,
@@ -279,19 +381,32 @@ function doGasto(l, d) {
 function doDia(d, hoje) {
 	const { placa, nome, rota } = ajuda(d), r = [], hora = { horas: 20 };
 	const etapa = (n, ...xs) => xs.find((x) => n <= x);
-	for (const l of d.lancamentos) if (l.vencimento) {
-		const n = faltam(hoje, l.vencimento), e = etapa(n, 0, 3);
-		if (n >= 0 && e != null) r.push(aviso("admins", "dinheiro", `conta:${l.id}:${l.vencimento}:${e}`, `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${TIPO[l.tipo]}, ${placa(l.caminhao_id)}.`, l.viagem_id ? `/viagens?v=${l.viagem_id}` : "/", hora));
+	for (const l of aPagar(d)) {
+		const n = faltam(hoje, l.vencimento), e = n < 0 ? -1 : etapa(n, 0, 3);
+		if (n >= -30 && e != null) r.push(aviso("admins", "dinheiro", `conta:${l.id}:${l.vencimento}:${e}`, n < 0 ? `Conta venceu em ${dm(l.vencimento)}` : `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${l.descricao || TIPO[l.tipo]}, ${placa(l.caminhao_id)}. ${n < 0 ? "Se já pagou, marque como paga." : ""}`.trim(), "/pagar", hora));
+	}
+	for (const x of aReceber(d, hoje)) if (x.situacao === "atrasado") {
+		const n = -faltam(hoje, x.vence), e = [
+			30,
+			15,
+			7,
+			1
+		].find((y) => n >= y);
+		if (n <= 90 && e) r.push(aviso("admins", "dinheiro", `receber:${x.f.id}:${x.vence}:${e}`, `Frete não recebido: ${rs(x.aberto)}`, `${x.cliente?.nome ?? `Viagem ${x.v.numero}, ${cidade(x.v.destino)}`}. Venceu em ${dm(x.vence)}${n > 1 ? `, há ${n} dias` : ""}.`, "/dinheiro", hora));
+	}
+	for (const c of d.caminhoes) if (c.ativo) {
+		const x = revisao(d, c);
+		if (x && x.faltam <= 1e3) r.push(aviso("admins", "oficina", `revisao:${c.id}:${x.proxima}:${x.faltam <= 0 ? 0 : 1e3}`, x.faltam <= 0 ? `${c.placa} passou da revisão` : `${c.placa}: revisão em ${x.faltam.toLocaleString("pt-BR")} km`, `Prevista para ${x.proxima.toLocaleString("pt-BR")} km.`, "/frota"));
 	}
 	for (const f of d.financiamentos) {
 		const s = situacao(f, somaDias(hoje, -1)), n = s.proximo ? faltam(hoje, s.proximo) : 99, e = etapa(n, 0, 3);
 		if (e != null) r.push(aviso("admins", "dinheiro", `parcela:${f.caminhao_id}:${s.proximo}:${e}`, `Parcela do ${placa(f.caminhao_id)} vence ${quando(n)}`, `Parcela ${s.pagas + 1} de ${s.total}.`, "/frota", hora));
 	}
-	for (const m of d.motoristas) if (m.ativo && m.cnh_validade) {
-		const n = faltam(hoje, m.cnh_validade), e = n < 0 ? -1 : etapa(n, 7, 30), t = n < 0 ? "venceu" : `vence ${quando(n)}`;
+	for (const x of vencimentos(d)) {
+		const n = faltam(hoje, x.data), e = n < 0 ? -1 : etapa(n, 7, 30), t = n < 0 ? "venceu" : `vence ${quando(n)}`;
 		if (e == null) continue;
-		r.push(aviso("admins", "documentos", `cnh:${m.id}:${m.cnh_validade}:${e}`, `CNH de ${m.nome} ${t}`, `Validade: ${dm(m.cnh_validade)} de ${m.cnh_validade.slice(0, 4)}.`, "/motoristas"));
-		r.push(aviso(m.id, "documentos", `cnh:${m.id}:${m.cnh_validade}:${e}`, `Sua CNH ${t}`, "Renove e avise o administrador para atualizar o cadastro.", "/"));
+		r.push(aviso("admins", "documentos", `${x.k}:${x.data}:${e}`, x.motorista ? `${x.nome} de ${x.de} ${t}` : `${x.nome} do ${x.de} ${t}`, `Validade: ${dm(x.data)} de ${x.data.slice(0, 4)}.`, x.motorista ? "/motoristas" : "/frota"));
+		if (x.motorista) r.push(aviso(x.motorista, "documentos", `${x.k}:${x.data}:${e}`, `${x.nome === "CNH" ? "Sua CNH" : "Seu exame toxicológico"} ${t}`, "Renove e avise o administrador para atualizar o cadastro.", "/"));
 	}
 	for (const v of d.viagens) if (v.status === "planejada") {
 		const n = faltam(hoje, v.data_saida);
