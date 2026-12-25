@@ -91,6 +91,6 @@ describe('viagem', () => {
   })
 })
 it('rotas: ordena por custo e põe pedágio desconhecido no fim', () => {
-  const r = (nome: string, km: number, pedagio: number | null) => ({ nome, km, minutos: 1, pedagio, temPedagio: pedagio !== 0, caminhao: false })
+  const r = (nome: string, km: number, pedagio: number | null) => ({ nome, km, minutos: 1, pedagio, temPedagio: pedagio !== 0, vias: '', kmPedagio: 0, kmTerra: 0, linha: '' })
   expect(compararRotas([r('rapida', 400, 500), r('incerta', 100, null), r('livre', 500, 0)], 2.5, 6).map(x => x.nome)).toEqual(['livre', 'rapida', 'incerta'])
 })

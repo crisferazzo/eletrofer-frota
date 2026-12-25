@@ -4,7 +4,7 @@ import type { Dados, Viagem } from './tipos'
 
 const v = (id: string, saida: string, chegada: string, km: number, x: Partial<Viagem> = {}): Viagem => ({ id, numero: 1, caminhao_id: 'c', motorista_id: 'm', origem: 'A', destino: 'B', carga: null, status: 'concluida', data_saida: saida, data_chegada: chegada, dias_previstos: 1, km_previsto: km / 2, km_vazio: km / 2, pedagio_previsto: 0, km_inicial: 1000, km_final: 1000 + km, ...x })
 const dados = (): Dados => ({
-  motoristas: [], acessos: [], prestadores: [], servicos: [], oficina: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, clientes: [], documentos: [], acertos: [], motoristaCustos: [{ motorista_id: 'm', salario_mensal: 2640, encargos_pct: 0, comissao_pct: 0, diaria: 0 }],
+  motoristas: [], acessos: [], prestadores: [], servicos: [], oficina: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, rotas: [], postos: [], clientes: [], documentos: [], acertos: [], motoristaCustos: [{ motorista_id: 'm', salario_mensal: 2640, encargos_pct: 0, comissao_pct: 0, diaria: 0 }],
   caminhoes: [{ id: 'c', placa: 'AAA1A11', modelo: 'X', ano: 2020, eixos: 5, km_atual: 0, consumo_kml: 2, altura_m: null, largura_m: null, comprimento_m: null, peso_kg: null, ativo: true }],
   caminhaoCustos: [{ caminhao_id: 'c', ipva_anual: 2640, seguro_anual: 0, outros_anual: 0, pneus_valor_jogo: 0, pneus_vida_km: 100000, manutencao_km: 1 }], financiamentos: [],
   atribuicoes: [{ id: 'a', caminhao_id: 'c', motorista_id: 'm', inicio: '2026-01-01', fim: null }], lancamentos: [], parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 20 },

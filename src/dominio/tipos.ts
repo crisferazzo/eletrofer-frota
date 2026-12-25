@@ -1,3 +1,4 @@
+import type { Cabine, Carroceria } from './veiculo'
 export type Papel = 'admin' | 'motorista'
 export type StatusViagem = 'planejada' | 'em_andamento' | 'concluida' | 'cancelada'
 export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'outros'
@@ -7,6 +8,10 @@ export interface MotoristaCustos { motorista_id: string; salario_mensal: number;
 export interface Caminhao {
   id: string; placa: string; modelo: string; ano: number | null; eixos: number; km_atual: number; consumo_kml: number
   altura_m: number | null; largura_m: number | null; comprimento_m: number | null; peso_kg: number | null; ativo: boolean
+  /** Só para o desenho. Sem cabine escolhida, ela sai do nome do modelo. */
+  cor?: string | null; carroceria?: Carroceria | null; cabine?: Cabine | null
+  /** O que o motorista leu no marcador: litros naquele km. */
+  medidor_km?: number | null; medidor_litros?: number | null; medidor_em?: string | null
   tanque_litros?: number | null; revisao_cada_km?: number | null; revisao_ultima_km?: number | null
 }
 export interface CaminhaoCustos { caminhao_id: string; ipva_anual: number; seguro_anual: number; outros_anual: number; pneus_valor_jogo: number; pneus_vida_km: number; manutencao_km: number }
@@ -21,7 +26,7 @@ export interface Viagem {
 export interface Lancamento {
   id: string; caminhao_id: string; motorista_id: string | null; viagem_id: string | null; tipo: TipoLancamento; data: string
   valor: number; litros: number | null; km: number | null; tanque_cheio: boolean; descricao: string | null; comprovante: string | null
-  prestador_id?: string | null; servico_id?: string | null
+  prestador_id?: string | null; servico_id?: string | null; posto_id?: string | null
   /** Quem tirou do bolso. vencimento: compra a prazo, só quando a empresa paga. */
   pago_por: Pagador; vencimento: string | null
   /** pago_em: conta a prazo já paga. conferido: o administrador já olhou o que parecia estranho. */
@@ -71,11 +76,24 @@ export interface Dados {
   motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]
   atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; cargas: Carga[]; adiantamentos: Adiantamento[]; lancamentos: Lancamento[]; acessos: Acesso[]; prestadores: Prestador[]; servicos: Servico[]; oficina: FeitoOficina[]; parametros: Parametros
   clientes: Cliente[]; documentos: Documento[]; acertos: AcertoFechado[]
+  /** Só das viagens abertas. */
+  rotas: RotaViagem[]
+  postos: Posto[]
   avisos: Aviso[]; avisosOff: string[]; chavePush: string | null
   /** Falso só no primeiro acesso da pessoa. */
   guiaVisto: boolean
 }
 export interface Sessao { papel: Papel; motorista_id: string | null; email: string; userId: string; nome?: string; foto?: string }
+/** vias: rodovias principais. pedagio nulo = há praças, mas ninguém lançou o valor ainda. linha: desenho codificado. */
 export interface OpcaoRota {
-  nome: string; km: number; minutos: number; pedagio: number | null; temPedagio: boolean; caminhao: boolean
+  nome: string; vias: string; km: number; minutos: number; temPedagio: boolean; kmPedagio: number; kmTerra: number; pedagio: number | null; linha: string
 }
+/** de e para: como o serviço entendeu o que foi digitado. */
+export interface ConsultaRota { de: string; para: string; rotas: OpcaoRota[]; semMedidas: boolean }
+/** A rota que ficou valendo para a viagem. */
+export interface RotaViagem { viagem_id: string; nome: string; km: number; minutos: number; tem_pedagio: boolean; linha: string; postos?: PostoMapa[] }
+/** Posto que existe no mapa, sem preço: nome, latitude, longitude. */
+export type PostoMapa = [nome: string, lat: number, lon: number]
+/** Posto onde a frota já abasteceu. preco: por litro, o último lançado; em: quando; n: quantas vezes. */
+export interface Posto { id: string; nome: string; lat: number | null; lon: number | null; ativo: boolean; preco: number | null; em: string | null; n: number }
+export type PostoNovo = Pick<Posto, 'id' | 'nome' | 'lat' | 'lon'>
