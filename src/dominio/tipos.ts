@@ -1,0 +1,38 @@
+export type Papel = 'admin' | 'motorista'
+export type StatusViagem = 'planejada' | 'em_andamento' | 'concluida' | 'cancelada'
+export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'outros'
+
+export interface Motorista { id: string; nome: string; telefone: string | null; cnh_categoria: string | null; cnh_validade: string | null; ativo: boolean }
+export interface MotoristaCustos { motorista_id: string; salario_mensal: number; encargos_pct: number; comissao_pct: number; diaria: number }
+export interface Caminhao {
+  id: string; placa: string; modelo: string; ano: number | null; eixos: number; km_atual: number; consumo_kml: number
+  altura_m: number | null; largura_m: number | null; comprimento_m: number | null; peso_kg: number | null; ativo: boolean
+}
+export interface CaminhaoCustos { caminhao_id: string; ipva_anual: number; seguro_anual: number; outros_anual: number; pneus_valor_jogo: number; pneus_vida_km: number; manutencao_km: number }
+/** parcelas_pagas e parcelas_restantes valem até proximo_vencimento; depois avançam sozinhas, uma por mês. */
+export interface Financiamento { caminhao_id: string; valor_total: number; parcelas_pagas: number; parcelas_restantes: number; proximo_vencimento: string }
+export interface Atribuicao { id: string; caminhao_id: string; motorista_id: string; inicio: string; fim: string | null }
+export interface Viagem {
+  id: string; numero: number; caminhao_id: string; motorista_id: string; origem: string; destino: string; carga: string | null
+  status: StatusViagem; data_saida: string; data_chegada: string | null; dias_previstos: number
+  km_previsto: number; km_vazio: number; pedagio_previsto: number; km_inicial: number | null; km_final: number | null
+}
+export interface Lancamento {
+  id: string; caminhao_id: string; motorista_id: string | null; viagem_id: string | null; tipo: TipoLancamento; data: string
+  valor: number; litros: number | null; km: number | null; tanque_cheio: boolean; descricao: string | null; comprovante: string | null
+  pendente?: boolean
+}
+export interface Parametros { dias_operacao_ano: number; preco_diesel: number; margem_alvo_pct: number }
+export interface Acesso { email: string; papel: Papel; motorista_id: string | null; ativo: boolean }
+export const FORMAS = [['cheque', 'Cheque'], ['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['carta_frete', 'Carta-frete']] as const
+export type FormaPagamento = (typeof FORMAS)[number][0]
+export interface Frete { viagem_id: string; valor: number; forma_pagamento: FormaPagamento | null }
+
+export interface Dados {
+  motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]
+  atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; lancamentos: Lancamento[]; acessos: Acesso[]; parametros: Parametros
+}
+export interface Sessao { papel: Papel; motorista_id: string | null; email: string; userId: string }
+export interface OpcaoRota {
+  nome: string; km: number; minutos: number; pedagio: number | null; temPedagio: boolean; caminhao: boolean
+}

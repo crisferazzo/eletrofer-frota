@@ -1,0 +1,142 @@
+import type { Caminhao, CaminhaoCustos, Dados, Financiamento, Lancamento, MotoristaCustos, OpcaoRota, Parametros, Viagem } from './tipos'
+
+/** Grupos de custo, na ordem fixa em que aparecem em todas as telas. */
+export const GRUPOS = [
+  ['combustivel', 'Combustível'], ['pedagio', 'Pedágio e despesas'], ['motorista', 'Motorista'],
+  ['manutencao', 'Pneus e mecânica'], ['fixos', 'IPVA, seguro e fixos'], ['financiamento', 'Financiamento'],
+] as const
+export type Grupo = (typeof GRUPOS)[number][0]
+export type Veredito = 'compensou' | 'limite' | 'prejuizo'
+
+export interface EntradaCusto {
+  km: number; kmVazio: number; dias: number; pedagioDespesas: number; frete: number | null
+  consumo: number; precoDiesel: number; caminhao: CaminhaoCustos; motorista: MotoristaCustos; parametros: Parametros
+  /** Parcela mensal do financiamento vigente na data da viagem; 0 se não houver. */
+  parcelaMes: number
+}
+export interface Resultado {
+  grupos: Record<Grupo, number>; km: number; total: number; custoKm: number
+  frete: number | null; lucro: number; margem: number; veredito: Veredito | null
+  freteMinimo: number; freteAlvo: number
+}
+
+export const semCustoCaminhao = (id = ''): CaminhaoCustos => ({ caminhao_id: id, ipva_anual: 0, seguro_anual: 0, outros_anual: 0, pneus_valor_jogo: 0, pneus_vida_km: 100000, manutencao_km: 0 })
+export const semCustoMotorista = (id = ''): MotoristaCustos => ({ motorista_id: id, salario_mensal: 0, encargos_pct: 0, comissao_pct: 0, diaria: 0 })
+
+export const provisaoKm = (c: CaminhaoCustos) => c.pneus_valor_jogo / c.pneus_vida_km + c.manutencao_km
+
+/**
+ * Custo completo de um frete.
+ * - Combustível: km / consumo x preço. Não usa os abastecimentos da viagem: o tanque não começa nem termina com ela.
+ * - Pneus e mecânica: provisão por km. A nota da oficina não entra aqui (contaria duas vezes); ela aparece em previsto x realizado.
+ * - Fixos, salário e financiamento: valor anual dividido pelos dias de operação do ano.
+ */
+export function calcular(e: EntradaCusto): Resultado {
+  const km = e.km + e.kmVazio
+  const p = e.parametros
+  const c = e.caminhao, m = e.motorista
+  const comissao = m.comissao_pct / 100
+  const grupos: Record<Grupo, number> = {
+    combustivel: (km / e.consumo) * e.precoDiesel,
+    pedagio: e.pedagioDespesas,
+    motorista: ((m.salario_mensal * (1 + m.encargos_pct / 100) * 12) / p.dias_operacao_ano + m.diaria) * e.dias,
+    manutencao: km * provisaoKm(c),
+    fixos: ((c.ipva_anual + c.seguro_anual + c.outros_anual) / p.dias_operacao_ano) * e.dias,
+    financiamento: ((e.parcelaMes * 12) / p.dias_operacao_ano) * e.dias,
+  }
+  const base = Object.values(grupos).reduce((a, b) => a + b, 0)
+  grupos.motorista += (e.frete ?? 0) * comissao
+  const total = base + (e.frete ?? 0) * comissao
+  const alvo = p.margem_alvo_pct / 100
+  const lucro = (e.frete ?? 0) - total
+  const margem = e.frete ? lucro / e.frete : 0
+  const veredito = e.frete == null ? null : lucro < 0 ? 'prejuizo' : margem < alvo ? 'limite' : 'compensou'
+  return {
+    grupos, km, total, custoKm: km ? total / km : 0, frete: e.frete, lucro, margem, veredito,
+    freteMinimo: base / (1 - comissao), freteAlvo: base / Math.max(0.01, 1 - comissao - alvo),
+  }
+}
+
+const mesDe = (s: string) => { const [a, m] = s.split('-').map(Number); return a * 12 + m - 1 }
+/** Soma meses mantendo o dia; 31 vira o último dia dos meses curtos. */
+export function somaMeses(s: string, n: number): string {
+  const alvo = mesDe(s) + n, a = Math.floor(alvo / 12), m = alvo % 12
+  const dia = Math.min(Number(s.slice(8)), new Date(Date.UTC(a, m + 1, 0)).getUTCDate())
+  return `${a}-${String(m + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
+}
+export const valorParcela = (f: Financiamento) => f.valor_total / (f.parcelas_pagas + f.parcelas_restantes)
+
+/** Posição do financiamento em uma data, contando cada parcela como paga no vencimento. */
+export function situacao(f: Financiamento, em: string) {
+  let n = Math.max(0, mesDe(em) - mesDe(f.proximo_vencimento))
+  if (somaMeses(f.proximo_vencimento, n) <= em) n++
+  n = Math.min(n, f.parcelas_restantes)
+  const pagas = f.parcelas_pagas + n, restantes = f.parcelas_restantes - n, parcela = valorParcela(f)
+  return { parcela, pagas, restantes, total: pagas + restantes, saldo: restantes * parcela, proximo: restantes ? somaMeses(f.proximo_vencimento, n) : null }
+}
+/** Parcela que pesa sobre uma viagem: vale do mês da primeira ao mês da última parcela. */
+export function parcelaNoMes(f: Financiamento | undefined, data: string): number {
+  if (!f) return 0
+  const k = mesDe(data) - mesDe(f.proximo_vencimento)
+  return k >= -f.parcelas_pagas && k < f.parcelas_restantes ? valorParcela(f) : 0
+}
+
+/** Consumo real entre o primeiro e o último tanque cheio; null se não houver dois registros confiáveis. */
+export function consumoReal(ls: Lancamento[]): number | null {
+  const a = ls.filter(l => l.tipo === 'combustivel' && l.km != null && l.litros).sort((x, y) => x.km! - y.km!)
+  const i = a.findIndex(l => l.tanque_cheio)
+  const f = a.findLastIndex(l => l.tanque_cheio)
+  if (i < 0 || f <= i) return null
+  const litros = a.slice(i + 1, f + 1).reduce((s, l) => s + l.litros!, 0)
+  const r = (a[f].km! - a[i].km!) / litros
+  return r >= 0.8 && r <= 15 ? r : null // fora disso é erro de digitação
+}
+
+/** Preço médio pago nos últimos 5 abastecimentos do caminhão até a data. */
+export function precoDiesel(ls: Lancamento[], padrao: number, ate = '9999'): number {
+  const a = ls.filter(l => l.tipo === 'combustivel' && l.litros && l.data <= ate).sort((x, y) => y.data.localeCompare(x.data)).slice(0, 5)
+  const lit = a.reduce((s, l) => s + l.litros!, 0)
+  return lit ? a.reduce((s, l) => s + l.valor, 0) / lit : padrao
+}
+
+export const diasEntre = (a: string, b: string) => Math.max(1, Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1)
+export const consumoDe = (c: Caminhao, ls: Lancamento[]) => consumoReal(ls) ?? c.consumo_kml
+
+export interface AnaliseViagem extends Resultado { viagem: Viagem; pedagioEstimado: boolean }
+
+export function analisarViagem(v: Viagem, d: Dados): AnaliseViagem {
+  const doCam = d.lancamentos.filter(l => l.caminhao_id === v.caminhao_id)
+  const cam = d.caminhoes.find(c => c.id === v.caminhao_id)!
+  const daViagem = doCam.filter(l => l.viagem_id === v.id)
+  const soma = (t: string) => daViagem.filter(l => l.tipo === t).reduce((s, l) => s + l.valor, 0)
+  const pedagioReal = soma('pedagio')
+  const fim = v.status === 'concluida'
+  // Em andamento ainda falta pedágio; concluída sem nenhum lançado usa o previsto e avisa.
+  const pedagioEstimado = fim ? pedagioReal === 0 && v.pedagio_previsto > 0 : pedagioReal < v.pedagio_previsto
+  const pedagio = pedagioEstimado ? v.pedagio_previsto : pedagioReal
+  const rodado = fim && v.km_final != null && v.km_inicial != null ? v.km_final - v.km_inicial : null
+  return {
+    viagem: v, pedagioEstimado,
+    ...calcular({
+      // o hodômetro cobre o que rodou de fato; o vazio previsto só soma quando ainda não há leitura
+      km: rodado ?? v.km_previsto, kmVazio: rodado == null ? v.km_vazio : 0,
+      dias: fim && v.data_chegada ? diasEntre(v.data_saida, v.data_chegada) : v.dias_previstos,
+      pedagioDespesas: pedagio + soma('outros'),
+      frete: d.fretes.find(f => f.viagem_id === v.id)?.valor ?? null,
+      consumo: consumoDe(cam, doCam), precoDiesel: precoDiesel(doCam, d.parametros.preco_diesel, v.data_chegada ?? undefined),
+      caminhao: d.caminhaoCustos.find(c => c.caminhao_id === cam.id) ?? semCustoCaminhao(),
+      motorista: d.motoristaCustos.find(m => m.motorista_id === v.motorista_id) ?? semCustoMotorista(),
+      parametros: d.parametros,
+      parcelaMes: parcelaNoMes(d.financiamentos.find(f => f.caminhao_id === cam.id), v.data_saida),
+    }),
+  }
+}
+
+/** Ordena rotas pelo que custam (diesel + pedágio), não pelo tempo. Pedágio desconhecido vai para o fim. */
+export function compararRotas(rs: OpcaoRota[], consumo: number, diesel: number) {
+  return rs.map(r => {
+    const combustivel = (r.km / consumo) * diesel
+    const incerto = r.temPedagio && r.pedagio == null
+    return { ...r, combustivel, incerto, custo: combustivel + (r.pedagio ?? 0) }
+  }).sort((a, b) => +a.incerto - +b.incerto || a.custo - b.custo)
+}
