@@ -1,5 +1,5 @@
 // Gerado por "npm run funcao" a partir de servidor/ e src/dominio/. Não edite aqui.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 // src/dominio/rota.ts
 /** Polilinha codificada com 5 casas, o formato que a openrouteservice e a TomTom usam. */
 function codifica(ps) {
@@ -410,6 +410,12 @@ const json = (b, status = 200) => new Response(JSON.stringify(b), {
 	}
 });
 const texto = (x) => typeof x === "string" && x.trim().length > 2 && x.length < 160;
+/** Cota por pessoa e por dia, contada no banco: uma conta sozinha não gasta o plano gratuito da frota inteira. */
+const podeUsar = async (sb, acao) => {
+	const { data, error } = await sb.rpc("usar_rotas", { p_acao: acao });
+	if (error) throw new Error("usar_rotas: " + error.message);
+	if (data !== true) throw new Aviso("Você chegou ao limite de consultas de hoje. Tente de novo amanhã.", 429);
+};
 const linhaBoa = (x) => typeof x === "string" && x.length >= 4 && x.length <= 24e3;
 Deno.serve(async (req) => {
 	if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -424,7 +430,9 @@ Deno.serve(async (req) => {
 			const { data: papel } = await sb.rpc("meu_acesso"), chave = Deno.env.get("ORS_API_KEY")?.trim();
 			if (!papel?.length) return json({ erro: "Sem acesso." }, 403);
 			if (!linhaBoa(x.linha)) return json({ erro: "Rota inválida." }, 400);
-			return json({ postos: chave ? await postosDoMapa(x.linha, chave) : [] });
+			if (!chave) return json({ postos: [] });
+			await podeUsar(sb, "postos");
+			return json({ postos: await postosDoMapa(x.linha, chave) });
 		}
 		const { data: c } = await sb.from("caminhoes").select("altura_m,largura_m,comprimento_m,peso_kg").eq("id", String(x.caminhao_id ?? "")).maybeSingle();
 		if (!c) return json({ erro: "Caminhão não encontrado para o seu acesso." }, 403);
@@ -433,6 +441,7 @@ Deno.serve(async (req) => {
 			if (!chave) return json({ ligado: false });
 			const pos = Array.isArray(x.pos) && x.pos.length === 2 && x.pos.every(Number.isFinite) ? x.pos : null;
 			if (!linhaBoa(x.linha)) return json({ erro: "Rota inválida." }, 400);
+			await podeUsar(sb, "alertas");
 			return json({
 				ligado: true,
 				...await verTransito(x.linha, pos, c, chave)
@@ -441,6 +450,7 @@ Deno.serve(async (req) => {
 		const chave = Deno.env.get("ORS_API_KEY")?.trim();
 		if (!chave) return json({ erro: "As rotas ainda não foram ligadas. Falta a chave da openrouteservice." }, 503);
 		if (!texto(x.origem) || !texto(x.destino)) return json({ erro: "Informe a saída e o destino." }, 400);
+		await podeUsar(sb, "rotas");
 		return json(await calcularRotas(x.origem, x.destino, c, chave));
 	} catch (e) {
 		if (e instanceof Aviso) return json({ erro: e.message }, e.status);
