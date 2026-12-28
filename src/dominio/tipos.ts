@@ -1,5 +1,6 @@
 import type { Cabine, Carroceria } from './veiculo'
-export type Papel = 'admin' | 'motorista'
+export type Papel = 'admin' | 'atendimento' | 'motorista'
+export const PAPEIS: Record<Papel, string> = { admin: 'Administrador', atendimento: 'Atendimento', motorista: 'Motorista' }
 export type StatusViagem = 'planejada' | 'em_andamento' | 'concluida' | 'cancelada'
 export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'outros'
 

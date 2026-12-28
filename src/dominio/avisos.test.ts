@@ -51,9 +51,9 @@ it('contas, parcelas e CNH avisam em etapas; dia sem rodar não perde a etapa', 
 it('acompanha a viagem: véspera, dia, não saiu, passou do prazo, sem gastos e sem frete', () => {
   const dia = (o: Partial<Viagem>, mais: Partial<Dados> = {}) => doDia(base({ viagens: [v(o)], ...mais }), H)
   expect(titulos(dia({ data_saida: '2026-12-29' }), 'm1')).toEqual(['Viagem amanhã: Santos']); expect(titulos(dia({}), 'm1')).toEqual(['Viagem hoje: Santos']); expect(dia({ data_saida: '2026-12-30' })).toEqual([])
-  expect(dia({ data_saida: '2026-12-27' }).map(x => x.titulo)).toEqual(['Já saiu para Santos?', 'Viagem 7 ainda não saiu'])
+  expect(dia({ data_saida: '2026-12-27' }).map(x => x.titulo)).toEqual(['Já saiu para Santos?', 'Viagem 7 ainda não saiu', 'Viagem 7 ainda não saiu']) // motorista, administradores e atendimento
   expect(dia({ status: 'em_andamento', data_saida: '2026-12-27' })).toEqual([]) // volta prevista para hoje: ainda está no prazo
-  expect(dia({ status: 'em_andamento', data_saida: '2026-12-26' }).map(x => x.titulo)).toEqual(['Já voltou de Santos?', 'Viagem 7 passou do prazo'])
+  expect(dia({ status: 'em_andamento', data_saida: '2026-12-26' }).map(x => x.titulo)).toEqual(['Já voltou de Santos?', 'Viagem 7 passou do prazo', 'Viagem 7 passou do prazo'])
   const longa = { status: 'em_andamento' as const, data_saida: '2026-12-24', dias_previstos: 9 }
   expect(titulos(dia(longa), 'm1')).toEqual(['Algum gasto para lançar?']); expect(dia(longa, { lancamentos: [l({ viagem_id: 'v1', data: '2026-12-27' })] })).toEqual([])
   expect(titulos(dia({ ...fim, status: 'cancelada' }), 'admins')).toEqual([])
