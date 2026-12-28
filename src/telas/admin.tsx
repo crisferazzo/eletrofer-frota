@@ -15,6 +15,7 @@ import { Oficinas } from './oficina'
 import { CABINES, CARROCERIAS, CORES, nomeCor, type Cabine, type Carroceria } from '../dominio/veiculo'
 import { Foto, Gira, Veiculo } from '../veiculo'
 import { EscolheIcones } from '../icones3d'
+import { docValido, formataDoc, limpaDoc } from '../dominio/ficha'
 import { zap } from '../pdf'
 import { useSegurar } from '../segurar'
 import { Lateral, Tabela, useLargo } from '../web'
@@ -146,12 +147,18 @@ function Equipe({ papel, titulo, texto, incluir, dica, gente }: { papel: 'admin'
     <ul className="gente">{eles.map(({ a, sou, nome, foto, falta }) => <li key={a.email} className={a.ativo ? undefined : 'fora'}><Avatar nome={nome} foto={foto} key={foto} /><div><b>{nome}{sou && <i>Você</i>}</b><small>{a.email.split('@')[0]}<wbr />@{a.email.split('@')[1]}</small>{(!a.ativo || falta) && <small>{a.ativo ? 'Ainda não entrou no app' : 'Sem acesso'}</small>}</div>{!sou && <button type="button" className="bt txt" aria-label={`${a.ativo ? 'Remover' : 'Devolver'} acesso de ${nome}`} onClick={() => vai(() => fazer(() => api.salvarAcesso({ ...a, ativo: !a.ativo }), a.ativo ? 'Acesso removido' : 'Acesso devolvido'))}>{a.ativo ? 'Remover' : 'Devolver'}</button>}</li>)}</ul>{!eles.length && <p className="suave p">Ninguém incluído ainda.</p>}</section>
 }
 
+/** Vai no alto da ficha e da medição, e é quem recebe na nota promissória. */
+function DadosEmpresa() {
+  const { d, api, fazer } = useApp(), e = d.parametros.empresa, f = useForm({ nome: e?.nome ?? '', doc: e?.documento ? formataDoc(e.documento) : '', fone: e?.telefone ?? '', endereco: e?.endereco ?? '' }), [erro, setErro] = useState('')
+  return <form className="papel pilha" onSubmit={x => { x.preventDefault(); setErro(''); (async () => { const documento = limpaDoc(f.v.doc); if (documento && !docValido(documento)) throw new Error('Confira o CNPJ.'); await fazer(() => api.salvarEmpresa({ nome: f.txt('nome', 'Nome da empresa').slice(0, 120), documento, telefone: f.v.fone.trim().slice(0, 60), endereco: f.v.endereco.trim().slice(0, 200) }), 'Dados da empresa salvos') })().catch(y => setErro(y.message)) }}><h2>Empresa nos documentos</h2><p className="suave p">Aparece na ficha de horas, na medição e na nota promissória.</p>
+    <Campo r="Nome da empresa"><input {...f.liga('nome')} maxLength={120} /></Campo><Campo r="CNPJ"><input {...f.liga('doc')} maxLength={20} /></Campo><Campo r="Telefone"><input {...f.liga('fone')} maxLength={60} /></Campo><Campo r="Endereço"><input {...f.liga('endereco')} maxLength={200} /></Campo>{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">Salvar</button></form>
+}
 function Ajustes() {
   const { d, s, api, fazer } = useApp(), p = d.parametros, [gente, setGente] = useState<Pessoa[] | null>(null), quantos = d.acessos.length, f = useForm({ dias: escreve(p.dias_operacao_ano), diesel: escreve(p.preco_diesel), margem: escreve(p.margem_alvo_pct) }), [erro, setErro] = useState('')
   const vai = (g: () => Promise<void>) => { setErro(''); g().catch(e => setErro(e.message)) }
   useEffect(() => { let vivo = true; api.equipe().then(x => { if (vivo) setGente(x) }).catch(() => { /* sem sinal: ficam os e-mails e as iniciais */ }); return () => { vivo = false } }, [api, quantos])
   return <><h1>Ajustes</h1>{erro && <p className="erro" role="alert">{erro}</p>}<div className="colunas"><div className="pilha"><EscolhePaineis /><section className="papel"><h2>Ícones</h2><p className="suave p" style={{ margin: '4px 0 14px' }}>Dos menus e dos botões de gasto. Vale só para você, neste aparelho.</p><EscolheIcones email={s.email} /></section></div><form className="papel pilha" onSubmit={e => { e.preventDefault(); vai(async () => fazer(() => Promise.resolve().then(() => api.salvarParametros({ ...p, dias_operacao_ano: Math.round(f.num('dias', 'Dias de operação', 1, 366)), preco_diesel: f.num('diesel', 'Preço do diesel', 1, 30), margem_alvo_pct: f.num('margem', 'Margem desejada', 0, 45) })), 'Ajustes salvos')) }}><h2>Regras do cálculo</h2><Campo r="Margem desejada (%)" dica="Abaixo disso o frete aparece como No limite." i={<Info k="margem" />}><Num {...f.liga('margem')} /></Campo><Campo r="Dias de operação por ano" dica="22 dias por mês dão 264." i={<Info k="dias_operacao" />}><Num {...f.liga('dias')} /></Campo><Campo r="Preço padrão do diesel por litro" dica="Usado nas rotas e em caminhões sem abastecimento lançado."><Num {...f.liga('diesel')} rs /></Campo><button className="bt forte g">Salvar</button></form>
-    <div className="pilha"><Equipe papel="atendimento" titulo="Atendimento" texto="Cadastra fretes e acompanha os motoristas. Vê o valor dos fretes, mas não custos, lucro, pagamentos nem acertos." incluir="E-mail do atendente" dica="A pessoa entra com este e-mail." gente={gente} /><Equipe papel="admin" titulo="Administradores" texto="Veem e mudam tudo: salários, fretes, margens e acertos." incluir="E-mail do administrador" dica="A pessoa entra com este e-mail." gente={gente} /></div></div></>
+    <div className="pilha"><DadosEmpresa /><Equipe papel="atendimento" titulo="Atendimento" texto="Cadastra fretes e acompanha os motoristas. Vê o valor dos fretes, mas não custos, lucro, pagamentos nem acertos." incluir="E-mail do atendente" dica="A pessoa entra com este e-mail." gente={gente} /><Equipe papel="admin" titulo="Administradores" texto="Veem e mudam tudo: salários, fretes, margens e acertos." incluir="E-mail do administrador" dica="A pessoa entra com este e-mail." gente={gente} /></div></div></>
 }
 
 export function Admin() {

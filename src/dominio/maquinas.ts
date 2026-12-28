@@ -1,5 +1,5 @@
 /** base e frente: só para o desenho. */
-export interface TipoMaquina { nome: string; base: 'esteira' | 'pneus' | 'rolo' | 'fixa'; frente: 'braco' | 'concha' | 'lamina' | 'garfo' | 'lanca' | 'broca' | 'martelo' | 'nada'; tras?: 'braco' | 'ripper'; porte?: 'mini' }
+export interface TipoMaquina { nome: string; base: 'esteira' | 'pneus' | 'rolo' | 'fixa' | 'caminhao'; frente: 'braco' | 'concha' | 'lamina' | 'garfo' | 'lanca' | 'broca' | 'martelo' | 'prancha' | 'cacamba' | 'tanque' | 'nada'; tras?: 'braco' | 'ripper'; porte?: 'mini' }
 export const MAQUINAS: Record<string, TipoMaquina> = {
   retroescavadeira: { nome: 'Retroescavadeira', base: 'pneus', frente: 'concha', tras: 'braco' },
   escavadeira: { nome: 'Escavadeira hidráulica', base: 'esteira', frente: 'braco' },
@@ -28,6 +28,12 @@ export const MAQUINAS: Record<string, TipoMaquina> = {
   usina_britagem: { nome: 'Britador móvel', base: 'esteira', frente: 'nada' },
   compressor: { nome: 'Compressor de ar', base: 'fixa', frente: 'nada' },
   gerador: { nome: 'Gerador', base: 'fixa', frente: 'nada' },
+  forrageira: { nome: 'Forrageira (silagem)', base: 'pneus', frente: 'lamina' },
+  colheitadeira: { nome: 'Colheitadeira', base: 'pneus', frente: 'lamina' },
+  caminhao_munck: { nome: 'Caminhão munck', base: 'caminhao', frente: 'lanca' },
+  caminhao_prancha: { nome: 'Caminhão prancha', base: 'caminhao', frente: 'prancha' },
+  caminhao_cacamba: { nome: 'Caminhão caçamba', base: 'caminhao', frente: 'cacamba' },
+  caminhao_tanque: { nome: 'Caminhão tanque', base: 'caminhao', frente: 'tanque' },
   outra: { nome: 'Outra máquina', base: 'esteira', frente: 'nada' },
 }
 export const nomeMaquina = (tipo?: string) => MAQUINAS[tipo ?? '']?.nome ?? 'Máquina'

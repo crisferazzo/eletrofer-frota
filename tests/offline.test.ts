@@ -82,3 +82,10 @@ it('posto novo sem sinal: o preço já vale no aparelho e o id do servidor vai n
   sinal = true; chegou.length = 0; expect(await api.sincronizar()).toBe(1)
   expect(chegou.map(c => c.url.split('/').at(-1)!.split('?')[0])).toEqual(['resolver_posto', 'lancamentos']); expect(chegou[1].corpo.posto_id).toBe('posto-do-servidor')
 })
+it('assinatura do cliente sem sinal: aparece na hora e sobe quando o sinal volta', async () => {
+  await api.carregar(s); sinal = false
+  await api.assinarDia({ dia_id: 'd1', nome: 'Paulo', documento: null, traco: 'M1 1L2 2', inicial: 1, final: 9, termo: 1, selfie: 'm1/selfie-1.jpg', assinado_em: '2026-12-01T10:00:00Z' }, new Blob(['rosto']))
+  expect((await api.carregar(s)).obraAssinaturas).toMatchObject([{ dia_id: 'd1', nome: 'Paulo' }]); sinal = true; await api.sincronizar()
+  expect(chegou.find(x => x.url.includes('assinar_dia'))!.corpo).toMatchObject({ p_dia: 'd1', p_final: 9, p_selfie: 'm1/selfie-1.jpg', p_em: '2026-12-01T10:00:00Z' })
+  const us = chegou.map(x => x.url), i = us.findIndex(u => u.includes('comprovantes/m1/selfie-1.jpg')); expect(i).toBeGreaterThan(-1); expect(us.findIndex(u => u.includes('assinar_dia'))).toBeGreaterThan(i)
+})

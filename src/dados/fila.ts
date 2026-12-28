@@ -1,4 +1,4 @@
-import type { Dados, GastoObra, HorasMaquina, Lancamento, Oficina, PostoNovo } from '../dominio/tipos'
+import type { Assinatura, Dados, GastoObra, HorasMaquina, Lancamento, Oficina, PostoNovo } from '../dominio/tipos'
 
 export type Acao =
   | { tipo: 'lancar'; id: string; user: string; l: Lancamento; foto: Blob | null; oficina?: Oficina; posto?: PostoNovo }
@@ -6,6 +6,7 @@ export type Acao =
   | { tipo: 'comecar'; id: string; user: string; h: HorasMaquina; foto: Blob | null }
   | { tipo: 'encerrar'; id: string; user: string; h: HorasMaquina; foto: Blob | null }
   | { tipo: 'gasto_obra'; id: string; user: string; g: GastoObra; foto: Blob | null }
+  | { tipo: 'assinar'; id: string; user: string; a: Assinatura; foto: Blob }
 export type Item = Acao & { criado: number; erro?: string }
 
 function abrir(): Promise<IDBDatabase> {
@@ -28,12 +29,13 @@ export const listar = async (user: string) => (await op<Item[]>('readonly', s =>
 
 /** Aplica o que ainda não subiu sobre os dados do servidor, para o motorista ver o que acabou de fazer. */
 export function aplicar(d: Dados, fila: Item[]): Dados {
-  const r = { ...d, viagens: d.viagens.map(v => ({ ...v })), lancamentos: [...d.lancamentos], prestadores: [...d.prestadores], servicos: [...d.servicos], oficina: [...d.oficina], postos: [...d.postos], obras: d.obras.map(o => ({ ...o })), obraHoras: [...d.obraHoras], obraGastos: [...d.obraGastos] }
+  const r = { ...d, viagens: d.viagens.map(v => ({ ...v })), lancamentos: [...d.lancamentos], prestadores: [...d.prestadores], servicos: [...d.servicos], oficina: [...d.oficina], postos: [...d.postos], obras: d.obras.map(o => ({ ...o })), obraHoras: [...d.obraHoras], obraGastos: [...d.obraGastos], obraAssinaturas: [...d.obraAssinaturas] }
   for (const i of fila) {
     if (i.erro) continue
     if (i.tipo === 'lancar') { if (!r.lancamentos.some(l => l.id === i.l.id)) { r.lancamentos.unshift({ ...i.l, pendente: true }); if (i.oficina) anotar(r, i.l, i.oficina); if (i.posto) anotarPosto(r, i.l, i.posto) } }
     else if (i.tipo === 'comecar') { if (!r.obraHoras.some(h => h.id === i.h.id)) anotarDia(r, { ...i.h, pendente: true }) }
     else if (i.tipo === 'encerrar') { const h = r.obraHoras.find(x => x.id === i.h.id); if (!h || h.final == null) anotarDia(r, { ...i.h, pendente: true }) }
+    else if (i.tipo === 'assinar') r.obraAssinaturas = [...r.obraAssinaturas.filter(x => x.dia_id !== i.a.dia_id), i.a]
     else if (i.tipo === 'gasto_obra') { if (!r.obraGastos.some(g => g.id === i.g.id)) r.obraGastos.unshift({ ...i.g, pendente: true }) }
     else {
       const v = r.viagens.find(x => x.id === i.viagem)

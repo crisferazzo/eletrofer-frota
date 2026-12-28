@@ -76,6 +76,11 @@ async function enviar(a: Acao): Promise<string> {
       const f = await sobeFoto(a.h.foto_final, a.foto); if (f === 'depois') return f
       return classifica(await sb.rpc('encerrar_dia', { p_id: a.h.id, p_final: a.h.final, p_parada: a.h.parada_horas, p_motivo: a.h.parada_motivo, p_obs: a.h.obs, p_foto: f }))
     }
+    if (a.tipo === 'assinar') {
+      const x = a.a, f = await sobeFoto(x.selfie, a.foto); if (f === 'depois') return f
+      if (!f) return 'A selfie não foi aceita. Colha a assinatura de novo.'
+      return classifica(await sb.rpc('assinar_dia', { p_dia: x.dia_id, p_nome: x.nome, p_documento: x.documento, p_traco: x.traco, p_inicial: x.inicial, p_final: x.final, p_selfie: f, p_em: x.assinado_em }))
+    }
     if (a.tipo === 'gasto_obra') {
       const { pendente: _, ...g } = a.g; g.comprovante = await sobeFoto(g.comprovante, a.foto); if (g.comprovante === 'depois') return 'depois'
       return classifica(await sb.from('obra_gastos').insert(g))
@@ -101,9 +106,10 @@ async function agir(a: Acao) {
 /** Máquinas e obras. Cada perfil recebe só o que as regras do banco deixam. */
 async function lerObras(d: Dados, papel: string) {
   const nada = Promise.resolve([] as any[]), mot = papel === 'motorista'
-  const [m, mv, o, i, w, h, g] = await Promise.all([tudo('maquinas', 'id'), mot ? nada : tudo('maquina_valores', 'maquina_id'), tudo('obras', 'numero'), tudo('obra_maquinas', 'id'), mot ? nada : tudo('obra_valores', 'obra_maquina_id'), tudo('obra_horas', 'data'), papel === 'atendimento' ? nada : tudo('obra_gastos', 'data')])
+  const adm = papel === 'admin'
+  const [m, mv, o, i, w, h, g, mc, md, as, ra] = await Promise.all([tudo('maquinas', 'id'), mot ? nada : tudo('maquina_valores', 'maquina_id'), tudo('obras', 'numero'), tudo('obra_maquinas', 'id'), mot ? nada : tudo('obra_valores', 'obra_maquina_id'), tudo('obra_horas', 'data'), papel === 'atendimento' ? nada : tudo('obra_gastos', 'data'), adm ? tudo('maquina_custos', 'maquina_id') : nada, adm ? tudo('medicoes', 'id') : nada, tudo('obra_assinaturas', 'dia_id'), mot ? nada : tudo('rascunhos', 'id')])
   const val = new Map(w.map(({ obra_maquina_id, ...x }) => [obra_maquina_id, x]))
-  Object.assign(d, { maquinas: m, maquinaValores: mv, obras: o, obraItens: i.map(x => ({ ...x, valores: val.get(x.id) })), obraHoras: h, obraGastos: g })
+  Object.assign(d, { maquinas: m, maquinaValores: mv, obras: o, obraItens: i.map(x => ({ ...x, valores: val.get(x.id) })), obraHoras: h, obraGastos: g, maquinaCustos: mc, medicoes: md, obraAssinaturas: as, rascunhos: ra })
 }
 const eu = () => ler<Sessao>(QUEM)!.userId
 /** O atendimento não recebe custos, gastos, recebimentos nem acertos. Nada fica guardado no aparelho. */
@@ -195,12 +201,13 @@ export const api: Api = {
     else if (!atual) await ok(sb.from('acessos').insert({ email, papel: 'motorista', motorista_id: m.id, ativo: entra }))
     else await ok(sb.from('acessos').update(atual.email === email ? { ativo: entra } : { email, ativo: entra, user_id: null }).eq('motorista_id', m.id))
   },
-  async salvarMaquina(m, valor_hora) { await ok(sb.from('maquinas').upsert(m)); await ok(sb.from('maquina_valores').upsert({ maquina_id: m.id, valor_hora })) },
+  async salvarMaquina(m, valor_hora, reserva_hora) { await ok(sb.from('maquinas').upsert(m)); await ok(sb.from('maquina_valores').upsert({ maquina_id: m.id, valor_hora })); await ok(sb.from('maquina_custos').upsert({ maquina_id: m.id, reserva_hora })) },
   salvarObra: ({ numero: _, ...o }, itens) => ok(sb.rpc('salvar_obra', { p_obra: o, p_itens: itens })),
-  salvarDia: ({ pendente: _, ...h }) => ok(sb.from('obra_horas').upsert(h)),
+  salvarDia: ({ pendente: _, medicao_id: _m, ...h }) => ok(sb.from('obra_horas').upsert(h)),
   excluirDia: id => ok(sb.from('obra_horas').delete().eq('id', id)),
   comecarDia: (h, foto) => agir({ tipo: 'comecar', id: 'h' + h.id, user: eu(), h, foto }),
   encerrarDia: (h, foto) => agir({ tipo: 'encerrar', id: 'f' + h.id, user: eu(), h, foto }),
+  assinarDia: (a, foto) => agir({ tipo: 'assinar', id: 'a' + a.dia_id, user: eu(), a, foto }),
   lancarObra: (g, foto) => agir({ tipo: 'gasto_obra', id: g.id, user: eu(), g, foto }),
   async excluirGastoObra(id) {
     if ((await listar(eu())).some(i => i.id === id)) return void await remover(id)
@@ -232,7 +239,12 @@ export const api: Api = {
   mostrarFrete: (id, visivel_motorista) => ok(sb.from('viagem_fretes').update({ visivel_motorista }).eq('id', id)),
   salvarAdiantamento: a => ok(sb.from('adiantamentos').upsert(a)),
   excluirAdiantamento: id => ok(sb.from('adiantamentos').delete().eq('id', id)),
-  salvarCliente: c => ok(sb.from('clientes').upsert({ id: c.id, nome: c.nome, telefone: c.telefone, prazo_dias: c.prazo_dias, ativo: c.ativo })),
+  salvarCliente: c => ok(sb.from('clientes').upsert({ id: c.id, nome: c.nome, telefone: c.telefone, prazo_dias: c.prazo_dias, ativo: c.ativo, documento: c.documento ?? null, endereco: c.endereco ?? null })),
+  fecharMedicao: (m, dias) => ok(sb.rpc('fechar_medicao', { p_medicao: m, p_dias: dias })),
+  reabrirMedicao: id => ok(sb.rpc('reabrir_medicao', { p_id: id })),
+  receberMedicao: (id, recebido, recebido_em) => ok(sb.from('medicoes').update({ recebido, recebido_em }).eq('id', id)),
+  salvarRascunho: ({ id, tipo, dados }) => ok(sb.from('rascunhos').upsert({ id, tipo, dados })),
+  excluirRascunho: id => ok(sb.from('rascunhos').delete().eq('id', id)),
   receberFrete: (id, recebido, recebido_em) => ok(sb.from('viagem_fretes').update({ recebido, recebido_em }).eq('id', id)),
   pagarConta: (id, pago_em) => ok(sb.from('lancamentos').update({ pago_em }).eq('id', id)),
   conferirGasto: id => ok(sb.from('lancamentos').update({ conferido: true }).eq('id', id)),
@@ -251,6 +263,7 @@ export const api: Api = {
   },
   salvarSaldo: v => ok(sb.from('parametros').update({ saldo_caixa: v, saldo_em: v == null ? null : hoje() }).eq('id', 1)),
   marcarGuia: () => ok(sb.rpc('marcar_guia')),
+  salvarEmpresa: empresa => ok(sb.from('parametros').update({ empresa }).eq('id', 1)),
   salvarParametros: p => ok(sb.from('parametros').update({ dias_operacao_ano: p.dias_operacao_ano, preco_diesel: p.preco_diesel, margem_alvo_pct: p.margem_alvo_pct }).eq('id', 1)),
   salvarAcesso: a => ok(sb.from('acessos').upsert({ email: a.email, papel: a.papel, motorista_id: a.motorista_id, ativo: a.ativo })),
 

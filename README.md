@@ -64,7 +64,11 @@ Em Serviços ficam os dois tipos de trabalho: **Fretes** (caminhão, km) e **Obr
 - **Operador** é a mesma ficha do motorista, com a marca do que a pessoa faz (`dirige`, `opera`). Quem faz as duas coisas usa um acesso só. Ele vê as próprias obras, nunca os valores (`obra_valores`, `maquina_valores`).
 - **Dia:** o operador lê o horímetro ao começar e ao encerrar (`comecar_dia`, `encerrar_dia`), com ou sem sinal. Só o administrador corrige.
 - **A cobrar** = o maior entre horas trabalhadas e mínimo combinado × valor da hora + transporte. Espera do cliente só entra se a obra estiver marcada assim; chuva e quebra nunca. A conta está em `src/dominio/obras.ts`.
-- Ainda não entram no Painel nem em Dinheiro: medição, recebimento e resultado da obra são a próxima etapa.
+- **Ficha assinada:** ao encerrar o dia, o cliente confere as horas e assina o termo na tela (`assinar_dia`, também sem sinal). A selfie de quem assina é obrigatória: o banco recusa a assinatura sem a foto, que só o escritório e o operador do dia veem. Guarda o nome, o desenho e as horas que a pessoa viu; se o dia for corrigido depois, o app pede outra assinatura. O texto do termo tem versão, em `src/dominio/ficha.ts`: para mudar, crie uma nova.
+- **Medição:** junta os dias ainda não cobrados e vira PDF (`fechar_medicao`). O dia medido fica travado; `reabrir_medicao` desfaz só a última, sem recebimento. O mínimo cobrado antes é abatido das horas seguintes.
+- **Nota promissória:** sai em PDF para assinar à caneta. Precisa do nome e do CNPJ da empresa, em Ajustes.
+- **Resultado da obra** = cobrado − diesel − operador − reserva de manutenção por hora − outros gastos (`src/dominio/medicao.ts`). Entra no Painel e em Dinheiro.
+- **Rascunhos:** frete e obra em preenchimento são guardados sozinhos (`src/rascunho.tsx`, tabela `rascunhos`), e cada um vê só os seus. Máquina marcada como `rascunho` tem só o nome e não entra em obra até alguém completar.
 
 ## Motoristas e caminhões
 

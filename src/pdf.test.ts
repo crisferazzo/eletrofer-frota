@@ -14,3 +14,8 @@ it('gera um PDF válido, com acentos e parênteses', () => {
 it('link do WhatsApp aceita telefone brasileiro e funciona sem número', () => {
   expect(zap('Olá & tchau', '(41) 99999-0000')).toBe('https://wa.me/5541999990000?text=Ol%C3%A1%20%26%20tchau'); expect(zap('x', null)).toBe('https://wa.me/?text=x'); expect(zap('x', '+55 41 99999-0000')).toMatch('wa.me/5541999990000?')
 })
+it('documento longo vira várias páginas, e a assinatura entra como desenho', () => {
+  const s = Buffer.from(pdf('ELETROFER', [...Array.from({ length: 90 }, (_, i) => ({ t: 'sub' as const, e: 'Dia ' + i, d: '8,0 h' })), { t: 'traco', d: 'M0 0L600 220' }, { t: 'assina', e: 'Paulo' }])).toString('latin1')
+  expect(s).toContain('/Count 3'); expect(s.match(/ELETROFER/g)).toHaveLength(3); expect(s).toMatch(/56\.0 [\d.]+ m 254\.0 [\d.]+ l S/)
+  const x = Number(/startxref\n(\d+)/.exec(s)![1]); s.slice(x).match(/\d{10} 00000 n/g)!.forEach((l, i) => expect(s.slice(Number(l.slice(0, 10))).startsWith(`${i + 1} 0 obj`)).toBe(true))
+})
