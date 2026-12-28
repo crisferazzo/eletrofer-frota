@@ -1,20 +1,20 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { TERMO, docValido, enquadra, formataDoc, limpaDoc, tamanho, type Ponto } from '../dominio/ficha'
+import { TERMO, enquadra, formataDoc, tamanho, type Ponto } from '../dominio/ficha'
 import { nomeMaquina } from '../dominio/maquinas'
-import { horas, nomeMotivo, trabalhadas } from '../dominio/obras'
+import { horas, nomeMotivo, semAssinatura, trabalhadas } from '../dominio/obras'
 import type { Assinatura, Dados, HorasMaquina } from '../dominio/tipos'
 import { reduzir } from '../foto'
 import { entregar, pdf, type Linha } from '../pdf'
 import { VerFoto } from './obras'
-import { Campo, Icone, Janela, dt, dtAno, nu, useApp, useForm } from '../ui'
+import { Icone, Janela, dt, dtAno, nu, useApp } from '../ui'
 
 export const Traco = ({ t }: { t: string }) => <svg className="traco" viewBox="0 0 600 220" role="img" aria-label="Assinatura"><path d={t} /></svg>
-/** Celular deitado: quanto girar para o desenho continuar na vertical do aparelho. */
-const giroDe = () => { if (innerWidth <= innerHeight || innerHeight > 600 || !matchMedia('(pointer: coarse)').matches) return 0; const a = screen.orientation?.angle ?? (window as { orientation?: number }).orientation ?? 90; return a === 270 || a === -90 ? 90 : -90 }
+/** Celular em pé: o conteúdo deita, com a linha no comprimento do aparelho. Já deitado, fica como está. */
+const giroDe = () => innerHeight > innerWidth ? 90 : 0
 /**
  * Tela inteira para assinar, só com a linha de apoio. A linha não faz parte da assinatura.
- * Fica sempre na vertical do aparelho: pede a trava e, onde ela não existe (iPhone), gira o conteúdo ao contrário.
+ * A linha corre sempre no lado comprido do celular. Pede a trava na vertical; onde ela não existe (iPhone), a tela se ajusta ao virar.
  * O traço vai direto ao desenho, sem passar pelo React, para acompanhar o dedo.
  */
 function TelaAssinatura({ pronto, fechar }: { pronto(t: string): void; fechar(): void }) {
@@ -31,7 +31,7 @@ function TelaAssinatura({ pronto, fechar }: { pronto(t: string): void; fechar():
   const anda = (e: PointerEvent<SVGSVGElement>) => {
     if (dedo.current !== e.pointerId) return
     const b = e.currentTarget.getBoundingClientRect(), l = riscos.current.at(-1)!, n = e.nativeEvent, xs = n.getCoalescedEvents?.() ?? []
-    for (const x of xs.length ? xs : [n]) { const vx = x.clientX - b.left, vy = x.clientY - b.top, a: Ponto = giro === -90 ? [b.height - vy, vx] : giro === 90 ? [vy, b.width - vx] : [vx, vy], u = l.at(-1); if (!u || Math.hypot(a[0] - u[0], a[1] - u[1]) >= 1.5) l.push(a) }
+    for (const x of xs.length ? xs : [n]) { const vx = x.clientX - b.left, vy = x.clientY - b.top, a: Ponto = giro ? [vy, b.width - vx] : [vx, vy], u = l.at(-1); if (!u || Math.hypot(a[0] - u[0], a[1] - u[1]) >= 1.5) l.push(a) }
     pinta()
   }
   const solta = (e: PointerEvent) => { if (dedo.current !== e.pointerId) return; dedo.current = null; setTem(tamanho(riscos.current) > 60); solto.current = setTimeout(() => r.current?.classList.remove('riscando'), 350) }
@@ -43,20 +43,21 @@ function TelaAssinatura({ pronto, fechar }: { pronto(t: string): void; fechar():
 
 /** O cliente confere as horas e assina o termo. Funciona sem sinal. */
 export function Assinar({ h, fechar }: { h: HorasMaquina; fechar(): void }) {
-  const { d, api, fazer } = useApp(), [t, setT] = useState(''), [tela, setTela] = useState(false), [foto, setFoto] = useState<File | null>(null), u = useMemo(() => foto ? URL.createObjectURL(foto) : '', [foto]), [velhaFoto, setVelhaFoto] = useState(false), f = useForm({ nome: '', doc: '' }), i = d.obraItens.find(x => x.id === h.obra_maquina_id), m = d.maquinas.find(x => x.id === i?.maquina_id)
+  const { d, api, fazer } = useApp(), [t, setT] = useState(''), [tela, setTela] = useState(false), [foto, setFoto] = useState<File | null>(null), u = useMemo(() => foto ? URL.createObjectURL(foto) : '', [foto]), [velhaFoto, setVelhaFoto] = useState(false), i = d.obraItens.find(x => x.id === h.obra_maquina_id), m = d.maquinas.find(x => x.id === i?.maquina_id), c = d.clientes.find(x => x.id === d.obras.find(o => o.id === i?.obra_id)?.cliente_id)
+  // Uma assinatura cobre todos os dias deste operador na obra que ainda estão sem ela
+  const [dias] = useState(() => semAssinatura(d, i?.obra_id ?? '').filter(x => x.motorista_id === h.motorista_id).sort((a, b) => a.data.localeCompare(b.data) || a.inicial - b.inicial)), soma = dias.reduce((s, x) => s + trabalhadas(x), 0)
   useEffect(() => () => { if (u) URL.revokeObjectURL(u) }, [u])
   return <Janela titulo="Assinatura do cliente" acao="Confirmar assinatura" fechar={fechar} enviar={async () => {
-    const nome = f.txt('nome', 'Nome de quem assina').slice(0, 120), documento = limpaDoc(f.v.doc) || null
-    if (nome.length < 3) throw new Error('Escreva o nome de quem assina.')
-    if (documento && !docValido(documento)) throw new Error('Confira o CPF ou CNPJ.')
+    if (!c) throw new Error('Esta obra está sem cliente. Peça ao escritório para completar o cadastro.')
     if (!t) throw new Error('Falta a assinatura.')
     if (!foto) throw new Error('Falta a selfie de quem assinou.')
-    const selfie = await reduzir(foto)
-    await fazer(() => api.assinarDia({ selfie: `${h.motorista_id}/selfie-${crypto.randomUUID()}.jpg`, dia_id: h.id, nome, documento, traco: t, inicial: h.inicial, final: h.final!, termo: 1, assinado_em: new Date().toISOString() }, selfie), 'Ficha assinada')
+    const b = await reduzir(foto), selfie = `${h.motorista_id}/selfie-${crypto.randomUUID()}.jpg`, assinado_em = new Date().toISOString()
+    await fazer(() => api.assinarDias(dias.map(x => ({ dia_id: x.id, nome: c.nome, documento: c.documento ?? null, traco: t, inicial: x.inicial, final: x.final!, selfie, termo: 1, assinado_em })), b), dias.length > 1 ? 'Fichas assinadas' : 'Ficha assinada')
   }}>
-    <div><h3>{nomeMaquina(m?.tipo)}{m?.modelo && `, ${m.modelo}`}</h3><p className="suave p">{dtAno(h.data)}, horímetro {nu(h.inicial, 1)} a {nu(h.final!, 1)}</p><b className="num" style={{ fontSize: 28 }}>{horas(trabalhadas(h))}</b>{h.parada_horas > 0 && <p className="suave p">Mais {horas(h.parada_horas)} parada, {nomeMotivo(h.parada_motivo).toLowerCase()}</p>}</div>
+    {c ? <div><h3>{c.nome}</h3>{c.documento && <p className="suave p">{c.documento.length === 11 ? 'CPF' : 'CNPJ'} {formataDoc(c.documento)}</p>}</div> : <p className="nota">Esta obra está sem cliente. Peça ao escritório para completar o cadastro.</p>}
+    <div><p className="suave p">{nomeMaquina(m?.tipo)}{m?.modelo && `, ${m.modelo}`}</p><b className="num" style={{ fontSize: 28 }}>{horas(soma)}</b>{dias.length > 1 && <span className="suave">, em {dias.length} dias</span>}
+      <table><tbody>{dias.map(x => <tr key={x.id}><td>{dtAno(x.data)}<br /><span className="suave p">Horímetro {nu(x.inicial, 1)} a {nu(x.final!, 1)}{x.parada_horas > 0 && `. Parada ${horas(x.parada_horas)}, ${nomeMotivo(x.parada_motivo).toLowerCase()}`}</span></td><td className="dir num">{horas(trabalhadas(x))}</td></tr>)}</tbody></table></div>
     <div><h3>Termo de responsabilidade</h3><p className="suave">{TERMO[1]}</p></div>
-    <div className="duas"><Campo r="Nome de quem assina"><input {...f.liga('nome')} maxLength={120} autoComplete="off" /></Campo><Campo r="CPF ou CNPJ (opcional)"><input {...f.liga('doc')} maxLength={20} autoComplete="off" /></Campo></div>
     <button type="button" className={'quadro-assina' + (t ? ' feita' : '')} onClick={() => setTela(true)}>{t ? <><Traco t={t} /><span>Assinar de novo</span></> : <span>Toque para assinar</span>}</button>
     {tela && <TelaAssinatura fechar={() => setTela(false)} pronto={x => { setT(x); setTela(false) }} />}
     {/* capture abre direto a câmera da frente; no computador, onde só dá para escolher arquivo, vale a hora da foto */}

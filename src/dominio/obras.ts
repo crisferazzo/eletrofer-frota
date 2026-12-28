@@ -44,3 +44,12 @@ export function maquinaDe(d: Pick<Dados, 'obras' | 'obraItens' | 'maquinas'>, pe
 export const naFila = (d: Pick<Dados, 'lancamentos' | 'obraHoras' | 'obraGastos'>) => [...d.lancamentos, ...d.obraHoras, ...d.obraGastos].filter(x => x.pendente).length
 /** O que a pessoa faz na empresa. Cadastro antigo, sem a informação, é de motorista. */
 export const funcao = (m?: { dirige?: boolean; opera?: boolean } | null) => m?.opera ? m.dirige === false ? 'Operador' : 'Motorista e operador' : 'Motorista'
+
+/** Dias encerrados desta obra sem assinatura do cliente, ou com horas corrigidas depois dela. */
+export const semAssinatura = (d: Dados, obra_id: string) => { const ids = new Set(d.obraItens.filter(i => i.obra_id === obra_id).map(i => i.id)); return d.obraHoras.filter(h => ids.has(h.obra_maquina_id) && h.final != null && !d.obraAssinaturas.some(a => a.dia_id === h.id && Number(a.inicial) === Number(h.inicial) && Number(a.final) === Number(h.final))) }
+/** A mesma regra do banco: só conclui com a assinatura e a selfie do cliente em todos os dias. */
+export function impedeConcluir(d: Dados, obra_id: string): string | null {
+  const n = semAssinatura(d, obra_id).length
+  if (!d.obraItens.some(i => i.obra_id === obra_id && d.obraHoras.some(h => h.obra_maquina_id === i.id))) return 'Esta obra ainda não tem horas registradas.'
+  return n ? `Para concluir, falta a assinatura com selfie do cliente em ${n} ${n === 1 ? 'dia' : 'dias'}.` : null
+}
