@@ -1,4 +1,4 @@
-import type { Acesso, AcertoFechado, Adiantamento, Cliente, Documento, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, Motorista, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Pessoa, Parametros, Posto, PostoNovo, Prestador, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
+import type { Acesso, AcertoFechado, Adiantamento, Cliente, Documento, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, GastoObra, HorasMaquina, Lancamento, Maquina, Motorista, Obra, ObraItem, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Pessoa, Parametros, Posto, PostoNovo, Prestador, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
 import type { Ponto, Transito } from '../dominio/rota'
 import type { EstadoPush } from './aparelho'
 
@@ -9,13 +9,24 @@ export interface Api {
   entrarGoogle(): Promise<void>
   enviarCodigo(email: string): Promise<void>
   validarCodigo(email: string, codigo: string): Promise<void>
-  entrarDemo?(papel: Papel): Promise<void>
+  entrarDemo?(papel: Papel | 'operador'): Promise<void>
   sair(): Promise<void>
   carregar(s: Sessao): Promise<Dados>
   /** entra: se o motorista pode usar o app. */
   salvarMotorista(m: Motorista, c: MotoristaCustos, email: string, entra: boolean): Promise<void>
   /** Nome e foto de quem trabalha no escritório. Vazio se não der para saber agora. */
   equipe(): Promise<Pessoa[]>
+  salvarMaquina(m: Maquina, valorHora: number): Promise<void>
+  /** A lista substitui as máquinas da obra. */
+  salvarObra(o: Obra, itens: ObraItem[]): Promise<void>
+  /** Só o administrador inclui, corrige ou apaga um dia por aqui. */
+  salvarDia(h: HorasMaquina): Promise<void>
+  excluirDia(id: string): Promise<void>
+  /** Estas três funcionam sem sinal, como os gastos da viagem. */
+  comecarDia(h: HorasMaquina, foto: Blob | null): Promise<void>
+  encerrarDia(h: HorasMaquina, foto: Blob | null): Promise<void>
+  lancarObra(g: GastoObra, foto: Blob | null): Promise<void>
+  excluirGastoObra(id: string): Promise<void>
   salvarCaminhao(c: Caminhao, k: CaminhaoCustos, f: Financiamento | null, docs: Documento[]): Promise<void>
   atribuir(caminhao: string, motorista: string | null): Promise<void>
   /** A lista substitui os fretes da viagem. O que já foi recebido não muda por aqui. */
@@ -66,4 +77,4 @@ export interface Api {
 }
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const hoje = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do aparelho
-export const vazio = (): Dados => ({ motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })
+export const vazio = (): Dados => ({ maquinas: [], maquinaValores: [], obras: [], obraItens: [], obraHoras: [], obraGastos: [], motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })

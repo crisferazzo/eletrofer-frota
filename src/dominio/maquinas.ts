@@ -1,0 +1,33 @@
+/** base e frente: só para o desenho. */
+export interface TipoMaquina { nome: string; base: 'esteira' | 'pneus' | 'rolo' | 'fixa'; frente: 'braco' | 'concha' | 'lamina' | 'garfo' | 'lanca' | 'broca' | 'martelo' | 'nada'; tras?: 'braco' | 'ripper'; porte?: 'mini' }
+export const MAQUINAS: Record<string, TipoMaquina> = {
+  retroescavadeira: { nome: 'Retroescavadeira', base: 'pneus', frente: 'concha', tras: 'braco' },
+  escavadeira: { nome: 'Escavadeira hidráulica', base: 'esteira', frente: 'braco' },
+  miniescavadeira: { nome: 'Miniescavadeira', base: 'esteira', frente: 'braco', porte: 'mini' },
+  escavadeira_pneus: { nome: 'Escavadeira de pneus', base: 'pneus', frente: 'braco' },
+  trator_esteira: { nome: 'Trator de esteira', base: 'esteira', frente: 'lamina', tras: 'ripper' },
+  minicarregadeira: { nome: 'Minicarregadeira (Bobcat)', base: 'pneus', frente: 'concha', porte: 'mini' },
+  pa_carregadeira: { nome: 'Pá carregadeira', base: 'pneus', frente: 'concha' },
+  motoniveladora: { nome: 'Motoniveladora (patrol)', base: 'pneus', frente: 'lamina' },
+  rolo_liso: { nome: 'Rolo compactador liso', base: 'rolo', frente: 'nada' },
+  rolo_pe_carneiro: { nome: 'Rolo pé de carneiro', base: 'rolo', frente: 'nada' },
+  rolo_pneus: { nome: 'Rolo de pneus', base: 'pneus', frente: 'nada' },
+  scraper: { nome: 'Motoscraper', base: 'pneus', frente: 'lamina' },
+  valetadeira: { nome: 'Valetadeira', base: 'esteira', frente: 'broca' },
+  trator_agricola: { nome: 'Trator agrícola', base: 'pneus', frente: 'nada' },
+  manipulador: { nome: 'Manipulador telescópico', base: 'pneus', frente: 'garfo' },
+  empilhadeira: { nome: 'Empilhadeira', base: 'pneus', frente: 'garfo', porte: 'mini' },
+  guindaste: { nome: 'Guindaste', base: 'pneus', frente: 'lanca' },
+  plataforma: { nome: 'Plataforma elevatória', base: 'pneus', frente: 'lanca', porte: 'mini' },
+  perfuratriz: { nome: 'Perfuratriz', base: 'esteira', frente: 'broca' },
+  bate_estaca: { nome: 'Bate-estaca', base: 'esteira', frente: 'broca' },
+  rompedor: { nome: 'Escavadeira com rompedor', base: 'esteira', frente: 'martelo' },
+  fresadora: { nome: 'Fresadora de asfalto', base: 'esteira', frente: 'nada' },
+  vibroacabadora: { nome: 'Vibroacabadora de asfalto', base: 'esteira', frente: 'nada' },
+  recicladora: { nome: 'Recicladora de solo', base: 'pneus', frente: 'nada' },
+  usina_britagem: { nome: 'Britador móvel', base: 'esteira', frente: 'nada' },
+  compressor: { nome: 'Compressor de ar', base: 'fixa', frente: 'nada' },
+  gerador: { nome: 'Gerador', base: 'fixa', frente: 'nada' },
+  outra: { nome: 'Outra máquina', base: 'esteira', frente: 'nada' },
+}
+export const nomeMaquina = (tipo?: string) => MAQUINAS[tipo ?? '']?.nome ?? 'Máquina'

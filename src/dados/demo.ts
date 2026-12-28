@@ -4,7 +4,8 @@ import { acertar, valorParcela } from '../dominio/custos'
 import { decodifica, distKm, onde, type Alerta, type Ponto } from '../dominio/rota'
 import { hoje, vazio, type Api } from './api'
 import type { EstadoPush } from './aparelho'
-import { anotar, anotarPosto } from './fila'
+import { anotar, anotarDia, anotarPosto } from './fila'
+import { comObras } from './obras-demo'
 import { ROTAS } from './rotas-demo'
 
 // Dados fictícios. Semente fixa: a demonstração é sempre igual, com datas relativas a hoje.
@@ -108,9 +109,10 @@ function criar(): Dados {
   d.lancamentos.filter(l => l.tipo === 'combustivel').forEach((l, i) => { l.posto_id = ['po0', 'po2', 'po0', 'po1', 'po5'][i % 5]; l.descricao = d.postos.find(p => p.id === l.posto_id)!.nome })
   for (const v of d.viagens) if (v.status === 'em_andamento') { const [km, minutos, linha, vias] = ROTAS[v.destino][0]; guardaRota(d, { viagem_id: v.id, nome: `Principal, ${vias}`, km, minutos, tem_pedagio: true, linha }) }
   Object.assign(d.caminhoes[0], { medidor_km: d.caminhoes[0].km_atual, medidor_litros: 260, medidor_em: new Date().toISOString() })
+  comObras(d, dia)
   return d
 }
-const CH = 'frota-demo13-' + hoje()
+const CH = 'frota-demo14-' + hoje()
 let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
 let sessao: Sessao | null = null
 // Avisos de cada pessoa, com as mesmas regras do servidor
@@ -133,7 +135,7 @@ function avisosDe(q: Sessao): Aviso[] {
 const ouvintes = new Set<() => void>()
 /** Modo de demonstração dentro do app: entra direto, sem o guia. Ao ligar, os exemplos voltam ao começo. */
 export async function comecar(papel: Papel, novos: boolean) {
-  guias.add('admin').add('atendimento').add('motorista')
+  guias.add('admin').add('atendimento').add('motorista').add('operador')
   if (novos) { s = 7; dados = criar(); caixa.clear(); calados.clear(); await muda(() => {}) }
   await api.entrarDemo!(papel)
 }
@@ -148,8 +150,9 @@ export const api: Api = {
   async entrarGoogle() { await api.entrarDemo!('admin') },
   async enviarCodigo() { /* nenhum e-mail é enviado na demonstração */ },
   async validarCodigo() { await api.entrarDemo!('motorista') },
-  async entrarDemo(papel: Papel) {
-    sessao = { papel, motorista_id: papel === 'motorista' ? 'm0' : null, email: papel === 'motorista' ? 'motorista1@exemplo.com' : papel + '@exemplo.com', userId: papel, nome: { admin: 'Marina Duarte', atendimento: 'Paula Nogueira', motorista: undefined }[papel] }
+  async entrarDemo(papel) {
+    if (papel === 'operador') sessao = { papel: 'motorista', motorista_id: 'm6', email: 'operador@exemplo.com', userId: papel }
+    else sessao = { papel, motorista_id: papel === 'motorista' ? 'm0' : null, email: papel === 'motorista' ? 'motorista1@exemplo.com' : papel + '@exemplo.com', userId: papel, nome: { admin: 'Marina Duarte', atendimento: 'Paula Nogueira', motorista: undefined }[papel] }
     ouvintes.forEach(f => f())
   },
   async sair() { sessao = null; ouvintes.forEach(f => f()) },
@@ -158,16 +161,31 @@ export const api: Api = {
     Object.assign(d, { avisos: structuredClone(avisosDe(q)), avisosOff: calados.get(q.userId) ?? [], guiaVisto: guias.has(q.userId) })
     if (q.papel === 'admin') return d
     // Mesmo recorte que as regras do banco aplicam ao atendimento e ao motorista
-    if (q.papel === 'atendimento') return { ...vazio(), avisos: d.avisos, avisosOff: d.avisosOff, guiaVisto: d.guiaVisto, motoristas: d.motoristas, caminhoes: d.caminhoes, atribuicoes: d.atribuicoes, viagens: d.viagens, clientes: d.clientes, fretes: d.fretes.map(({ recebido: _r, recebido_em: _e, ...f }) => f), rotas: d.rotas, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel } }
+    if (q.papel === 'atendimento') return { ...vazio(), avisos: d.avisos, avisosOff: d.avisosOff, guiaVisto: d.guiaVisto, maquinas: d.maquinas, maquinaValores: d.maquinaValores, obras: d.obras, obraItens: d.obraItens, obraHoras: d.obraHoras, motoristas: d.motoristas, caminhoes: d.caminhoes, atribuicoes: d.atribuicoes, viagens: d.viagens, clientes: d.clientes, fretes: d.fretes.map(({ recebido: _r, recebido_em: _e, ...f }) => f), rotas: d.rotas, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel } }
     const m = q.motorista_id, vs = d.viagens.filter(v => v.motorista_id === m), at = d.atribuicoes.filter(a => a.motorista_id === m)
     const meus = new Set(vs.map(v => v.id)), cargas = d.fretes.filter(f => meus.has(f.viagem_id)).map(({ id, viagem_id, trecho, peso_t, visivel_motorista: ve, ...f }) => ({ id, viagem_id, trecho, peso_t, valor: ve ? f.valor : null, valor_t: ve ? f.valor_t : null, forma_pagamento: ve ? f.forma_pagamento : null, vale_pedagio: ve ? f.vale_pedagio : null }))
-    return { ...vazio(), postos: d.postos, rotas: d.rotas.filter(r => vs.some(v => v.id === r.viagem_id && (v.status === 'planejada' || v.status === 'em_andamento'))), avisos: d.avisos, avisosOff: d.avisosOff, cargas, guiaVisto: d.guiaVisto, acertos: d.acertos.filter(a => a.motorista_id === m).map(({ frete: _f, comissao_pct: _c, ...a }) => a), adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
+    const itens = d.obraItens.filter(i => i.motorista_id === m).map(({ valores: _v, ...i }) => i), obras = d.obras.filter(o => o.status !== 'cancelada' && itens.some(i => i.obra_id === o.id))
+    return { ...vazio(), maquinas: d.maquinas.filter(x => itens.some(i => i.maquina_id === x.id)), obras, obraItens: itens, obraHoras: d.obraHoras.filter(h => h.motorista_id === m), obraGastos: d.obraGastos.filter(g => g.motorista_id === m), postos: d.postos, rotas: d.rotas.filter(r => vs.some(v => v.id === r.viagem_id && (v.status === 'planejada' || v.status === 'em_andamento'))), avisos: d.avisos, avisosOff: d.avisosOff, cargas, guiaVisto: d.guiaVisto, acertos: d.acertos.filter(a => a.motorista_id === m).map(({ frete: _f, comissao_pct: _c, ...a }) => a), adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
   },
   async equipe() { return dados.acessos.filter(a => a.papel !== 'motorista').map(a => ({ email: a.email, nome: { 'admin@exemplo.com': 'Marina Duarte', 'socio@exemplo.com': 'Roberto Duarte', 'atendimento@exemplo.com': 'Paula Nogueira' }[a.email] ?? null, foto: null, entrou: a.email in { 'admin@exemplo.com': 1, 'socio@exemplo.com': 1, 'atendimento@exemplo.com': 1 } })) },
   salvarMotorista: (m, c, email, entra) => muda(() => {
     por(dados.motoristas, m, x => x.id === m.id); por(dados.motoristaCustos, c, x => x.motorista_id === m.id)
     dados.acessos = dados.acessos.filter(a => a.motorista_id !== m.id); if (email) dados.acessos.push({ email, papel: 'motorista', motorista_id: m.id, ativo: entra })
   }),
+  salvarMaquina: (m, valor_hora) => muda(() => { por(dados.maquinas, m, x => x.id === m.id); por(dados.maquinaValores, { maquina_id: m.id, valor_hora }, x => x.maquina_id === m.id) }),
+  async salvarObra(o, itens) {
+    const usada = (i: string) => dados.obraHoras.some(h => h.obra_maquina_id === i) || dados.obraGastos.some(g => g.obra_maquina_id === i), antes = dados.obraItens.filter(i => i.obra_id === o.id)
+    if (antes.some(a => usada(a.id) && !itens.some(i => i.id === a.id && i.maquina_id === a.maquina_id))) throw new Error('Uma das máquinas já tem horas ou gastos nesta obra e não pode sair.')
+    if ((o.status === 'concluida' || o.status === 'cancelada') && antes.some(a => dados.obraHoras.some(h => h.obra_maquina_id === a.id && h.final == null))) throw new Error('Há um dia aberto nesta obra. O operador precisa encerrar o horímetro antes.')
+    if (o.status === 'cancelada' && antes.some(a => dados.obraHoras.some(h => h.obra_maquina_id === a.id))) throw new Error('Esta obra já tem horas registradas. Conclua em vez de cancelar.')
+    await muda(() => { por(dados.obras, { ...o, numero: o.numero || Math.max(0, ...dados.obras.map(x => x.numero)) + 1, encerrada_em: o.status === 'concluida' ? o.encerrada_em ?? hoje() : null }, x => x.id === o.id); dados.obraItens = dados.obraItens.filter(i => i.obra_id !== o.id).concat(itens) })
+  },
+  salvarDia: h => muda(() => anotarDia(dados, h)),
+  excluirDia: id => muda(() => { dados.obraHoras = dados.obraHoras.filter(h => h.id !== id) }),
+  comecarDia: (h, foto) => muda(() => { anotarDia(dados, h); if (foto && h.foto_inicial) fotos.set(h.foto_inicial, URL.createObjectURL(foto)) }),
+  encerrarDia: (h, foto) => muda(() => { anotarDia(dados, h); if (foto && h.foto_final) fotos.set(h.foto_final, URL.createObjectURL(foto)) }),
+  lancarObra: (g, foto) => muda(() => { dados.obraGastos.unshift(g); if (foto && g.comprovante) fotos.set(g.comprovante, URL.createObjectURL(foto)) }),
+  excluirGastoObra: id => muda(() => { dados.obraGastos = dados.obraGastos.filter(g => g.id !== id) }),
   async salvarCaminhao(c, k, f, docs) {
     if (dados.caminhoes.some(x => x.placa === c.placa && x.id !== c.id)) throw new Error('Já existe um caminhão com essa placa.')
     await muda(() => { por(dados.caminhoes, { ...dados.caminhoes.find(x => x.id === c.id), ...c }, x => x.id === c.id); por(dados.caminhaoCustos, k, x => x.caminhao_id === c.id)

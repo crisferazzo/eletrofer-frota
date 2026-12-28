@@ -4,8 +4,10 @@ export const PAPEIS: Record<Papel, string> = { admin: 'Administrador', atendimen
 export type StatusViagem = 'planejada' | 'em_andamento' | 'concluida' | 'cancelada'
 export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'outros'
 
-export interface Motorista { id: string; nome: string; telefone: string | null; cnh_categoria: string | null; cnh_validade: string | null; toxicologico_validade?: string | null; ativo: boolean }
-export interface MotoristaCustos { motorista_id: string; salario_mensal: number; encargos_pct: number; comissao_pct: number; diaria: number; regime?: Regime }
+export interface Motorista { id: string; nome: string; telefone: string | null; cnh_categoria: string | null; cnh_validade: string | null; toxicologico_validade?: string | null; ativo: boolean
+  /** Dirige caminhão, opera máquina ou os dois. Sem valor, só dirige. */
+  dirige?: boolean; opera?: boolean; treinamento_validade?: string | null }
+export interface MotoristaCustos { motorista_id: string; salario_mensal: number; encargos_pct: number; comissao_pct: number; diaria: number; regime?: Regime; valor_hora?: number }
 /** PJ emite nota e não tem encargos. Sem valor, é CLT. */
 export type Regime = 'clt' | 'pj'
 /** Quem trabalha no escritório, com o nome e a foto da conta Google. */
@@ -78,7 +80,19 @@ export interface Adiantamento { id: string; viagem_id: string; data: string; val
 /** chave: tipo e referência (ver avisos.ts). Dela saem o ícone e o botão. */
 export interface Aviso { id: string; chave?: string; titulo: string; corpo: string; link: string; criado_em: string; lido_em: string | null }
 
+/** Máquina pesada. horimetro: horas de motor ligado. consumo_lh: litros por hora. */
+export interface Maquina { id: string; tipo: string; modelo: string; identificacao: string | null; ano: number | null; horimetro: number; consumo_lh: number | null; ativo: boolean }
+export interface MaquinaValores { maquina_id: string; valor_hora: number }
+export interface Obra { id: string; numero: number; cliente_id: string | null; nome: string; local: string; status: StatusViagem; inicio: string; fim_previsto: string | null; encerrada_em?: string | null; obs: string | null }
+/** Uma máquina com o seu operador em uma obra. valores não chega ao operador. */
+export interface ObraItem { id: string; obra_id: string; maquina_id: string; motorista_id: string; valores?: ObraValores }
+export interface ObraValores { valor_hora: number; minimo_horas: number; transporte: number; diesel_cliente: boolean; cobra_espera: boolean }
+/** Um dia de trabalho. final nulo: o dia ainda está aberto. */
+export interface HorasMaquina { id: string; obra_maquina_id: string; motorista_id: string; data: string; inicial: number; final: number | null; parada_horas: number; parada_motivo: string | null; obs: string | null; foto_inicial: string | null; foto_final: string | null; pendente?: boolean }
+export interface GastoObra { id: string; obra_maquina_id: string; motorista_id: string | null; tipo: Exclude<TipoLancamento, 'pedagio'>; data: string; valor: number; litros: number | null; horimetro: number | null; descricao: string | null; comprovante: string | null; pago_por: Pagador; criado_em?: string; pendente?: boolean }
+
 export interface Dados {
+  maquinas: Maquina[]; maquinaValores: MaquinaValores[]; obras: Obra[]; obraItens: ObraItem[]; obraHoras: HorasMaquina[]; obraGastos: GastoObra[]
   motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]
   atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; cargas: Carga[]; adiantamentos: Adiantamento[]; lancamentos: Lancamento[]; acessos: Acesso[]; prestadores: Prestador[]; servicos: Servico[]; oficina: FeitoOficina[]; parametros: Parametros
   clientes: Cliente[]; documentos: Documento[]; acertos: AcertoFechado[]

@@ -11,6 +11,8 @@ import { RotaCartao } from '../mapa'
 import { IconeMenu } from '../icones3d'
 import { Campo, Icone, Janela, Nav, Num, Seg, dt, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Cidade } from '../cidade'
+import { reduzir } from '../foto'
+import { MinhasObras, Registros } from './operador'
 import { Veiculo } from '../veiculo'
 import { CaixaAvisos, ConviteAvisos } from '../avisos'
 import { meusCaminhoes } from '../dominio/dupla'
@@ -29,13 +31,6 @@ function useMeu() {
   return { atual, cam: cams[0], cams, eu: d.motoristas.find(m => m.id === s.motorista_id), proximas: d.viagens.filter(v => v.status === 'planejada').sort((a, b) => a.data_saida.localeCompare(b.data_saida)) }
 }
 const Trajeto = ({ v }: { v: Viagem }) => <div className="trajeto"><i><b /></i><span>{v.origem}</span><span>{v.destino}</span></div>
-
-/** Reduz a foto para caber em internet ruim. */
-async function reduzir(f: File): Promise<Blob> {
-  const b = await createImageBitmap(f), k = Math.min(1, 1400 / Math.max(b.width, b.height)), c = document.createElement('canvas')
-  c.width = b.width * k; c.height = b.height * k; c.getContext('2d')!.drawImage(b, 0, 0, c.width, c.height)
-  return new Promise((ok, no) => c.toBlob(x => x ? ok(x) : no(new Error('Não foi possível ler a foto.')), 'image/jpeg', .75))
-}
 
 function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
   const { api, s, d, fazer } = useApp(), { atual, cams } = useMeu(), [qual, setQual] = useState(cams[0]?.id), cam = cams.find(c => c.id === qual) ?? cams[0], mec = tipo === 'mecanica'
@@ -133,19 +128,24 @@ function Rota() {
 }
 
 function Gastos() {
-  const { d } = useApp(), [ab, setAb] = useState<Lancamento | null>(null), [ps, setPs] = useSearchParams(), [ac, setAc] = useState<string | null>(null), pedido = ps.get('acerto'), [tudo, setTudo] = useState(false)
+  const { d, s } = useApp(), [ab, setAb] = useState<Lancamento | null>(null), [ps, setPs] = useSearchParams(), [ac, setAc] = useState<string | null>(null), pedido = ps.get('acerto'), [tudo, setTudo] = useState(false)
   // Aberto pelo aviso: /gastos?acerto=viagem
   useEffect(() => { if (!pedido) return; if (d.acertos.some(a => a.viagem_id === pedido)) setAc(pedido); setPs({}, { replace: true }) }, [pedido]) // eslint-disable-line
   const ls = [...d.lancamentos].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 60), as = [...d.acertos].sort((a, b) => b.fechado_em.localeCompare(a.fechado_em)).slice(0, 12), a = d.acertos.find(x => x.viagem_id === ac)
+  const eu = d.motoristas.find(m => m.id === s.motorista_id), dirige = eu?.dirige !== false
+  if (!dirige) return <><h1>Registros</h1><Registros /></>
   return <><h1>Gastos e acertos</h1>
     {as.length > 0 && <section className="papel"><T k="acerto" t="Meus acertos" />{as.slice(0, tudo ? undefined : 3).map(x => <button className="fila via" key={x.viagem_id} onClick={() => setAc(x.viagem_id)}><div><h3>{d.viagens.find(v => v.id === x.viagem_id)?.destino ?? 'Viagem'}</h3><p className="suave p">{x.saldo < 0 ? 'Você devolve' : 'Você recebe'}</p></div><div className="dir"><b className="num" style={{ fontSize: 19 }}>{rs2(Math.abs(x.saldo))}</b><div style={{ marginTop: 4 }}><SeloAcerto a={x} /></div></div></button>)}{!tudo && as.length > 3 && <button className="bt" style={{ marginTop: 10 }} onClick={() => setTudo(true)}>Ver mais {as.length - 3}</button>}</section>}
     <section className="papel entra"><h2>Lançamentos</h2><p className="suave p" style={{ margin: '2px 0 6px' }}>Toque para ver a foto, corrigir ou apagar. Vale por 24 horas.</p>{ls.length ? ls.map(l => <button className="fila via" key={l.id} onClick={() => setAb(l)}><div><h3>{d.servicos.find(x => x.id === l.servico_id)?.nome ?? nomeTipo(l.tipo)}</h3><p className="suave p">{[dt(l.data), d.prestadores.find(x => x.id === l.prestador_id)?.nome, l.litros && `${nu(l.litros)} litros`, l.descricao, l.pago_por === 'empresa' && 'pago pela empresa', l.comprovante && 'com foto'].filter(Boolean).join(', ')}</p></div><div className="dir"><b className="num" style={{ fontSize: 19 }}>{rs2(l.valor)}</b>{l.pendente && <><br /><span className="selo limite">Aguardando sinal</span></>}</div></button>) : <p className="suave">Nenhum gasto lançado ainda.</p>}</section>
+    {eu?.opera && <Registros />}
     {ab && <Gasto l={ab} fechar={() => setAb(null)} />}{a && <MeuAcerto a={a} fechar={() => setAc(null)} />}</>
 }
 
 export function AppMotorista() {
-  const { pathname } = useLocation()
+  const { pathname } = useLocation(), { d, s } = useApp(), eu = d.motoristas.find(m => m.id === s.motorista_id), dirige = eu?.dirige !== false, opera = !!eu?.opera
+  // O operador vê só as obras. Quem faz as duas coisas ganha uma aba a mais.
+  const abas: [string, string, string][] = !dirige ? [['/', 'Obra', 'obra'], ['/gastos', 'Registros', 'lista']] : [['/', 'Viagem', 'viagem'], ...(opera ? [['/obra', 'Obra', 'obra'] as [string, string, string]] : []), ['/rota', 'Rota', 'rota'], ['/gastos', 'Gastos', 'lista']]
   return <div className="mot"><Cabecalho />
-    <main className="miolo" key={pathname}>{pathname === '/' && <ConviteAvisos />}<Routes><Route path="/" element={<Inicio />} /><Route path="/rota" element={<Rota />} /><Route path="/gastos" element={<Gastos />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main>
-    <Nav itens={[['/', 'Viagem', 'viagem'], ['/rota', 'Rota', 'rota'], ['/gastos', 'Gastos', 'lista']]} /><CaixaAvisos /></div>
+    <main className="miolo" key={pathname}>{pathname === '/' && dirige && <ConviteAvisos />}<Routes><Route path="/" element={dirige ? <Inicio /> : <MinhasObras />} />{dirige && opera && <Route path="/obra" element={<MinhasObras />} />}{dirige && <Route path="/rota" element={<Rota />} />}<Route path="/gastos" element={<Gastos />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main>
+    <Nav itens={abas} /><CaixaAvisos /></div>
 }

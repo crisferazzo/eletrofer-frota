@@ -1,0 +1,127 @@
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Info } from '../ajuda'
+import { hoje } from '../dados/api'
+import { MOTIVOS, aberta, contaObra, diaAberto, horas, itensDe, nomeMotivo, ocupados, trabalhadas } from '../dominio/obras'
+import { nomeMaquina } from '../dominio/maquinas'
+import type { Dados, GastoObra, HorasMaquina, Obra, ObraItem } from '../dominio/tipos'
+import { Maq, rotuloMaq } from '../maquina'
+import { zap } from '../pdf'
+import { Campo, Icone, Janela, Num, Seg, dt, dtAno, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
+import { Tabela, useLargo } from '../web'
+import { Escolha, ordena, type Item } from './oficina'
+import { nomeDe } from './viagens'
+
+export const SITO: Record<Obra['status'], string> = { planejada: 'Planejada', em_andamento: 'Em obra', concluida: 'Concluída', cancelada: 'Cancelada' }
+export const nomeGasto = (t: GastoObra['tipo']) => ({ combustivel: 'Diesel', mecanica: 'Mecânica', pneus: 'Pneus e esteira', outros: 'Outro gasto' })[t]
+const maqDe = (d: Dados, id: string) => d.maquinas.find(m => m.id === id), clienteDe = (d: Dados, o: Obra) => d.clientes.find(c => c.id === o.cliente_id)?.nome
+
+/** Fretes e obras são os dois serviços da empresa. No celular, as abas; no computador, o menu lateral. */
+export function AbasServicos() { const ir = useNavigate(), { pathname } = useLocation(), largo = useLargo(); return largo ? null : <Seg rotulo="Serviços" v={pathname} muda={ir} itens={[['/viagens', 'Fretes'], ['/obras', 'Obras']]} /> }
+/** Um botão só para os dois serviços. */
+export function NovoServico() {
+  const ir = useNavigate(), [ab, setAb] = useState(false), op = (icone: string, t: string, x: string, para: string) => <button type="button" className="papel fila cam convida" onClick={() => { setAb(false); ir(para) }}><Icone n={icone} /><div><h3>{t}</h3><p className="suave p">{x}</p></div></button>
+  return <><button className="bt forte" onClick={() => setAb(true)}><Icone n="mais" />Novo</button>{ab && <Janela titulo="Novo serviço" classe="busca" fechar={() => setAb(false)}>{op('viagem', 'Frete', 'Caminhão leva uma carga, com km e valor do frete.', '/viagens?novo=1')}{op('maquina', 'Hora-máquina', 'Máquina trabalha em uma obra e cobra por hora.', '/obras?novo=1')}</Janela>}</>
+}
+
+interface Linha { id: string; maquina: string; operador: string; valor: string; minimo: string; transporte: string; diesel: boolean; espera: boolean }
+function FormObra({ o, fechar }: { o?: Obra; fechar(): void }) {
+  const { d, s, api, fazer } = useApp(), adm = s.papel === 'admin', cl = d.clientes.find(c => c.id === o?.cliente_id), [cliente, setCliente] = useState<Item | null>(cl ? { id: cl.id, nome: cl.nome } : null)
+  const f = useForm({ nome: o?.nome ?? '', local: o?.local ?? '', inicio: o?.inicio ?? hoje(), fim: o?.fim_previsto ?? '', obs: o?.obs ?? '', status: o?.status ?? 'planejada' })
+  const padrao = (id: string) => { const v = Number(d.maquinaValores.find(x => x.maquina_id === id)?.valor_hora ?? 0); return v ? escreve(v) : '' }
+  const operadores = d.motoristas.filter(m => m.opera), livre = (usadas: string[]) => d.maquinas.find(m => m.ativo && !usadas.includes(m.id) && !ocupados(d, { obra: o?.id ?? '', maquina: m.id, operador: '' }).maquina) ?? d.maquinas.find(m => m.ativo && !usadas.includes(m.id))
+  const nova = (usadas: string[]): Linha => { const m = livre(usadas)?.id ?? ''; return { id: crypto.randomUUID(), maquina: m, operador: operadores.filter(x => x.ativo).length === 1 ? operadores.find(x => x.ativo)!.id : '', valor: padrao(m), minimo: '', transporte: '', diesel: false, espera: false } }
+  const [xs, setXs] = useState<Linha[]>(() => o ? itensDe(d, o.id).map(i => ({ id: i.id, maquina: i.maquina_id, operador: i.motorista_id, valor: escreve(i.valores?.valor_hora), minimo: escreve(i.valores?.minimo_horas || null), transporte: escreve(i.valores?.transporte || null), diesel: !!i.valores?.diesel_cliente, espera: !!i.valores?.cobra_espera })) : [nova([])])
+  const por = (id: string, x: Partial<Linha>) => setXs(a => a.map(l => l.id === id ? { ...l, ...x } : l)), usada = (id: string) => d.obraHoras.some(h => h.obra_maquina_id === id) || d.obraGastos.some(g => g.obra_maquina_id === id)
+  const num = (t: string, nome: string, max: number) => { if (!t.trim()) return 0; const n = ler(t); if (!(n >= 0 && n <= max)) throw new Error(`Confira o campo "${nome}".`); return n }
+  if (!d.maquinas.length || !operadores.length) return <Janela titulo="Nova obra" fechar={fechar}><p>Para criar uma obra, é preciso ter {[!d.maquinas.length && 'uma máquina', !operadores.length && 'um operador'].filter(Boolean).join(' e ')} no cadastro.</p><p className="suave p">{adm ? 'Máquinas ficam em Frota. Para o operador, abra Equipe e marque o que a pessoa faz.' : 'Peça ao administrador para incluir.'}</p></Janela>
+  return <Janela titulo={o ? `Editar obra ${o.numero}` : 'Nova obra'} acao={o ? 'Salvar' : 'Criar obra'} fechar={fechar} enviar={async () => {
+    const n: Obra = { id: o?.id ?? crypto.randomUUID(), numero: o?.numero ?? 0, cliente_id: cliente?.id ?? null, nome: f.txt('nome', 'Nome da obra').slice(0, 120), local: f.txt('local', 'Local').slice(0, 160), status: f.v.status as Obra['status'], inicio: f.txt('inicio', 'Início'), fim_previsto: f.v.fim || null, encerrada_em: o?.encerrada_em ?? null, obs: f.v.obs.trim().slice(0, 600) || null }
+    if (n.fim_previsto && n.fim_previsto < n.inicio) throw new Error('O término não pode ser antes do início.')
+    if (!xs.length) throw new Error('Inclua pelo menos uma máquina.')
+    if (xs.some(l => !l.maquina || !l.operador)) throw new Error('Escolha a máquina e o operador.')
+    if (new Set(xs.map(l => l.maquina)).size < xs.length) throw new Error('A mesma máquina aparece duas vezes nesta obra.')
+    const itens: ObraItem[] = xs.map(l => ({ id: l.id, obra_id: n.id, maquina_id: l.maquina, motorista_id: l.operador, valores: { valor_hora: num(l.valor, 'Valor da hora', 99999), minimo_horas: num(l.minimo, 'Mínimo de horas', 9999), transporte: num(l.transporte, 'Transporte da máquina', 999999), diesel_cliente: l.diesel, cobra_espera: l.espera } }))
+    await fazer(async () => { if (cliente && !d.clientes.some(c => c.id === cliente.id)) await api.salvarCliente({ id: cliente.id, nome: cliente.nome, telefone: null, prazo_dias: null, ativo: true }); await api.salvarObra(n, itens) }, o ? 'Obra salva' : 'Obra criada')
+  }}>
+    <Escolha r="Cliente" dica="Buscar ou incluir" itens={ordena(d.clientes)} todos={d.clientes} v={cliente} muda={setCliente} incluir="s" />
+    <div className="duas"><Campo r="Nome da obra"><input {...f.liga('nome')} maxLength={120} placeholder="Ex.: Terraplanagem do galpão" /></Campo><Campo r="Local" dica="Endereço ou ponto conhecido. O operador abre no mapa."><input {...f.liga('local')} maxLength={160} /></Campo><Campo r="Início"><input type="date" {...f.liga('inicio')} /></Campo><Campo r="Término previsto (opcional)"><input type="date" {...f.liga('fim')} /></Campo></div>
+    <h3>Máquinas</h3>
+    <div className="fretes">{xs.map((l, k) => { const oc = ocupados(d, { obra: o?.id ?? '', maquina: l.maquina, operador: l.operador }), m = maqDe(d, l.maquina)
+      return <div className="frete pilha" key={l.id}><div className="linha entre" style={{ flexWrap: 'nowrap' }}>{m ? <Maq m={m} /> : <b>Máquina {k + 1}</b>}{xs.length > 1 && !usada(l.id) && <button type="button" className="bt txt" onClick={() => setXs(xs.filter(x => x.id !== l.id))}>Tirar</button>}</div>
+        <div className="duas"><Campo r="Máquina" dica={usada(l.id) ? 'Já tem registros nesta obra.' : null}><select value={l.maquina} disabled={usada(l.id)} onChange={e => por(l.id, { maquina: e.target.value, ...((!l.valor || l.valor === padrao(l.maquina)) && { valor: padrao(e.target.value) }) })}><option value="">Escolha</option>{d.maquinas.filter(x => x.ativo || x.id === l.maquina).map(x => <option key={x.id} value={x.id}>{rotuloMaq(x)}</option>)}</select></Campo>
+          <Campo r="Operador"><select value={l.operador} disabled={!!diaAberto(d, l.id)} onChange={e => por(l.id, { operador: e.target.value })}><option value="">Escolha</option>{operadores.filter(x => x.ativo || x.id === l.operador).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></Campo>
+          <Campo r="Valor da hora"><Num id={'v' + l.id} value={l.valor} onChange={e => por(l.id, { valor: e.target.value })} rs /></Campo><Campo r="Mínimo de horas" i={<Info k="minimo_horas" />}><Num id={'m' + l.id} value={l.minimo} onChange={e => por(l.id, { minimo: e.target.value })} /></Campo>
+          <Campo r="Transporte da máquina" dica="Cobrado do cliente, uma vez."><Num id={'t' + l.id} value={l.transporte} onChange={e => por(l.id, { transporte: e.target.value })} rs /></Campo></div>
+        <div><label className="check">O cliente fornece o diesel<input type="checkbox" checked={l.diesel} onChange={e => por(l.id, { diesel: e.target.checked })} /></label><label className="check">Cobrar espera causada pelo cliente<input type="checkbox" checked={l.espera} onChange={e => por(l.id, { espera: e.target.checked })} /></label></div>
+        {(oc.maquina || oc.operador) && <p className="nota">{[oc.maquina && `Esta máquina já está em "${oc.maquina.nome}"`, oc.operador && `${nomeDe(d, l.operador).split(' ')[0]} já está em "${oc.operador.nome}"`].filter(Boolean).join('. ')}. Confira antes de salvar.</p>}</div> })}</div>
+    {d.maquinas.filter(m => m.ativo).length > xs.length && <button type="button" className="bt" onClick={() => setXs([...xs, nova(xs.map(x => x.maquina))])}><Icone n="mais" />Incluir outra máquina</button>}
+    {o && <Campo r="Situação" dica="A obra entra em andamento quando o operador começa o primeiro dia."><select {...f.liga('status')}>{(['planejada', 'em_andamento', 'concluida', 'cancelada'] as const).map(k => <option key={k} value={k}>{SITO[k]}</option>)}</select></Campo>}
+    <Campo r="Observações para o operador (opcional)"><input {...f.liga('obs')} maxLength={600} /></Campo>
+  </Janela>
+}
+
+/** Incluir ou corrigir um dia. Só o administrador. */
+function FormDia({ h, itens, fechar }: { h?: HorasMaquina; itens: ObraItem[]; fechar(): void }) {
+  const { d, api, fazer } = useApp(), [certeza, setCerteza] = useState(false), [erro, setErro] = useState('')
+  const f = useForm({ item: h?.obra_maquina_id ?? itens[0].id, data: h?.data ?? hoje(), inicial: escreve(h?.inicial ?? maqDe(d, itens[0].maquina_id)?.horimetro), final: escreve(h?.final), parada: escreve(h?.parada_horas || null), motivo: h?.parada_motivo ?? 'chuva', obs: h?.obs ?? '' })
+  return <Janela titulo={h ? 'Corrigir dia' : 'Incluir dia'} fechar={fechar} enviar={async () => {
+    const i = itens.find(x => x.id === f.v.item)!, ini = Math.round(f.num('inicial', 'Horímetro no começo', 0, 999999) * 10) / 10, fim = f.v.final.trim() || !h ? Math.round(f.num('final', 'Horímetro no fim', 0, 999999) * 10) / 10 : null
+    if (!f.v.data || f.v.data > hoje()) throw new Error('Confira a data.')
+    if (fim != null && (fim < ini || fim - ini > 24)) throw new Error(fim < ini ? 'O horímetro do fim não pode ser menor que o do começo.' : 'São mais de 24 horas em um dia. Confira o horímetro.')
+    const parada = f.v.parada.trim() ? f.num('parada', 'Horas paradas', 0, 24) : 0
+    await fazer(() => api.salvarDia({ foto_inicial: null, foto_final: null, ...h, id: h?.id ?? crypto.randomUUID(), obra_maquina_id: i.id, motorista_id: h?.motorista_id ?? i.motorista_id, data: f.v.data, inicial: ini, final: fim, parada_horas: parada, parada_motivo: parada ? f.v.motivo : null, obs: f.v.obs.trim() || null }), h ? 'Dia corrigido' : 'Dia incluído')
+  }}>
+    {!h && itens.length > 1 && <Campo r="Máquina"><select {...f.liga('item')} onChange={e => { const i = itens.find(x => x.id === e.target.value)!; f.setV(v => ({ ...v, item: i.id, inicial: escreve(maqDe(d, i.maquina_id)?.horimetro) })) }}>{itens.map(i => <option key={i.id} value={i.id}>{rotuloMaq(maqDe(d, i.maquina_id))}</option>)}</select></Campo>}
+    <div className="duas"><Campo r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo><span className="so-largo" /><Campo r="Horímetro no começo"><Num {...f.liga('inicial')} /></Campo><Campo r="Horímetro no fim" dica={h && h.final == null ? 'Vazio: o dia continua aberto.' : null}><Num {...f.liga('final')} /></Campo><Campo r="Horas paradas (opcional)" i={<Info k="parada" />}><Num {...f.liga('parada')} /></Campo>{ler(f.v.parada) > 0 && <Campo r="Motivo"><select {...f.liga('motivo')}>{MOTIVOS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>}</div>
+    <Campo r="Observação (opcional)"><input {...f.liga('obs')} maxLength={400} /></Campo>
+    {erro && <p className="erro" role="alert">{erro}</p>}
+    {h && <div><button type="button" className="bt txt" style={{ color: 'var(--ruim)' }} onClick={() => { if (!certeza) return setCerteza(true); fazer(() => api.excluirDia(h.id), 'Dia apagado').then(fechar, e => setErro(e.message)) }}>{certeza ? 'Confirmar: apagar de vez' : 'Apagar este dia'}</button></div>}
+  </Janela>
+}
+/** Foto guardada no servidor: abre em outra aba. */
+export function VerFoto({ c, t }: { c: string | null; t: string }) {
+  const { api } = useApp(), [u, setU] = useState<string | null | undefined>(undefined)
+  useEffect(() => { if (c) void api.linkComprovante(c).then(setU, () => setU(null)) }, [c, api])
+  return c && u ? <a href={u} target="_blank" rel="noreferrer" className="miniatura"><img src={u} alt={t} /><small>{t}</small></a> : null
+}
+const Fato = ({ n, v, i, forte }: { n: string; v: string; i?: 'cobrar_obra' | 'parada'; forte?: boolean }) => <div><span className="linha" style={{ gap: 2, flexWrap: 'nowrap' }}><span className="suave p">{n}</span>{i && <Info k={i} />}</span><b className="num" style={{ fontSize: forte ? 26 : 20 }}>{v}</b></div>
+
+function Detalhe({ o, fechar, editar }: { o: Obra; fechar(): void; editar(): void }) {
+  const { d, s } = useApp(), adm = s.papel === 'admin', c = contaObra(d, o.id), itens = c.itens.map(x => x.i), ids = new Set(itens.map(i => i.id)), [dia, setDia] = useState<HorasMaquina | 'novo' | null>(null), [n, setN] = useState(10)
+  const hs = d.obraHoras.filter(h => ids.has(h.obra_maquina_id)).sort((a, b) => b.data.localeCompare(a.data) || b.inicial - a.inicial), gs = d.obraGastos.filter(g => ids.has(g.obra_maquina_id)).sort((a, b) => b.data.localeCompare(a.data)), item = (id: string) => itens.find(i => i.id === id)!
+  return <><Janela titulo={o.nome} fechar={fechar}>
+    <div className="linha entre"><p className="suave">{[clienteDe(d, o), o.local].filter(Boolean).join(', ')}</p><span className={'sit ' + o.status}>{SITO[o.status]}</span></div>
+    <p className="suave p">Obra {o.numero}. {o.status === 'planejada' ? 'Começa' : 'Começou'} {dtAno(o.inicio)}{o.encerrada_em ? `, terminou ${dtAno(o.encerrada_em)}` : o.fim_previsto ? `, término previsto ${dtAno(o.fim_previsto)}` : ''}.</p>
+    {(adm || aberta(o)) && <div className="acoes-l"><button type="button" className="bt" onClick={editar}>Editar</button>{adm && o.status !== 'cancelada' && <button type="button" className="bt" onClick={() => setDia('novo')}><Icone n="mais" />Incluir dia</button>}</div>}
+    <div className="fatos"><Fato forte n={o.status === 'concluida' ? 'Total a cobrar' : c.trabalhadas ? 'A cobrar até agora' : 'Valor mínimo'} i="cobrar_obra" v={rs(c.valor)} /><Fato n="Trabalhadas" v={horas(c.trabalhadas)} /><Fato n="Paradas" i="parada" v={horas(c.paradas)} />{adm && <Fato n="Gastos lançados" v={rs(c.gastos)} />}</div>
+    <section><h3>Máquinas</h3>{c.itens.map(({ i, c: k }) => { const m = maqDe(d, i.maquina_id), p = d.motoristas.find(x => x.id === i.motorista_id), v = i.valores, ab = diaAberto(d, i.id)
+      return <div className="estrada" key={i.id}><div className="fila cam"><Maq m={m} /><div className="meio"><h3>{nomeMaquina(m?.tipo)}</h3><p className="suave p">{p?.nome}</p><p className="suave p">{[v && `${rs2(v.valor_hora)} por hora`, !!v?.minimo_horas && `mínimo de ${horas(v.minimo_horas)}`, !!v?.transporte && `transporte ${rs(v.transporte)}`, v?.diesel_cliente && 'diesel do cliente', v?.cobra_espera && 'espera cobrada'].filter(Boolean).join(', ')}</p></div><div className="dir"><b className="num">{horas(k.trabalhadas)}</b>{ab ? <p className="p" style={{ color: 'var(--bom)' }}>Trabalhando</p> : k.faltam > 0 && k.trabalhadas > 0 && <p className="suave p">Faltam {horas(k.faltam)} do mínimo</p>}</div></div>
+        {aberta(o) && p?.telefone && <div className="acoes-l"><a className="bt" href={`tel:${p.telefone.replace(/[^\d+]/g, '')}`} aria-label={`Ligar para ${p.nome}`}><Icone n="fone" />Ligar</a><a className="bt" href={zap('', p.telefone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp de ${p.nome}`}><Icone n="enviar" />WhatsApp</a></div>}</div> })}</section>
+    <section><h3>Dias registrados</h3>{hs.slice(0, n).map(h => { const x = <><div><h3>{dt(h.data)}{itens.length > 1 && <span className="suave p">, {maqDe(d, item(h.obra_maquina_id).maquina_id)?.modelo}</span>}</h3><p className="suave p">{nu(h.inicial, 1)} a {h.final == null ? 'agora' : nu(h.final, 1)}. {nomeDe(d, h.motorista_id)}</p>{(h.parada_horas > 0 || h.obs) && <p className="suave p">{[h.parada_horas > 0 && `${horas(h.parada_horas)} parada, ${nomeMotivo(h.parada_motivo).toLowerCase()}`, h.obs].filter(Boolean).join('. ')}</p>}</div><b className="num dir">{h.final == null ? 'Aberto' : horas(trabalhadas(h))}</b></>
+      return <div key={h.id} className="dia">{adm ? <button type="button" className="fila via" onClick={() => setDia(h)}>{x}</button> : <div className="fila via">{x}</div>}{(h.foto_inicial || h.foto_final) && <div className="linha" style={{ gap: 10, paddingBottom: 12 }}><VerFoto c={h.foto_inicial} t="Começo" /><VerFoto c={h.foto_final} t="Fim" /></div>}</div> })}{!hs.length && <p className="suave p">Nenhum dia registrado ainda. O operador começa pelo celular dele.</p>}{hs.length > n && <button type="button" className="bt" onClick={() => setN(n + 20)}>Mostrar mais</button>}</section>
+    {adm && gs.length > 0 && <section><h3>Gastos</h3>{gs.map(g => <div className="fila via" key={g.id}><div><h3>{nomeGasto(g.tipo)}</h3><p className="suave p">{[dt(g.data), g.litros && `${nu(g.litros)} litros`, g.descricao, g.motorista_id && nomeDe(d, g.motorista_id), g.pago_por === 'motorista' && 'operador pagou'].filter(Boolean).join(', ')}</p><VerFoto c={g.comprovante} t="Comprovante" /></div><b className="num dir">{g.valor ? rs2(g.valor) : 'Tanque próprio'}</b></div>)}</section>}
+    {o.obs && <p className="suave p">Para o operador: {o.obs}</p>}
+  </Janela>{dia && <FormDia h={dia === 'novo' ? undefined : dia} itens={itens} fechar={() => setDia(null)} />}</>
+}
+
+export function Obras() {
+  const { d } = useApp(), largo = useLargo(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [ab, setAb] = useState<string | null>(null), [ed, setEd] = useState<Obra | 'nova' | null>(null), [ps, setPs] = useSearchParams(), novo = ps.has('novo'), pedida = ps.get('o'), o = d.obras.find(x => x.id === ab)
+  useEffect(() => { if (!novo && !pedida) return; if (novo) setEd('nova'); if (pedida) setAb(pedida); setPs({}, { replace: true }) }, [novo, pedida]) // eslint-disable-line
+  const xs = useMemo(() => d.obras.filter(x => (st === 'todas' ? x.status !== 'cancelada' : x.status === st) && `${x.nome} ${x.local} ${x.numero} ${clienteDe(d, x)} ${itensDe(d, x.id).map(i => `${rotuloMaq(maqDe(d, i.maquina_id))} ${nomeDe(d, i.motorista_id)}`)}`.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => +aberta(b) - +aberta(a) || b.inicio.localeCompare(a.inicio)).map(x => ({ o: x, c: contaObra(d, x.id) })), [d, st, q])
+  const seg = <Seg<string> rotulo="Situação" v={st} muda={setSt} itens={[['todas', 'Todas'], ['planejada', 'Planejadas'], ['em_andamento', 'Em obra'], ['concluida', 'Concluídas']]} />, busca = <input id="busca" type="search" aria-label="Buscar obra" placeholder="Buscar obra, cliente, máquina ou operador" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 240px', width: 'auto' }} />
+  const janelas = <Fragment key="janelas">{o && <Detalhe o={o} fechar={() => setAb(null)} editar={() => { setEd(o); setAb(null) }} />}{ed && <FormObra o={ed === 'nova' ? undefined : ed} fechar={() => setEd(null)} />}</Fragment>
+  const ops = (i: ObraItem[]) => [...new Set(i.map(x => nomeDe(d, x.motorista_id)))].join(', ')
+  if (largo) return <><div className="linha entre"><h1>Obras</h1><NovoServico /></div><section className="quadro"><div className="filtros">{seg}{busca}</div><Tabela key={st + q} nome="Obras" xs={xs} id={x => x.o.id} abrir={x => setAb(x.o.id)} vazio="Nenhuma obra encontrada." cols={[
+    { t: 'Nº', o: x => x.o.numero, v: x => <span className="suave">{x.o.numero}</span> }, { t: 'Máquinas', v: x => <span className="linha" style={{ gap: 6, flexWrap: 'nowrap' }}>{x.c.itens.slice(0, 1).map(y => <Maq key={y.i.id} m={maqDe(d, y.i.maquina_id)} />)}{x.c.itens.length > 1 && <span className="suave nq">e mais {x.c.itens.length - 1}</span>}</span> }, { t: 'Obra', o: x => x.o.nome, v: x => <><b>{x.o.nome}</b><small>{[clienteDe(d, x.o), x.o.local].filter(Boolean).join(', ')}</small></> },
+    { t: 'Operador', c: 'so-medio', o: x => ops(x.c.itens.map(y => y.i)), v: x => ops(x.c.itens.map(y => y.i)) }, { t: 'Início', o: x => x.o.inicio, v: x => <span className="nq">{dt(x.o.inicio)}</span> }, { t: 'Situação', o: x => x.o.status, v: x => <span className={'sit ' + x.o.status}>{SITO[x.o.status]}</span> },
+    { t: 'Horas', dir: true, o: x => x.c.trabalhadas, v: x => <span className="nq">{horas(x.c.trabalhadas)}</span> }, { t: 'A cobrar', dir: true, o: x => x.c.valor, v: x => rs(x.c.valor) }]} /></section>{janelas}</>
+  return <><AbasServicos /><div className="linha entre"><h1>Obras</h1><NovoServico /></div><div className="linha"><div style={{ flex: '1 1 330px' }}>{seg}</div>{busca}</div>
+    <section className="papel entra" key={st}>{xs.map(({ o: x, c }) => <button type="button" className="fila cam" key={x.id} onClick={() => setAb(x.id)}><Maq m={maqDe(d, c.itens[0]?.i.maquina_id)} /><div className="meio"><h3>{x.nome}</h3><p className="suave p">{clienteDe(d, x) ?? x.local}{c.itens.length > 1 && `, ${c.itens.length} máquinas`}</p><p className="suave p">{x.status === 'planejada' ? `Começa ${dt(x.inicio)}` : horas(c.trabalhadas)}</p></div><div className="dir"><span className={'sit p ' + x.status}>{SITO[x.status]}</span><p className="num" style={{ marginTop: 5, fontWeight: 700 }}>{c.valor > 0 && x.status === 'planejada' && <small className="suave">mínimo </small>}{rs(c.valor)}</p></div></button>)}{!xs.length && <p className="suave">{d.obras.length ? 'Nenhuma obra encontrada.' : 'Nenhuma obra ainda. Toque em Novo e escolha Hora-máquina.'}</p>}</section>{janelas}</>
+}
+
+/** Na tela Acompanhar do atendimento: máquinas que estão em obra. */
+export function EmObra() {
+  const { d } = useApp(), ir = useNavigate(), os = d.obras.filter(o => o.status === 'em_andamento')
+  return os.length ? <section className="papel entra"><h2>Em obra</h2>{os.flatMap(o => itensDe(d, o.id).map(i => <button type="button" className="fila cam" key={i.id} onClick={() => ir('/obras?o=' + o.id)}><Maq m={maqDe(d, i.maquina_id)} /><div className="meio"><h3>{o.nome}</h3><p className="suave p">{nomeDe(d, i.motorista_id)}</p></div><span className="p dir" style={{ color: diaAberto(d, i.id) ? 'var(--bom)' : 'var(--suave)' }}>{diaAberto(d, i.id) ? 'Trabalhando' : 'Parada agora'}</span></button>))}</section> : null
+}

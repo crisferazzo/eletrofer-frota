@@ -57,6 +57,15 @@ A regra está em `src/dominio/custos.ts`, usada por todas as telas.
 | IPVA, seguro e fixos | valor anual ÷ dias de operação × dias da viagem |
 | Financiamento | parcela (valor total ÷ número de parcelas) × 12 ÷ dias de operação × dias da viagem, só enquanto houver parcelas |
 
+## Hora-máquina
+
+Em Serviços ficam os dois tipos de trabalho: **Fretes** (caminhão, km) e **Obras** (máquina, horímetro). Uma obra tem cliente, local e uma ou mais máquinas, cada uma com operador, valor da hora, mínimo de horas e transporte.
+
+- **Operador** é a mesma ficha do motorista, com a marca do que a pessoa faz (`dirige`, `opera`). Quem faz as duas coisas usa um acesso só. Ele vê as próprias obras, nunca os valores (`obra_valores`, `maquina_valores`).
+- **Dia:** o operador lê o horímetro ao começar e ao encerrar (`comecar_dia`, `encerrar_dia`), com ou sem sinal. Só o administrador corrige.
+- **A cobrar** = o maior entre horas trabalhadas e mínimo combinado × valor da hora + transporte. Espera do cliente só entra se a obra estiver marcada assim; chuva e quebra nunca. A conta está em `src/dominio/obras.ts`.
+- Ainda não entram no Painel nem em Dinheiro: medição, recebimento e resultado da obra são a próxima etapa.
+
 ## Motoristas e caminhões
 
 Cada viagem tem o seu motorista e o seu caminhão. "Quem costuma dirigir", no cadastro do caminhão, é só a sugestão da próxima viagem: uma pessoa pode ter vários caminhões. O motorista vê os caminhões dele e os das viagens programadas.
