@@ -21,7 +21,9 @@ export interface Resultado {
 }
 
 export const semCustoCaminhao = (id = ''): CaminhaoCustos => ({ caminhao_id: id, ipva_anual: 0, seguro_anual: 0, outros_anual: 0, pneus_valor_jogo: 0, pneus_vida_km: 100000, manutencao_km: 0 })
-export const semCustoMotorista = (id = ''): MotoristaCustos => ({ motorista_id: id, salario_mensal: 0, encargos_pct: 0, comissao_pct: 0, diaria: 0 })
+export const semCustoMotorista = (id = ''): MotoristaCustos => ({ motorista_id: id, salario_mensal: 0, encargos_pct: 0, comissao_pct: 0, diaria: 0, regime: 'clt' })
+/** Quanto o motorista custa por mês, sem diárias nem comissão. */
+export const mensalDe = (m: MotoristaCustos) => m.salario_mensal * (1 + (m.regime === 'pj' ? 0 : m.encargos_pct) / 100)
 
 export const provisaoKm = (c: CaminhaoCustos) => c.pneus_valor_jogo / c.pneus_vida_km + c.manutencao_km
 
@@ -39,7 +41,7 @@ export function calcular(e: EntradaCusto): Resultado {
   const grupos: Record<Grupo, number> = {
     combustivel: (km / e.consumo) * e.precoDiesel,
     pedagio: e.pedagioDespesas,
-    motorista: ((m.salario_mensal * (1 + m.encargos_pct / 100) * 12) / p.dias_operacao_ano + m.diaria) * e.dias,
+    motorista: ((mensalDe(m) * 12) / p.dias_operacao_ano + m.diaria) * e.dias,
     manutencao: km * provisaoKm(c),
     fixos: ((c.ipva_anual + c.seguro_anual + c.outros_anual) / p.dias_operacao_ano) * e.dias,
     financiamento: ((e.parcelaMes * 12) / p.dias_operacao_ano) * e.dias,

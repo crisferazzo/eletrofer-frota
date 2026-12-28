@@ -1,0 +1,59 @@
+import { aReceber, revisao } from './dinheiro'
+import { fretesDe } from './custos'
+import type { Dados, Papel } from './tipos'
+
+/** O que falta fazer. link: tela que já abre no ponto certo. falar: motorista a chamar no WhatsApp. */
+export interface Acao { rotulo: string; link: string; falar?: string }
+export interface Sinal { icone: string; tom: 'bom' | 'ruim' | 'atencao' | 'neutro'; acao?: Acao; feito?: string }
+
+/**
+ * Ícone, cor e botão de uma notificação. O tipo sai da chave (ver avisos.ts). O botão olha os dados de agora:
+ * se alguém já resolveu, no lugar dele aparece o que foi feito. O servidor usa a mesma conta para o botão da notificação no celular.
+ */
+export function sinalDe(a: { chave?: string; titulo: string }, d: Dados, papel: Papel, hoje: string): Sinal {
+  const [tipo, id = '', x2 = '', x3 = ''] = (a.chave ?? '').split(':'), adm = papel === 'admin', mot = papel === 'motorista'
+  const v = d.viagens.find(x => x.id === id), l = d.lancamentos.find(x => x.id === id), etapa = (e: string) => e === '-1' ? 'ruim' as const : 'atencao' as const
+  const s = (icone: string, tom: Sinal['tom'], r: Pick<Sinal, 'acao' | 'feito'> = {}): Sinal => ({ icone, tom, ...r })
+  const faz = (rotulo: string, link: string) => ({ acao: { rotulo, link } }), feito = (t: string) => ({ feito: t })
+  switch (tipo) {
+    case 'ligado': return s('sino', 'bom')
+    case 'nova': return s('rota', 'neutro')
+    case 'alterada': return s('repetir', 'atencao')
+    case 'cancelada': return s('x', 'ruim')
+    case 'inicio': return s('viagem', 'neutro')
+    case 'cam': return s('viagem', 'neutro')
+    case 'fim': return s('chegada', /não pagou/.test(a.titulo) ? 'ruim' : /limite|falta/.test(a.titulo) ? 'atencao' : 'bom', !adm || v?.status !== 'concluida' ? {}
+      : !fretesDe(d, id).length ? faz('Informar frete', `/viagens?v=${id}&editar=1`) : d.acertos.some(x => x.viagem_id === id) ? feito('Acerto fechado') : faz('Fazer acerto', `/acertos?v=${id}`))
+    case 'semfrete': return s('dinheiro', 'atencao', !v ? {} : fretesDe(d, id).length ? feito('Frete informado') : faz('Informar frete', `/viagens?v=${id}&editar=1`))
+    case 'adiant': case 'frete': return s('dinheiro', 'bom')
+    case 'acertopago': return s('acerto', 'bom')
+    case 'acerto': { const x = d.acertos.find(y => y.viagem_id === id); return s('acerto', 'atencao', !x ? {} : x.concorda == null ? faz('Conferir acerto', `/gastos?acerto=${id}`) : feito(x.concorda ? 'Você confirmou' : 'Você discordou')) }
+    case 'acertoresp': {
+      const x = d.acertos.find(y => y.viagem_id === id), nao = /não concordou/.test(a.titulo)
+      return s('acerto', nao ? 'ruim' : 'bom', !x || x.concorda == null ? {} : x.pago_em ? feito('Acerto quitado') : faz(x.concorda ? 'Registrar pagamento' : 'Rever acerto', `/acertos?v=${id}`))
+    }
+    case 'diesel': return s('combustivel', x3 === '1' ? 'ruim' : 'atencao', v?.status === 'em_andamento' || v?.status === 'planejada' ? faz('Ver postos', '/rota') : {})
+    case 'caro': case 'consumo': return s('combustivel', 'atencao')
+    case 'gasto': return s(l?.tipo === 'pneus' ? 'pneus' : l?.tipo === 'outros' ? 'outros' : 'mecanica', 'neutro')
+    case 'estranho': return s('alerta', 'atencao', !l ? {} : l.conferido ? feito('Conferido') : faz('Conferir gasto', `/pagar?g=${id}`))
+    case 'prejuizo': return s('ruim', 'ruim')
+    case 'conta': return s('conta', etapa(x3), !l ? {} : l.pago_em ? feito('Conta paga') : faz('Marcar como paga', `/pagar?p=${id}`))
+    case 'receber': { const f = d.fretes.find(x => x.id === id); return s('dinheiro', 'ruim', !f ? {} : aReceber(d, hoje).some(x => x.f.id === id) ? faz('Registrar recebimento', `/dinheiro?f=${id}`) : feito('Recebido')) }
+    case 'parcela': return s('conta', 'atencao')
+    case 'revisao': { const c = d.caminhoes.find(x => x.id === id), r = c && revisao(d, c); return s('mecanica', x3 === '0' ? 'ruim' : 'atencao', !r ? {} : r.proxima > Number(x2) ? feito('Revisão feita') : faz('Registrar revisão', `/frota?c=${id}`)) }
+    case 'cnh': case 'tox': {
+      const m = d.motoristas.find(x => x.id === id), agora = tipo === 'cnh' ? m?.cnh_validade : m?.toxicologico_validade
+      return s('documento', etapa(x3), mot || !m ? {} : agora && agora > x2 ? feito('Validade atualizada') : adm ? faz('Atualizar validade', `/motoristas?m=${id}`) : m.telefone ? { acao: { rotulo: 'Avisar motorista', link: '/motoristas', falar: id } } : {})
+    }
+    case 'saida': return s('data', 'neutro', x3 === '0' ? iniciar() : {})
+    case 'naosaiu': return s('relogio', 'atencao', mot ? iniciar() : !v ? {} : v.status !== 'planejada' ? feito(v.status === 'cancelada' ? 'Viagem cancelada' : 'Viagem iniciada') : v.data_saida > x2 ? feito('Viagem remarcada') : faz('Remarcar viagem', `/viagens?v=${id}&editar=1`))
+    case 'prazo': return s('relogio', 'ruim', !v ? {} : v.status === 'concluida' ? feito('Viagem concluída') : mot ? faz('Concluir viagem', `/?km=${id}`) : d.motoristas.find(m => m.id === v.motorista_id)?.telefone ? { acao: { rotulo: 'Falar com motorista', link: `/viagens?v=${id}`, falar: v.motorista_id } } : {})
+    case 'lancar': return s('outros', 'atencao', v?.status === 'em_andamento' ? faz('Lançar gasto', '/?gasto=1') : {})
+    case 'semana': return s('barras', 'neutro')
+  }
+  // Documento do caminhão: licenciamento, seguro, IPVA, tacógrafo
+  const doc = d.documentos.find(x => x.tipo === tipo && x.caminhao_id === id)
+  return tipo && id && x2 && d.caminhoes.some(c => c.id === id) ? s('documento', etapa(x3), !adm ? {} : doc && doc.validade > x2 ? feito('Validade atualizada') : faz('Atualizar validade', `/frota?c=${id}`)) : s('sino', 'neutro')
+
+  function iniciar() { return !v ? {} : v.status === 'planejada' ? d.viagens.some(x => x.motorista_id === v.motorista_id && x.status === 'em_andamento') ? {} : faz('Iniciar viagem', `/?km=${id}`) : v.status === 'cancelada' ? feito('Viagem cancelada') : feito('Viagem iniciada') }
+}

@@ -47,7 +47,7 @@ export { ultimoTanque }
 export function deEvento(e: Evento, d: Dados, hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })): NovoAviso[] {
   const { placa, nome, rota } = ajuda(d), v = d.viagens.find(x => x.id === e.ref), m = e.motorista_id
   switch (e.tipo) {
-    case 'ligado': return [aviso('autor', '', `ligado:${e.id}`, 'Notificações ligadas', 'Os avisos da frota vão chegar aqui, mesmo com o app fechado.', '/', { urgente: true, horas: 1 })]
+    case 'ligado': return [aviso('autor', '', `ligado:${e.id}`, 'Notificações ligadas', 'As notificações da frota vão chegar aqui, mesmo com o app fechado.', '/', { urgente: true, horas: 1 })]
     case 'viagem_nova': return v && m ? [aviso(m, 'viagens', `nova:${v.id}:${e.id}`, 'Nova viagem', `${rota(v)}, saída ${dm(v.data_saida)}, ${placa(v.caminhao_id)}.`, '/', { urgente: true })] : []
     case 'viagem_alterada': return v ? [aviso(v.motorista_id, 'viagens', `alterada:${e.id}`, 'Viagem alterada', `Agora: ${rota(v)}, saída ${dm(v.data_saida)}, ${placa(v.caminhao_id)}.`, '/', { urgente: true })] : []
     case 'viagem_cancelada': return v && m ? [aviso(m, 'viagens', `cancelada:${e.id}`, v.status === 'cancelada' ? 'Viagem cancelada' : 'Viagem passou para outro motorista', `${rota(v)}, ${dm(v.data_saida)}, saiu da sua agenda.`, '/', { urgente: true })] : []
@@ -68,7 +68,7 @@ export function deEvento(e: Evento, d: Dados, hoje = new Date().toLocaleDateStri
     }
     case 'caminhao': {
       const a = d.atribuicoes.find(x => x.id === e.ref && !x.fim), c = a && d.caminhoes.find(x => x.id === a.caminhao_id)
-      return a && c ? [aviso(a.motorista_id, 'viagens', `cam:${a.id}`, `Seu caminhão agora é o ${c.placa}`, `${c.modelo}. Lance os gastos dele pelo app.`, '/', { urgente: true })] : []
+      return a && c ? [aviso(a.motorista_id, 'viagens', `cam:${a.id}`, `Você agora dirige o ${c.placa}`, `${c.modelo}. Lance os gastos dele pelo app.`, '/', { urgente: true })] : []
     }
     case 'acerto': case 'acerto_pago': case 'acerto_resposta': {
       const a = d.acertos.find(x => x.viagem_id === e.ref)
@@ -186,5 +186,5 @@ export function doDia(d: Dados, hoje: string): NovoAviso[] {
 }
 
 /** Vários avisos de uma vez viram uma notificação só no celular. */
-export const juntar = (xs: { titulo: string; corpo: string; link: string }[]) => xs.length === 1 ? xs[0]
-  : { titulo: `${xs.length} avisos da frota`, corpo: xs.slice(0, 5).map(x => x.titulo).join('\n') + (xs.length > 5 ? `\ne mais ${xs.length - 5}` : ''), link: '/?avisos=1' }
+export const juntar = (xs: { titulo: string; corpo: string; link: string; acao?: string | null }[]): { titulo: string; corpo: string; link: string; acao?: string | null } => xs.length === 1 ? xs[0]
+  : { titulo: `${xs.length} notificações da frota`, corpo: xs.slice(0, 5).map(x => x.titulo).join('\n') + (xs.length > 5 ? `\ne mais ${xs.length - 5}` : ''), link: '/?avisos=1' }

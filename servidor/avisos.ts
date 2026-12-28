@@ -1,10 +1,11 @@
 import { deEvento, doDia, juntar, type Evento, type NovoAviso } from '../src/dominio/avisos'
+import { sinalDe } from '../src/dominio/acoes'
 import type { Dados, Papel } from '../src/dominio/tipos'
 import { enviar, gerarChaves, type Aparelho, type Chaves } from './push'
 
 export type Rpc = (nome: string, args?: object) => Promise<any>
 interface Lido { chaves: Chaves | null; eventos: Evento[]; acessos: { email: string; papel: Papel; motorista_id: string | null; user_id: string | null }[]; dados: Dados }
-interface Pego { id: string; email: string; titulo: string; corpo: string; link: string; urgente: boolean; horas: number; naolidos: number; aparelhos: Aparelho[] }
+interface Pego { id: string; email: string; titulo: string; corpo: string; link: string; acao?: string | null; urgente: boolean; horas: number; naolidos: number; aparelhos: Aparelho[] }
 
 export const hojeEm = (t: number) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
 
@@ -14,9 +15,13 @@ export async function rodar(rpc: Rpc, segredo: string | null, dia: boolean, site
   if (!x) return null
   const chaves: Chaves = x.chaves ?? await gerarChaves().then(k => rpc('avisos_chaves', { p_publica: k.publica, p_privada: k.privada }))
 
-  const novos: (NovoAviso & { email: string })[] = []
+  const novos: (NovoAviso & { email: string; acao?: string })[] = []
   // Quem provocou o evento não precisa ser avisado dele
-  const para = (a: NovoAviso, autor: string | null) => { for (const p of x.acessos) if (a.para === 'autor' ? p.user_id === autor : (a.para === 'admins' ? p.papel === 'admin' : a.para === 'atendimento' ? p.papel === 'atendimento' : p.motorista_id === a.para && p.papel === 'motorista') && (!autor || a.mesmoAutor || p.user_id !== autor)) novos.push({ ...a, email: p.email }) }
+  const para = (a: NovoAviso, autor: string | null) => { for (const p of x.acessos) if (a.para === 'autor' ? p.user_id === autor : (a.para === 'admins' ? p.papel === 'admin' : a.para === 'atendimento' ? p.papel === 'atendimento' : p.motorista_id === a.para && p.papel === 'motorista') && (!autor || a.mesmoAutor || p.user_id !== autor)) {
+    // O toque na notificação já abre o ponto em que a pendência se resolve
+    let acao; try { acao = sinalDe(a, x.dados, p.papel, hojeEm(agora)).acao } catch (e) { console.error('botão do aviso', String(e)) } // sem o botão, o aviso chega do mesmo jeito
+    novos.push({ ...a, email: p.email, ...(acao && !acao.falar && { link: acao.link, acao: acao.rotulo }) })
+  } }
   // Um dado estranho não pode travar a fila: registra e segue
   const tenta = (f: () => void) => { try { f() } catch (e) { console.error('aviso', String(e)) } }
   for (const e of x.eventos) tenta(() => deEvento(e, x.dados, hojeEm(agora)).forEach(a => para(a, e.autor)))

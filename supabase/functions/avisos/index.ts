@@ -15,8 +15,11 @@ const semCustoMotorista = (id = "") => ({
 	salario_mensal: 0,
 	encargos_pct: 0,
 	comissao_pct: 0,
-	diaria: 0
+	diaria: 0,
+	regime: "clt"
 });
+/** Quanto o motorista custa por mês, sem diárias nem comissão. */
+const mensalDe = (m) => m.salario_mensal * (1 + (m.regime === "pj" ? 0 : m.encargos_pct) / 100);
 const provisaoKm = (c) => c.pneus_valor_jogo / c.pneus_vida_km + c.manutencao_km;
 /**
 * Custo completo de um frete.
@@ -32,7 +35,7 @@ function calcular(e) {
 	const grupos = {
 		combustivel: km / e.consumo * e.precoDiesel,
 		pedagio: e.pedagioDespesas,
-		motorista: (m.salario_mensal * (1 + m.encargos_pct / 100) * 12 / p.dias_operacao_ano + m.diaria) * e.dias,
+		motorista: (mensalDe(m) * 12 / p.dias_operacao_ano + m.diaria) * e.dias,
 		manutencao: km * provisaoKm(c),
 		fixos: (c.ipva_anual + c.seguro_anual + c.outros_anual) / p.dias_operacao_ano * e.dias,
 		financiamento: e.parcelaMes * 12 / p.dias_operacao_ano * e.dias
@@ -149,6 +152,64 @@ function ultimoTanque(l, d) {
 	const antes = ls.filter((x) => x.tanque_cheio && x.km < l.km).sort((a, b) => b.km - a.km)[0];
 	return antes ? consumoReal(ls.filter((x) => x.km >= antes.km)) : null;
 }
+// src/dominio/rota.ts
+function decodifica(s) {
+	const r = [];
+	let i = 0, a = 0, b = 0;
+	const um = () => {
+		let v = 0, d = 0, c;
+		do {
+			c = s.charCodeAt(i++) - 63;
+			v |= (c & 31) << d;
+			d += 5;
+		} while (c >= 32 && i < s.length);
+		return v & 1 ? ~(v >> 1) : v >> 1;
+	};
+	while (i < s.length) {
+		a += um();
+		b += um();
+		r.push([a / 1e5, b / 1e5]);
+	}
+	return r;
+}
+const RAD = Math.PI / 180;
+function distKm(a, b) {
+	const x = Math.sin((b[0] - a[0]) * RAD / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin((b[1] - a[1]) * RAD / 2) ** 2;
+	return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+/** Ponto mais próximo em um pedaço da rota, em plano: entre dois pontos vizinhos a curva da Terra não pesa. */
+function noTrecho(p, a, b) {
+	const k = Math.cos(p[0] * RAD), bx = (b[1] - a[1]) * k, by = b[0] - a[0], px = (p[1] - a[1]) * k, py = p[0] - a[0], q = bx * bx + by * by;
+	const t = q ? Math.max(0, Math.min(1, (px * bx + py * by) / q)) : 0;
+	return {
+		t,
+		km: Math.hypot(px - t * bx, py - t * by) * 111.195
+	};
+}
+/** Onde este ponto cai na rota, quanto falta e a que distância dela ele está. */
+function onde(ps, p) {
+	let indice = 0, fora = 1e400, t = 0, falta = 0, total = 0;
+	for (let i = 0; i < ps.length - 1; i++) {
+		const x = noTrecho(p, ps[i], ps[i + 1]);
+		if (x.km < fora) {
+			fora = x.km;
+			indice = i;
+			t = x.t;
+		}
+	}
+	for (let i = 0; i < ps.length - 1; i++) {
+		const km = distKm(ps[i], ps[i + 1]);
+		total += km;
+		if (i > indice) falta += km;
+		else if (i === indice) falta += km * (1 - t);
+	}
+	return {
+		indice,
+		foraKm: fora,
+		faltaKm: falta,
+		feito: total ? 1 - falta / total : 0
+	};
+}
 // src/dominio/analise.ts
 const maisDias = (s, n) => {
 	const d = /* @__PURE__ */ new Date(s + "T12:00:00Z");
@@ -260,64 +321,6 @@ function vencimentos(d) {
 		data: m.toxicologico_validade,
 		motorista: m.id
 	}] : []])].sort((a, b) => a.data.localeCompare(b.data));
-}
-// src/dominio/rota.ts
-function decodifica(s) {
-	const r = [];
-	let i = 0, a = 0, b = 0;
-	const um = () => {
-		let v = 0, d = 0, c;
-		do {
-			c = s.charCodeAt(i++) - 63;
-			v |= (c & 31) << d;
-			d += 5;
-		} while (c >= 32 && i < s.length);
-		return v & 1 ? ~(v >> 1) : v >> 1;
-	};
-	while (i < s.length) {
-		a += um();
-		b += um();
-		r.push([a / 1e5, b / 1e5]);
-	}
-	return r;
-}
-const RAD = Math.PI / 180;
-function distKm(a, b) {
-	const x = Math.sin((b[0] - a[0]) * RAD / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin((b[1] - a[1]) * RAD / 2) ** 2;
-	return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
-}
-/** Ponto mais próximo em um pedaço da rota, em plano: entre dois pontos vizinhos a curva da Terra não pesa. */
-function noTrecho(p, a, b) {
-	const k = Math.cos(p[0] * RAD), bx = (b[1] - a[1]) * k, by = b[0] - a[0], px = (p[1] - a[1]) * k, py = p[0] - a[0], q = bx * bx + by * by;
-	const t = q ? Math.max(0, Math.min(1, (px * bx + py * by) / q)) : 0;
-	return {
-		t,
-		km: Math.hypot(px - t * bx, py - t * by) * 111.195
-	};
-}
-/** Onde este ponto cai na rota, quanto falta e a que distância dela ele está. */
-function onde(ps, p) {
-	let indice = 0, fora = 1e400, t = 0, falta = 0, total = 0;
-	for (let i = 0; i < ps.length - 1; i++) {
-		const x = noTrecho(p, ps[i], ps[i + 1]);
-		if (x.km < fora) {
-			fora = x.km;
-			indice = i;
-			t = x.t;
-		}
-	}
-	for (let i = 0; i < ps.length - 1; i++) {
-		const km = distKm(ps[i], ps[i + 1]);
-		total += km;
-		if (i > indice) falta += km;
-		else if (i === indice) falta += km * (1 - t);
-	}
-	return {
-		indice,
-		foraKm: fora,
-		faltaKm: falta,
-		feito: total ? 1 - falta / total : 0
-	};
 }
 /** Reserva que a conta nunca gasta: o consumo muda com carga, serra e vento. */
 const RESERVA = .12;
@@ -530,7 +533,7 @@ const escritorio = (...a) => [aviso("admins", ...a), aviso("atendimento", ...a)]
 function deEvento(e, d, hoje = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })) {
 	const { placa, nome, rota } = ajuda(d), v = d.viagens.find((x) => x.id === e.ref), m = e.motorista_id;
 	switch (e.tipo) {
-		case "ligado": return [aviso("autor", "", `ligado:${e.id}`, "Notificações ligadas", "Os avisos da frota vão chegar aqui, mesmo com o app fechado.", "/", {
+		case "ligado": return [aviso("autor", "", `ligado:${e.id}`, "Notificações ligadas", "As notificações da frota vão chegar aqui, mesmo com o app fechado.", "/", {
 			urgente: true,
 			horas: 1
 		})];
@@ -553,7 +556,7 @@ function deEvento(e, d, hoje = (/* @__PURE__ */ new Date()).toLocaleDateString("
 		}
 		case "caminhao": {
 			const a = d.atribuicoes.find((x) => x.id === e.ref && !x.fim), c = a && d.caminhoes.find((x) => x.id === a.caminhao_id);
-			return a && c ? [aviso(a.motorista_id, "viagens", `cam:${a.id}`, `Seu caminhão agora é o ${c.placa}`, `${c.modelo}. Lance os gastos dele pelo app.`, "/", { urgente: true })] : [];
+			return a && c ? [aviso(a.motorista_id, "viagens", `cam:${a.id}`, `Você agora dirige o ${c.placa}`, `${c.modelo}. Lance os gastos dele pelo app.`, "/", { urgente: true })] : [];
 		}
 		case "acerto":
 		case "acerto_pago":
@@ -706,10 +709,85 @@ function doDia(d, hoje) {
 }
 /** Vários avisos de uma vez viram uma notificação só no celular. */
 const juntar = (xs) => xs.length === 1 ? xs[0] : {
-	titulo: `${xs.length} avisos da frota`,
+	titulo: `${xs.length} notificações da frota`,
 	corpo: xs.slice(0, 5).map((x) => x.titulo).join("\n") + (xs.length > 5 ? `\ne mais ${xs.length - 5}` : ""),
 	link: "/?avisos=1"
 };
+// src/dominio/acoes.ts
+/**
+* Ícone, cor e botão de uma notificação. O tipo sai da chave (ver avisos.ts). O botão olha os dados de agora:
+* se alguém já resolveu, no lugar dele aparece o que foi feito. O servidor usa a mesma conta para o botão da notificação no celular.
+*/
+function sinalDe(a, d, papel, hoje) {
+	const [tipo, id = "", x2 = "", x3 = ""] = (a.chave ?? "").split(":"), adm = papel === "admin", mot = papel === "motorista";
+	const v = d.viagens.find((x) => x.id === id), l = d.lancamentos.find((x) => x.id === id), etapa = (e) => e === "-1" ? "ruim" : "atencao";
+	const s = (icone, tom, r = {}) => ({
+		icone,
+		tom,
+		...r
+	});
+	const faz = (rotulo, link) => ({ acao: {
+		rotulo,
+		link
+	} }), feito = (t) => ({ feito: t });
+	switch (tipo) {
+		case "ligado": return s("sino", "bom");
+		case "nova": return s("rota", "neutro");
+		case "alterada": return s("repetir", "atencao");
+		case "cancelada": return s("x", "ruim");
+		case "inicio": return s("viagem", "neutro");
+		case "cam": return s("viagem", "neutro");
+		case "fim": return s("chegada", /não pagou/.test(a.titulo) ? "ruim" : /limite|falta/.test(a.titulo) ? "atencao" : "bom", !adm || v?.status !== "concluida" ? {} : !fretesDe(d, id).length ? faz("Informar frete", `/viagens?v=${id}&editar=1`) : d.acertos.some((x) => x.viagem_id === id) ? feito("Acerto fechado") : faz("Fazer acerto", `/acertos?v=${id}`));
+		case "semfrete": return s("dinheiro", "atencao", !v ? {} : fretesDe(d, id).length ? feito("Frete informado") : faz("Informar frete", `/viagens?v=${id}&editar=1`));
+		case "adiant":
+		case "frete": return s("dinheiro", "bom");
+		case "acertopago": return s("acerto", "bom");
+		case "acerto": {
+			const x = d.acertos.find((y) => y.viagem_id === id);
+			return s("acerto", "atencao", !x ? {} : x.concorda == null ? faz("Conferir acerto", `/gastos?acerto=${id}`) : feito(x.concorda ? "Você confirmou" : "Você discordou"));
+		}
+		case "acertoresp": {
+			const x = d.acertos.find((y) => y.viagem_id === id);
+			return s("acerto", /não concordou/.test(a.titulo) ? "ruim" : "bom", !x || x.concorda == null ? {} : x.pago_em ? feito("Acerto quitado") : faz(x.concorda ? "Registrar pagamento" : "Rever acerto", `/acertos?v=${id}`));
+		}
+		case "diesel": return s("combustivel", x3 === "1" ? "ruim" : "atencao", v?.status === "em_andamento" || v?.status === "planejada" ? faz("Ver postos", "/rota") : {});
+		case "caro":
+		case "consumo": return s("combustivel", "atencao");
+		case "gasto": return s(l?.tipo === "pneus" ? "pneus" : l?.tipo === "outros" ? "outros" : "mecanica", "neutro");
+		case "estranho": return s("alerta", "atencao", !l ? {} : l.conferido ? feito("Conferido") : faz("Conferir gasto", `/pagar?g=${id}`));
+		case "prejuizo": return s("ruim", "ruim");
+		case "conta": return s("conta", etapa(x3), !l ? {} : l.pago_em ? feito("Conta paga") : faz("Marcar como paga", `/pagar?p=${id}`));
+		case "receber": return s("dinheiro", "ruim", !d.fretes.find((x) => x.id === id) ? {} : aReceber(d, hoje).some((x) => x.f.id === id) ? faz("Registrar recebimento", `/dinheiro?f=${id}`) : feito("Recebido"));
+		case "parcela": return s("conta", "atencao");
+		case "revisao": {
+			const c = d.caminhoes.find((x) => x.id === id), r = c && revisao(d, c);
+			return s("mecanica", x3 === "0" ? "ruim" : "atencao", !r ? {} : r.proxima > Number(x2) ? feito("Revisão feita") : faz("Registrar revisão", `/frota?c=${id}`));
+		}
+		case "cnh":
+		case "tox": {
+			const m = d.motoristas.find((x) => x.id === id), agora = tipo === "cnh" ? m?.cnh_validade : m?.toxicologico_validade;
+			return s("documento", etapa(x3), mot || !m ? {} : agora && agora > x2 ? feito("Validade atualizada") : adm ? faz("Atualizar validade", `/motoristas?m=${id}`) : m.telefone ? { acao: {
+				rotulo: "Avisar motorista",
+				link: "/motoristas",
+				falar: id
+			} } : {});
+		}
+		case "saida": return s("data", "neutro", x3 === "0" ? iniciar() : {});
+		case "naosaiu": return s("relogio", "atencao", mot ? iniciar() : !v ? {} : v.status !== "planejada" ? feito(v.status === "cancelada" ? "Viagem cancelada" : "Viagem iniciada") : v.data_saida > x2 ? feito("Viagem remarcada") : faz("Remarcar viagem", `/viagens?v=${id}&editar=1`));
+		case "prazo": return s("relogio", "ruim", !v ? {} : v.status === "concluida" ? feito("Viagem concluída") : mot ? faz("Concluir viagem", `/?km=${id}`) : d.motoristas.find((m) => m.id === v.motorista_id)?.telefone ? { acao: {
+			rotulo: "Falar com motorista",
+			link: `/viagens?v=${id}`,
+			falar: v.motorista_id
+		} } : {});
+		case "lancar": return s("outros", "atencao", v?.status === "em_andamento" ? faz("Lançar gasto", "/?gasto=1") : {});
+		case "semana": return s("barras", "neutro");
+	}
+	const doc = d.documentos.find((x) => x.tipo === tipo && x.caminhao_id === id);
+	return tipo && id && x2 && d.caminhoes.some((c) => c.id === id) ? s("documento", etapa(x3), !adm ? {} : doc && doc.validade > x2 ? feito("Validade atualizada") : faz("Atualizar validade", `/frota?c=${id}`)) : s("sino", "neutro");
+	function iniciar() {
+		return !v ? {} : v.status === "planejada" ? d.viagens.some((x) => x.motorista_id === v.motorista_id && x.status === "em_andamento") ? {} : faz("Iniciar viagem", `/?km=${id}`) : v.status === "cancelada" ? feito("Viagem cancelada") : feito("Viagem iniciada");
+	}
+}
 // servidor/push.ts
 const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 const de64 = (s) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
@@ -833,10 +911,22 @@ async function rodar(rpc, segredo, dia, site, agora = Date.now(), buscar = fetch
 	}));
 	const novos = [];
 	const para = (a, autor) => {
-		for (const p of x.acessos) if (a.para === "autor" ? p.user_id === autor : (a.para === "admins" ? p.papel === "admin" : a.para === "atendimento" ? p.papel === "atendimento" : p.motorista_id === a.para && p.papel === "motorista") && (!autor || a.mesmoAutor || p.user_id !== autor)) novos.push({
-			...a,
-			email: p.email
-		});
+		for (const p of x.acessos) if (a.para === "autor" ? p.user_id === autor : (a.para === "admins" ? p.papel === "admin" : a.para === "atendimento" ? p.papel === "atendimento" : p.motorista_id === a.para && p.papel === "motorista") && (!autor || a.mesmoAutor || p.user_id !== autor)) {
+			let acao;
+			try {
+				acao = sinalDe(a, x.dados, p.papel, hojeEm(agora)).acao;
+			} catch (e) {
+				console.error("botão do aviso", String(e));
+			}
+			novos.push({
+				...a,
+				email: p.email,
+				...acao && !acao.falar && {
+					link: acao.link,
+					acao: acao.rotulo
+				}
+			});
+		}
 	};
 	const tenta = (f) => {
 		try {

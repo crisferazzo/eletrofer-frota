@@ -5,7 +5,11 @@ export type StatusViagem = 'planejada' | 'em_andamento' | 'concluida' | 'cancela
 export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'outros'
 
 export interface Motorista { id: string; nome: string; telefone: string | null; cnh_categoria: string | null; cnh_validade: string | null; toxicologico_validade?: string | null; ativo: boolean }
-export interface MotoristaCustos { motorista_id: string; salario_mensal: number; encargos_pct: number; comissao_pct: number; diaria: number }
+export interface MotoristaCustos { motorista_id: string; salario_mensal: number; encargos_pct: number; comissao_pct: number; diaria: number; regime?: Regime }
+/** PJ emite nota e não tem encargos. Sem valor, é CLT. */
+export type Regime = 'clt' | 'pj'
+/** Quem trabalha no escritório, com o nome e a foto da conta Google. */
+export interface Pessoa { email: string; nome: string | null; foto: string | null; entrou: boolean }
 export interface Caminhao {
   id: string; placa: string; modelo: string; ano: number | null; eixos: number; km_atual: number; consumo_kml: number
   altura_m: number | null; largura_m: number | null; comprimento_m: number | null; peso_kg: number | null; ativo: boolean
@@ -71,7 +75,8 @@ export type Carga = Pick<Frete, 'id' | 'viagem_id' | 'trecho' | 'peso_t' | 'valo
 export interface Adiantamento { id: string; viagem_id: string; data: string; valor: number; forma_pagamento: FormaPagamento | null }
 
 /** Notificação guardada na lista do app. link é uma rota: /viagens?v=... */
-export interface Aviso { id: string; titulo: string; corpo: string; link: string; criado_em: string; lido_em: string | null }
+/** chave: tipo e referência (ver avisos.ts). Dela saem o ícone e o botão. */
+export interface Aviso { id: string; chave?: string; titulo: string; corpo: string; link: string; criado_em: string; lido_em: string | null }
 
 export interface Dados {
   motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]
