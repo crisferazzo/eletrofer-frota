@@ -10,23 +10,33 @@ import { VerFoto } from './obras'
 import { Campo, Icone, Janela, dt, dtAno, nu, useApp, useForm } from '../ui'
 
 export const Traco = ({ t }: { t: string }) => <svg className="traco" viewBox="0 0 600 220" role="img" aria-label="Assinatura"><path d={t} /></svg>
+/** Celular deitado: quanto girar para o desenho continuar na vertical do aparelho. */
+const giroDe = () => { if (innerWidth <= innerHeight || innerHeight > 600 || !matchMedia('(pointer: coarse)').matches) return 0; const a = screen.orientation?.angle ?? (window as { orientation?: number }).orientation ?? 90; return a === 270 || a === -90 ? 90 : -90 }
 /**
  * Tela inteira para assinar, só com a linha de apoio. A linha não faz parte da assinatura.
+ * Fica sempre na vertical do aparelho: pede a trava e, onde ela não existe (iPhone), gira o conteúdo ao contrário.
  * O traço vai direto ao desenho, sem passar pelo React, para acompanhar o dedo.
  */
 function TelaAssinatura({ pronto, fechar }: { pronto(t: string): void; fechar(): void }) {
   const r = useRef<HTMLDialogElement>(null), p = useRef<SVGPathElement>(null), riscos = useRef<Ponto[][]>([]), dedo = useRef<number | null>(null), [tem, setTem] = useState(false)
-  useEffect(() => { r.current!.showModal() }, [])
+  const [giro, setGiro] = useState(giroDe), solto = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => {
+    r.current!.showModal()
+    const o = screen.orientation as (ScreenOrientation & { lock?(t: string): Promise<void> }) | undefined, ve = () => setGiro(giroDe())
+    void o?.lock?.('portrait').then(ve, () => { /* só alguns aparelhos deixam */ })
+    addEventListener('resize', ve); addEventListener('orientationchange', ve)
+    return () => { removeEventListener('resize', ve); removeEventListener('orientationchange', ve); clearTimeout(solto.current); try { o?.unlock?.() } catch { /* nada a soltar */ } }
+  }, [])
   const pinta = () => p.current!.setAttribute('d', riscos.current.map(l => 'M' + (l.length > 1 ? l : [l[0], [l[0][0] + .5, l[0][1]]]).map(a => a.join(' ')).join('L')).join(''))
   const anda = (e: PointerEvent<SVGSVGElement>) => {
     if (dedo.current !== e.pointerId) return
     const b = e.currentTarget.getBoundingClientRect(), l = riscos.current.at(-1)!, n = e.nativeEvent, xs = n.getCoalescedEvents?.() ?? []
-    for (const x of xs.length ? xs : [n]) { const a: Ponto = [x.clientX - b.left, x.clientY - b.top], u = l.at(-1); if (!u || Math.hypot(a[0] - u[0], a[1] - u[1]) >= 1.5) l.push(a) }
+    for (const x of xs.length ? xs : [n]) { const vx = x.clientX - b.left, vy = x.clientY - b.top, a: Ponto = giro === -90 ? [b.height - vy, vx] : giro === 90 ? [vy, b.width - vx] : [vx, vy], u = l.at(-1); if (!u || Math.hypot(a[0] - u[0], a[1] - u[1]) >= 1.5) l.push(a) }
     pinta()
   }
-  const solta = (e: PointerEvent) => { if (dedo.current !== e.pointerId) return; dedo.current = null; setTem(tamanho(riscos.current) > 60) }
-  return createPortal(<dialog ref={r} className="assina" aria-label="Assinatura do cliente" onCancel={e => { e.preventDefault(); e.stopPropagation(); fechar() }}>
-    <svg role="img" aria-label="Assine aqui, com o dedo" onPointerDown={e => { if (dedo.current != null) return; dedo.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); riscos.current.push([]); anda(e) }} onPointerMove={anda} onPointerUp={solta} onPointerCancel={solta}><path ref={p} /></svg><i />
+  const solta = (e: PointerEvent) => { if (dedo.current !== e.pointerId) return; dedo.current = null; setTem(tamanho(riscos.current) > 60); solto.current = setTimeout(() => r.current?.classList.remove('riscando'), 350) }
+  return createPortal(<dialog ref={r} className="assina" data-giro={giro || undefined} aria-label="Assinatura do cliente" onCancel={e => { e.preventDefault(); e.stopPropagation(); fechar() }}>
+    <svg role="img" aria-label="Assine aqui, com o dedo" onPointerDown={e => { if (dedo.current != null) return; dedo.current = e.pointerId; clearTimeout(solto.current); r.current!.classList.add('riscando'); e.currentTarget.setPointerCapture(e.pointerId); riscos.current.push([]); anda(e) }} onPointerMove={anda} onPointerUp={solta} onPointerCancel={solta}><path ref={p} /></svg><i />
     <button type="button" className="sair" aria-label="Voltar sem assinar" onClick={fechar}><Icone n="x" /></button>
     <footer><button type="button" onClick={() => { riscos.current = []; dedo.current = null; pinta(); setTem(false) }}><span><Icone n="repetir" /></span>Refazer</button><button type="button" className="ok" disabled={!tem} onClick={() => pronto(enquadra(riscos.current))}><span><Icone n="ok" /></span>Confirmar</button></footer></dialog>, document.body)
 }
