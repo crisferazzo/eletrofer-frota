@@ -18,7 +18,7 @@ export function pdf(cabeca: string, linhas: Linha[]): Uint8Array {
   for (const l of linhas) {
     if (y < (l.t === 'assina' ? 110 : l.t === 'traco' ? 190 : 70)) folha()
     // Desenho feito na tela, em uma caixa de 600 x 220. No PDF o eixo vertical é invertido
-    if (l.t === 'traco') { const k = .33; y -= 72; c.push(`0.07 G 1.3 w 1 J 1 j ${[...l.d.matchAll(/([ML])(\d+) (\d+)/g)].map(([, o, a, b]) => `${(M + +a * k).toFixed(1)} ${(y + 72 - +b * k).toFixed(1)} ${o === 'M' ? 'm' : 'l'}`).join(' ')} S 0 J 0 j`); y += 34; continue }
+    if (l.t === 'traco') { const k = .33; y -= 72; c.push(`0.07 G 1 w 1 J 1 j ${[...l.d.matchAll(/([ML])(\d+) (\d+)/g)].map(([, o, a, b]) => `${(M + +a * k).toFixed(1)} ${(y + 72 - +b * k).toFixed(1)} ${o === 'M' ? 'm' : 'l'}`).join(' ')} S 0 J 0 j`); y += 34; continue }
     if (l.t === 'espaco') { y -= l.n; continue }
     if (l.t === 'risco') { c.push(`0.85 G 0.7 w ${M} ${y + 4} m ${W - M} ${y + 4} l S`); y -= 14; continue }
     if (l.t === 'assina') { y -= 34; c.push(`0.3 G 0.7 w ${M} ${y + 14} m ${M + 240} ${y + 14} l S`); poe(l.e, M, 10, false, '0.35'); y -= 16; continue }

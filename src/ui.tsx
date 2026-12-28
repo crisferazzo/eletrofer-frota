@@ -91,6 +91,8 @@ export function Nav({ itens }: { itens: [string, string, string, string?][] }) {
 /** Folha que sobe no celular (arraste para baixo para fechar) e gaveta à direita no computador. */
 export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', classe }: { classe?: string; titulo: string; fechar(): void; children: ReactNode; enviar?: () => Promise<void>; acao?: string }) {
   const r = useRef<HTMLDialogElement>(null), [erro, setErro] = useState(''), [indo, setIndo] = useState(false), y0 = useRef<{ y: number; em: number } | null>(null), mov = useRef<ReturnType<typeof nascer>>(null)
+  // .adm: no computador do escritório, a janela é uma gaveta à direita
+  const [onde] = useState(() => document.querySelector('.adm') ?? document.body)
   useEffect(() => { document.documentElement.style.setProperty('--rol', scrollY + innerHeight / 2 + 'px'); r.current!.showModal(); mov.current = nascer(r.current!); document.documentElement.style.overflow = 'hidden'; return () => { mov.current?.desfazer(); if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' } }, [])
   const indoEmbora = useRef(false), some = () => { if (indoEmbora.current) return; indoEmbora.current = true; setTimeout(fechar, mov.current?.fechar() ?? 0) }
   const vai = async (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); if (indo) return; setErro(''); setIndo(true); try { await enviar?.(); some() } catch (x) { setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
@@ -100,7 +102,7 @@ export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', clas
   // Fora da tela que a abriu: um formulário dentro de outro recarregaria a página ao salvar
   return createPortal(<dialog ref={r} className={classe} onCancel={e => { e.preventDefault(); e.stopPropagation(); some() }} onClick={e => { if (e.target === r.current && !enviar) some() }} aria-label={titulo}><form onSubmit={vai} noValidate>
     <div className="alca" onPointerDown={e => { if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return; y0.current = { y: e.clientY, em: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={puxa} onPointerUp={solta} onPointerCancel={solta}><h2>{titulo}</h2><button type="button" className="bt" aria-label="Fechar" onClick={some}><Icone n="x" /></button></div>
-    {children}{enviar ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : acao}</button></div> : <div />}</form></dialog>, document.body)
+    {children}{enviar ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : acao}</button></div> : <div />}</form></dialog>, onde)
 }
 /** i: ícone de explicação. Fica fora do label, para o toque no nome continuar levando ao campo. */
 export const Campo = ({ r, dica, i, children }: { r: string; dica?: ReactNode; i?: ReactNode; children: ReactNode }) => {
