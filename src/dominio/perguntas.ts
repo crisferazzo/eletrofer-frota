@@ -1,6 +1,6 @@
 import { agrupar, maisDias, noPeriodo, resumo, parados, type Janela } from './analise'
 import { aPagar, consumoReal, type AnaliseViagem } from './custos'
-import { aReceber, atrasoMedio, cidade, porCliente, semAcento } from './dinheiro'
+import { contas, atrasoMedio, cidade, porCliente, semAcento } from './dinheiro'
 import type { Dados, TipoLancamento } from './tipos'
 
 /** Entende perguntas em português e responde com os números do app. Roda no aparelho: não custa nada e nenhum dado sai daqui. */
@@ -97,9 +97,9 @@ export function responder(p: Pedido, d: Dados, hoje: string): Resposta {
   }
 
   if (p.metrica === 'receber') {
-    const xs = aReceber(d, hoje).filter(r => passaV(r.v) && r.situacao !== 'rodando' && (!f('cliente') || r.f.cliente_id === f('cliente')!.id)), t = xs.reduce((s, r) => s + r.aberto, 0), at = xs.filter(r => r.situacao === 'atrasado').reduce((s, r) => s + r.aberto, 0)
+    const xs = contas(d, hoje).filter(r => (r.r ? passaV(r.r.v) : !f('caminhao') && !f('motorista') && !f('rota')) && r.situacao !== 'rodando' && (!f('cliente') || r.cliente?.id === f('cliente')!.id)), t = xs.reduce((s, r) => s + r.aberto, 0), at = xs.filter(r => r.situacao === 'atrasado').reduce((s, r) => s + r.aberto, 0)
     const m = new Map<string, L & { at: number }>(); for (const r of xs) { const n = r.cliente?.nome ?? 'Sem cliente', x = m.get(n) ?? { nome: n, v: 0, at: 0 }; x.v += r.aberto; if (r.situacao === 'atrasado') x.at += r.aberto; x.sub = x.at ? `${rs(x.at)} em atraso` : 'No prazo'; m.set(n, x) }
-    return xs.length ? { ...monta([...m.values()], rs, () => `${rs(t)} a receber${at ? `, sendo ${rs(at)} em atraso` : ', tudo no prazo'}.`), nota: 'Só viagens concluídas ou com vencimento marcado.' } : vazia('Nada a receber no momento.')
+    return xs.length ? { ...monta([...m.values()], rs, () => `${rs(t)} a receber${at ? `, sendo ${rs(at)} em atraso` : ', tudo no prazo'}.`), nota: 'Só viagens concluídas, medições de obra ou fretes com vencimento marcado.' } : vazia('Nada a receber no momento.')
   }
   if (p.metrica === 'pagar') {
     const xs = aPagar(d).filter(l => passaV({ ...l, destino: f('rota') ? d.viagens.find(v => v.id === l.viagem_id)?.destino : undefined }) || !p.filtros.length), t = xs.reduce((s, l) => s + l.valor, 0), at = xs.filter(l => l.vencimento! < hoje)

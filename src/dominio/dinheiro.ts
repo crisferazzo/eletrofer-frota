@@ -1,7 +1,8 @@
 import { aPagar, analisarViagem, arredonda, fretesDe, situacao, somaMeses, ultimoTanque, precoDiesel, type AnaliseViagem } from './custos'
+import { medicoesDe, faturamento } from './medicao'
 import { maisDias, noPeriodo, type Janela } from './analise'
 import { semAcento } from './oficina'
-import { DOCUMENTOS, type Cliente, type Dados, type Frete, type Lancamento, type Viagem } from './tipos'
+import { DOCUMENTOS, type Cliente, type Dados, type FormaPagamento, type Frete, type Lancamento, type Medicao, type Obra, type Viagem } from './tipos'
 
 const soma = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0)
 export const diasAte = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 864e5)
@@ -23,6 +24,20 @@ export function aReceber(d: Dados, hoje: string): AReceber[] {
   }).sort((a, b) => a.vence.localeCompare(b.vence))
 }
 
+/** Tudo que entra: fretes, medições de obra e o que já foi trabalhado e falta medir. */
+export interface Conta { id: string; tipo: 'frete' | 'medicao' | 'medir'; cliente: Cliente | null; nome: string; ref: string; forma: FormaPagamento | null; valor: number; recebido: number; aberto: number; vence: string; situacao: AReceber['situacao']; r?: AReceber; m?: Medicao; o?: Obra }
+export function contas(d: Dados, hoje: string): Conta[] {
+  const cl = (id: string | null) => d.clientes.find(c => c.id === id) ?? null
+  const fretes = aReceber(d, hoje).map((r): Conta => ({ id: r.f.id, tipo: 'frete', cliente: r.cliente, nome: cidade(r.v.destino), ref: `Viagem ${r.v.numero}`, forma: r.f.forma_pagamento, valor: r.f.valor, recebido: r.f.recebido ?? 0, aberto: r.aberto, vence: r.vence, situacao: r.situacao, r }))
+  const obras = d.obras.flatMap((o): Conta[] => {
+    const cliente = cl(o.cliente_id), base = { cliente, nome: o.nome, o }
+    const ms = medicoesDe(d, o.id).flatMap((m): Conta[] => { const aberto = arredonda(m.valor - m.recebido); return aberto < .01 ? [] : [{ ...base, id: m.id, tipo: 'medicao', ref: `Obra ${o.numero}, medição ${m.numero}`, forma: m.forma_pagamento, valor: m.valor, recebido: m.recebido, aberto, vence: m.vencimento, situacao: m.vencimento < hoje ? 'atrasado' : 'avencer', m }] })
+    const falta = o.status === 'em_andamento' || o.status === 'concluida' ? faturamento(d, o).falta : 0, fim = o.status === 'em_andamento' && o.fim_previsto && o.fim_previsto > hoje ? o.fim_previsto : hoje
+    return falta < .01 ? ms : [...ms, { ...base, id: 'medir' + o.id, tipo: 'medir', ref: `Obra ${o.numero}, falta medir`, forma: null, valor: falta, recebido: 0, aberto: falta, vence: maisDias(fim, cliente?.prazo_dias ?? 0), situacao: 'rodando' }]
+  })
+  return [...fretes, ...obras].sort((a, b) => a.vence.localeCompare(b.vence))
+}
+
 /** Resultado por cliente. Viagem com vários fretes: o custo é dividido na proporção do valor de cada um. */
 export function porCliente(d: Dados, j: Janela, hoje: string, as: AnaliseViagem[] = noPeriodo(d, j)) {
   const m = new Map<string, { id: string; nome: string; n: number; frete: number; lucro: number }>()
@@ -37,6 +52,7 @@ export function porCliente(d: Dados, j: Janela, hoje: string, as: AnaliseViagem[
 /** Quantos dias depois do combinado este cliente costuma pagar. Nulo sem histórico. */
 export function atrasoMedio(d: Dados, cliente: string): { dias: number; n: number } | null {
   const xs = d.fretes.filter(f => f.cliente_id === cliente && f.recebido_em && (f.recebido ?? 0) >= f.valor - .01).flatMap(f => { const v = d.viagens.find(x => x.id === f.viagem_id); return v ? [diasAte(venceFrete(f, v, d.clientes.find(c => c.id === cliente) ?? null), f.recebido_em!)] : [] })
+  xs.push(...d.medicoes.filter(m => m.recebido_em && m.recebido >= m.valor - .01 && d.obras.some(o => o.id === m.obra_id && o.cliente_id === cliente)).map(m => diasAte(m.vencimento, m.recebido_em!)))
   return xs.length ? { dias: Math.max(0, Math.round(soma(xs, x => x) / xs.length)), n: xs.length } : null
 }
 
@@ -51,8 +67,8 @@ export interface Movimento { id: string; data: string; valor: number; nome: stri
 export function previsao(d: Dados, hoje: string, dias = 30) {
   const ate = maisDias(hoje, dias), r: Movimento[] = [], placa = (id: string) => d.caminhoes.find(c => c.id === id)?.placa ?? '', nome = (id: string) => d.motoristas.find(m => m.id === id)?.nome ?? 'Motorista'
   const bota = (m: Movimento) => { if (m.data <= ate && Math.abs(m.valor) >= .01) r.push({ ...m, data: m.data < hoje ? hoje : m.data }) }
-  const rec = aReceber(d, hoje), atrasados = rec.filter(x => x.situacao === 'atrasado')
-  for (const x of rec) if (x.situacao !== 'atrasado') bota({ id: 'f' + x.f.id, data: x.vence, valor: x.aberto, nome: x.cliente?.nome ?? `Frete ${cidade(x.v.destino)}`, sub: `Viagem ${x.v.numero}`, tipo: 'receber', estimado: x.situacao === 'rodando', link: '/dinheiro' })
+  const rec = contas(d, hoje), atrasados = rec.filter(x => x.situacao === 'atrasado')
+  for (const x of rec) if (x.situacao !== 'atrasado') bota({ id: 'f' + x.id, data: x.vence, valor: x.aberto, nome: x.cliente?.nome ?? (x.tipo === 'frete' ? `Frete ${x.nome}` : x.nome), sub: x.ref, tipo: 'receber', estimado: x.situacao === 'rodando', link: x.tipo === 'medir' ? `/obras?o=${x.o!.id}` : '/dinheiro' })
   for (const l of aPagar(d)) bota({ id: 'l' + l.id, data: l.vencimento!, valor: -l.valor, nome: l.descricao || 'Conta a pagar', sub: placa(l.caminhao_id), tipo: 'pagar', estimado: false, link: '/pagar' })
   for (const f of d.financiamentos) {
     const s = situacao(f, maisDias(hoje, -1))

@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNod
 import { Link, useLocation } from 'react-router-dom'
 import { hoje } from './dados/api'
 import { aPagar } from './dominio/custos'
-import { aReceber } from './dominio/dinheiro'
+import { contas } from './dominio/dinheiro'
 import { IconeMenu } from './icones3d'
 import { Icone, useApp } from './ui'
 
@@ -25,7 +25,7 @@ const CH = 'frota:menu-curto', lembra = () => { let x: string | null = null; try
 export function Lateral() {
   const { d, s } = useApp(), adm = s.papel === 'admin', { pathname } = useLocation(), [curta, setCurta] = useState(lembra)
   useLayoutEffect(() => { scrollTo(0, 0); document.querySelector('.lateral nav [aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [pathname]) // cada tela começa do topo, com o item dela à vista no menu; com chaves, porque scrollTo devolve uma promessa
-  const n = useMemo<Record<string, number>>(() => { if (!adm) return {} as Record<string, number>; const h = hoje(); return { '/dinheiro': aReceber(d, h).filter(x => x.situacao === 'atrasado').length, '/pagar': aPagar(d).filter(l => l.vencimento! < h).length } }, [d, adm])
+  const n = useMemo<Record<string, number>>(() => { if (!adm) return {} as Record<string, number>; const h = hoje(); return { '/dinheiro': contas(d, h).filter(x => x.situacao === 'atrasado').length, '/pagar': aPagar(d).filter(l => l.vencimento! < h).length } }, [d, adm])
   const troca = () => { try { localStorage.setItem(CH, curta ? '0' : '1') } catch { /* vale só até fechar */ } setCurta(!curta) }
   const item = ([p, nome, ic]: [string, string, string]) => <Link key={p} to={p} title={curta ? nome : undefined} aria-label={n[p] ? `${nome}, ${n[p]} em atraso` : nome} aria-current={p === pathname ? 'page' : undefined}><IconeMenu n={ic} /><span>{nome}</span>{n[p] > 0 && <b title={`${n[p]} em atraso`}>{n[p]}</b>}</Link>
   return <aside className={'lateral' + (curta ? ' curta' : '')}><img className="marca" src={curta ? './simbolo-claro.svg' : './logo-clara.svg'} alt="Eletrofer" />

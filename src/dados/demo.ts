@@ -112,7 +112,7 @@ function criar(): Dados {
   comObras(d, dia)
   return d
 }
-const CH = 'frota-demo14-' + hoje()
+const CH = 'frota-demo15-' + hoje()
 let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
 let sessao: Sessao | null = null
 // Avisos de cada pessoa, com as mesmas regras do servidor
@@ -143,6 +143,8 @@ const muda = async (f: () => void) => { f(); try { sessionStorage.setItem(CH, JS
 const por = <T,>(a: T[], x: T, igual: (y: T) => boolean) => { const i = a.findIndex(igual); if (i < 0) a.unshift(x); else a[i] = x }
 const fotos = new Map<string, string>()
 
+/** Dia que já foi cobrado não muda. */
+const soltos = (ids: string[]) => { if (dados.obraHoras.some(h => ids.includes(h.id) && h.medicao_id)) throw new Error('Este dia já está em uma medição. Reabra a medição para corrigir.') }
 export const api: Api = {
   demo: true,
   async sessao() { return sessao },
@@ -161,29 +163,31 @@ export const api: Api = {
     Object.assign(d, { avisos: structuredClone(avisosDe(q)), avisosOff: calados.get(q.userId) ?? [], guiaVisto: guias.has(q.userId) })
     if (q.papel === 'admin') return d
     // Mesmo recorte que as regras do banco aplicam ao atendimento e ao motorista
-    if (q.papel === 'atendimento') return { ...vazio(), avisos: d.avisos, avisosOff: d.avisosOff, guiaVisto: d.guiaVisto, maquinas: d.maquinas, maquinaValores: d.maquinaValores, obras: d.obras, obraItens: d.obraItens, obraHoras: d.obraHoras, motoristas: d.motoristas, caminhoes: d.caminhoes, atribuicoes: d.atribuicoes, viagens: d.viagens, clientes: d.clientes, fretes: d.fretes.map(({ recebido: _r, recebido_em: _e, ...f }) => f), rotas: d.rotas, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel } }
+    if (q.papel === 'atendimento') return { ...vazio(), avisos: d.avisos, avisosOff: d.avisosOff, guiaVisto: d.guiaVisto, maquinas: d.maquinas, maquinaValores: d.maquinaValores, obras: d.obras, obraItens: d.obraItens, obraHoras: d.obraHoras, obraAssinaturas: d.obraAssinaturas, rascunhos: d.rascunhos, motoristas: d.motoristas, caminhoes: d.caminhoes, atribuicoes: d.atribuicoes, viagens: d.viagens, clientes: d.clientes, fretes: d.fretes.map(({ recebido: _r, recebido_em: _e, ...f }) => f), rotas: d.rotas, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel } }
     const m = q.motorista_id, vs = d.viagens.filter(v => v.motorista_id === m), at = d.atribuicoes.filter(a => a.motorista_id === m)
     const meus = new Set(vs.map(v => v.id)), cargas = d.fretes.filter(f => meus.has(f.viagem_id)).map(({ id, viagem_id, trecho, peso_t, visivel_motorista: ve, ...f }) => ({ id, viagem_id, trecho, peso_t, valor: ve ? f.valor : null, valor_t: ve ? f.valor_t : null, forma_pagamento: ve ? f.forma_pagamento : null, vale_pedagio: ve ? f.vale_pedagio : null }))
     const itens = d.obraItens.filter(i => i.motorista_id === m).map(({ valores: _v, ...i }) => i), obras = d.obras.filter(o => o.status !== 'cancelada' && itens.some(i => i.obra_id === o.id))
-    return { ...vazio(), maquinas: d.maquinas.filter(x => itens.some(i => i.maquina_id === x.id)), obras, obraItens: itens, obraHoras: d.obraHoras.filter(h => h.motorista_id === m), obraGastos: d.obraGastos.filter(g => g.motorista_id === m), postos: d.postos, rotas: d.rotas.filter(r => vs.some(v => v.id === r.viagem_id && (v.status === 'planejada' || v.status === 'em_andamento'))), avisos: d.avisos, avisosOff: d.avisosOff, cargas, guiaVisto: d.guiaVisto, acertos: d.acertos.filter(a => a.motorista_id === m).map(({ frete: _f, comissao_pct: _c, ...a }) => a), adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
+    return { ...vazio(), maquinas: d.maquinas.filter(x => itens.some(i => i.maquina_id === x.id)), obras, obraItens: itens, obraHoras: d.obraHoras.filter(h => h.motorista_id === m), obraGastos: d.obraGastos.filter(g => g.motorista_id === m), obraAssinaturas: d.obraAssinaturas.filter(a => d.obraHoras.some(h => h.id === a.dia_id && h.motorista_id === m)), postos: d.postos, rotas: d.rotas.filter(r => vs.some(v => v.id === r.viagem_id && (v.status === 'planejada' || v.status === 'em_andamento'))), avisos: d.avisos, avisosOff: d.avisosOff, cargas, guiaVisto: d.guiaVisto, acertos: d.acertos.filter(a => a.motorista_id === m).map(({ frete: _f, comissao_pct: _c, ...a }) => a), adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
   },
   async equipe() { return dados.acessos.filter(a => a.papel !== 'motorista').map(a => ({ email: a.email, nome: { 'admin@exemplo.com': 'Marina Duarte', 'socio@exemplo.com': 'Roberto Duarte', 'atendimento@exemplo.com': 'Paula Nogueira' }[a.email] ?? null, foto: null, entrou: a.email in { 'admin@exemplo.com': 1, 'socio@exemplo.com': 1, 'atendimento@exemplo.com': 1 } })) },
   salvarMotorista: (m, c, email, entra) => muda(() => {
     por(dados.motoristas, m, x => x.id === m.id); por(dados.motoristaCustos, c, x => x.motorista_id === m.id)
     dados.acessos = dados.acessos.filter(a => a.motorista_id !== m.id); if (email) dados.acessos.push({ email, papel: 'motorista', motorista_id: m.id, ativo: entra })
   }),
-  salvarMaquina: (m, valor_hora) => muda(() => { por(dados.maquinas, m, x => x.id === m.id); por(dados.maquinaValores, { maquina_id: m.id, valor_hora }, x => x.maquina_id === m.id) }),
+  salvarMaquina: (m, valor_hora, reserva_hora) => muda(() => { por(dados.maquinaCustos, { maquina_id: m.id, reserva_hora }, x => x.maquina_id === m.id); por(dados.maquinas, m, x => x.id === m.id); por(dados.maquinaValores, { maquina_id: m.id, valor_hora }, x => x.maquina_id === m.id) }),
   async salvarObra(o, itens) {
     const usada = (i: string) => dados.obraHoras.some(h => h.obra_maquina_id === i) || dados.obraGastos.some(g => g.obra_maquina_id === i), antes = dados.obraItens.filter(i => i.obra_id === o.id)
     if (antes.some(a => usada(a.id) && !itens.some(i => i.id === a.id && i.maquina_id === a.maquina_id))) throw new Error('Uma das máquinas já tem horas ou gastos nesta obra e não pode sair.')
     if ((o.status === 'concluida' || o.status === 'cancelada') && antes.some(a => dados.obraHoras.some(h => h.obra_maquina_id === a.id && h.final == null))) throw new Error('Há um dia aberto nesta obra. O operador precisa encerrar o horímetro antes.')
+    if (o.status === 'cancelada' && dados.medicoes.some(m => m.obra_id === o.id)) throw new Error('Esta obra já tem medição. Reabra a medição antes de cancelar.')
     if (o.status === 'cancelada' && antes.some(a => dados.obraHoras.some(h => h.obra_maquina_id === a.id))) throw new Error('Esta obra já tem horas registradas. Conclua em vez de cancelar.')
     await muda(() => { por(dados.obras, { ...o, numero: o.numero || Math.max(0, ...dados.obras.map(x => x.numero)) + 1, encerrada_em: o.status === 'concluida' ? o.encerrada_em ?? hoje() : null }, x => x.id === o.id); dados.obraItens = dados.obraItens.filter(i => i.obra_id !== o.id).concat(itens) })
   },
-  salvarDia: h => muda(() => anotarDia(dados, h)),
-  excluirDia: id => muda(() => { dados.obraHoras = dados.obraHoras.filter(h => h.id !== id) }),
+  async salvarDia(h) { soltos([h.id]); await muda(() => anotarDia(dados, h)) },
+  async excluirDia(id) { soltos([id]); await muda(() => { dados.obraHoras = dados.obraHoras.filter(h => h.id !== id) }) },
   comecarDia: (h, foto) => muda(() => { anotarDia(dados, h); if (foto && h.foto_inicial) fotos.set(h.foto_inicial, URL.createObjectURL(foto)) }),
   encerrarDia: (h, foto) => muda(() => { anotarDia(dados, h); if (foto && h.foto_final) fotos.set(h.foto_final, URL.createObjectURL(foto)) }),
+  assinarDia: (a, foto) => muda(() => { por(dados.obraAssinaturas, a, x => x.dia_id === a.dia_id); fotos.set(a.selfie, URL.createObjectURL(foto)) }),
   lancarObra: (g, foto) => muda(() => { dados.obraGastos.unshift(g); if (foto && g.comprovante) fotos.set(g.comprovante, URL.createObjectURL(foto)) }),
   excluirGastoObra: id => muda(() => { dados.obraGastos = dados.obraGastos.filter(g => g.id !== id) }),
   async salvarCaminhao(c, k, f, docs) {
@@ -208,6 +212,19 @@ export const api: Api = {
   salvarAdiantamento: a => muda(() => por(dados.adiantamentos, a, x => x.id === a.id)),
   excluirAdiantamento: id => muda(() => { dados.adiantamentos = dados.adiantamentos.filter(a => a.id !== id) }),
   async salvarCliente(c) { if (dados.clientes.some(x => x.id !== c.id && x.nome.toLowerCase() === c.nome.toLowerCase())) throw new Error('Já existe um cadastro com esse nome.'); await muda(() => por(dados.clientes, c, x => x.id === c.id)) },
+  async fecharMedicao(m, dias) {
+    soltos(dias); if (m.numero !== dados.medicoes.filter(x => x.obra_id === m.obra_id).length + 1) throw new Error('Outra medição desta obra acabou de ser feita. Abra a obra de novo.')
+    await muda(() => { dados.medicoes.push(m); dados.obraHoras = dados.obraHoras.map(h => dias.includes(h.id) ? { ...h, medicao_id: m.id } : h) })
+  },
+  async reabrirMedicao(id) {
+    const m = dados.medicoes.find(x => x.id === id); if (!m) return
+    if (m.recebido > 0) throw new Error('Esta medição já tem recebimento. Desfaça o recebimento antes.')
+    if (dados.medicoes.some(x => x.obra_id === m.obra_id && x.numero > m.numero)) throw new Error('Reabra primeiro a medição mais nova desta obra.')
+    await muda(() => { dados.medicoes = dados.medicoes.filter(x => x.id !== id); dados.obraHoras = dados.obraHoras.map(h => h.medicao_id === id ? { ...h, medicao_id: null } : h) })
+  },
+  receberMedicao: (id, recebido, recebido_em) => muda(() => { dados.medicoes = dados.medicoes.map(m => m.id === id ? { ...m, recebido, recebido_em } : m) }),
+  salvarRascunho: r => muda(() => por(dados.rascunhos, r, x => x.id === r.id)),
+  excluirRascunho: id => muda(() => { dados.rascunhos = dados.rascunhos.filter(r => r.id !== id) }),
   receberFrete: (id, recebido, recebido_em) => muda(() => { Object.assign(dados.fretes.find(f => f.id === id)!, { recebido, recebido_em }) }),
   pagarConta: (id, pago_em) => muda(() => { Object.assign(dados.lancamentos.find(l => l.id === id)!, { pago_em }) }),
   conferirGasto: id => muda(() => { Object.assign(dados.lancamentos.find(l => l.id === id)!, { conferido: true }) }),
@@ -218,6 +235,7 @@ export const api: Api = {
   responderAcerto: (v, concorda, motivo) => muda(() => { Object.assign(dados.acertos.find(a => a.viagem_id === v)!, { concorda, motivo: concorda ? null : motivo || null, respondido_em: new Date().toISOString() }) }),
   salvarSaldo: v => muda(() => { Object.assign(dados.parametros, { saldo_caixa: v, saldo_em: v == null ? null : hoje() }) }),
   async marcarGuia() { guias.add(sessao!.userId) },
+  salvarEmpresa: empresa => muda(() => { dados.parametros = { ...dados.parametros, empresa } }),
   salvarParametros: p => muda(() => { dados.parametros = { ...dados.parametros, ...p } }),
   salvarAcesso: a => muda(() => por(dados.acessos, a, x => x.email === a.email)),
   salvarPaineis: (email, paineis) => muda(() => { Object.assign(dados.acessos.find(a => a.email === email)!, { paineis }) }),

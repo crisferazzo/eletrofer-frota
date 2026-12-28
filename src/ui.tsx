@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { GRUPOS, type Resultado, type Veredito } from './dominio/custos'
@@ -92,13 +93,14 @@ export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', clas
   const r = useRef<HTMLDialogElement>(null), [erro, setErro] = useState(''), [indo, setIndo] = useState(false), y0 = useRef<{ y: number; em: number } | null>(null), mov = useRef<ReturnType<typeof nascer>>(null)
   useEffect(() => { document.documentElement.style.setProperty('--rol', scrollY + innerHeight / 2 + 'px'); r.current!.showModal(); mov.current = nascer(r.current!); document.documentElement.style.overflow = 'hidden'; return () => { mov.current?.desfazer(); if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' } }, [])
   const indoEmbora = useRef(false), some = () => { if (indoEmbora.current) return; indoEmbora.current = true; setTimeout(fechar, mov.current?.fechar() ?? 0) }
-  const vai = async (e: FormEvent) => { e.preventDefault(); if (indo) return; setErro(''); setIndo(true); try { await enviar?.(); some() } catch (x) { setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
+  const vai = async (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); if (indo) return; setErro(''); setIndo(true); try { await enviar?.(); some() } catch (x) { setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
   const puxa = (e: PointerEvent) => { if (y0.current != null) r.current!.style.transform = `translateY(${Math.max(0, e.clientY - y0.current.y)}px)` }
   const solta = (e: PointerEvent) => { if (y0.current == null) return; const d = e.clientY - y0.current.y, v = d / Math.max(1, e.timeStamp - y0.current.em); y0.current = null; if (d > 110 || (d > 24 && v > .55)) some(); // passou do ponto ou foi um gesto rápido
     else { r.current!.style.transition = 'transform .2s var(--mola)'; r.current!.style.transform = ''; setTimeout(() => { if (r.current) r.current.style.transition = '' }, 210) } }
-  return <dialog ref={r} className={classe} onCancel={e => { e.preventDefault(); some() }} onClick={e => { if (e.target === r.current && !enviar) some() }} aria-label={titulo}><form onSubmit={vai} noValidate>
+  // Fora da tela que a abriu: um formulário dentro de outro recarregaria a página ao salvar
+  return createPortal(<dialog ref={r} className={classe} onCancel={e => { e.preventDefault(); e.stopPropagation(); some() }} onClick={e => { if (e.target === r.current && !enviar) some() }} aria-label={titulo}><form onSubmit={vai} noValidate>
     <div className="alca" onPointerDown={e => { if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return; y0.current = { y: e.clientY, em: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={puxa} onPointerUp={solta} onPointerCancel={solta}><h2>{titulo}</h2><button type="button" className="bt" aria-label="Fechar" onClick={some}><Icone n="x" /></button></div>
-    {children}{enviar ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : acao}</button></div> : <div />}</form></dialog>
+    {children}{enviar ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : acao}</button></div> : <div />}</form></dialog>, document.body)
 }
 /** i: ícone de explicação. Fica fora do label, para o toque no nome continuar levando ao campo. */
 export const Campo = ({ r, dica, i, children }: { r: string; dica?: ReactNode; i?: ReactNode; children: ReactNode }) => {

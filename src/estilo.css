@@ -220,3 +220,12 @@ dialog.mapao{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;bo
 /* Hora-máquina */
 .maq{width:100%;height:auto;display:block;overflow:visible;opacity:1!important;animation:none!important}.foto3d>svg.maq{width:88%;height:auto}.foto3d.grande{width:min(100%,260px);margin:0 auto}
 .fatos{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 18px}.miniatura{display:inline-grid;gap:4px;color:inherit;text-decoration:none}.miniatura img{width:76px;height:76px;object-fit:cover;border-radius:10px;background:var(--chao)}.gastos.obra button{grid-column:span 3}
+
+/* Assinatura do cliente: papel branco nos dois temas, para o traço ficar igual ao do PDF */
+.quadro-assina{position:relative;background:#fff;border:1.5px solid var(--borda);border-radius:14px;overflow:hidden}.quadro-assina svg{display:block;width:100%;aspect-ratio:600/220;touch-action:none;cursor:crosshair}
+.quadro-assina path,.traco path{fill:none;stroke:#16161a;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.quadro-assina .guia-l{stroke:#c9c9d0;stroke-width:2}.quadro-assina>span{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:#6b6b73}.quadro-assina>button{position:absolute;top:2px;right:4px;color:#a83a12}
+.traco{width:92px;height:34px;background:#fff;border-radius:8px;border:1px solid var(--linha);flex:none}.ficha-dia{gap:8px 12px;padding-bottom:14px}.ficha-dia>p{flex:1 1 84px}.ficha-dia .bt.txt{padding:0 4px}
+.rascunhos>.linha{flex-wrap:nowrap;gap:4px;border-top:1px solid var(--linha)}.rascunhos>h2+.linha{border-top:0}.rascunhos .fila{flex:1;border:0}
+.quadro-assina>.bt.txt{color:#a83a12}.estrada .acoes-l.livre .bt{flex:1 1 auto}
+.painel-web>.pilha:empty{display:none}
+.ficha-dia .miniatura img{display:block;width:38px;height:38px;border-radius:50%}.ficha-dia .miniatura small{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}

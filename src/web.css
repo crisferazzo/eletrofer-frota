@@ -75,7 +75,7 @@
 .adm .grade{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.adm .grade.sim{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}.adm .grade.sim>:first-child{order:2;position:sticky;top:calc(var(--topo) + 18px)}.adm .sim td{padding:8px 0}
 .prev-web{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px;align-items:start}.prev-web>div{display:grid;gap:18px;position:sticky;top:calc(var(--topo) + 18px)}
 }
-@media(min-width:1400px){.painel-web:has(>:nth-child(2)){grid-template-columns:minmax(0,1fr) 340px}}
+@media(min-width:1400px){.painel-web:has(>.paineis):has(>.pilha:not(:empty)){grid-template-columns:minmax(0,1fr) 340px}}
 /* colunas menos importantes saem conforme a largura do quadro, com o menu aberto ou recolhido */
 @container quadro (max-width:1119px){.so-largo{display:none}}@container quadro (max-width:1019px){.filtros select{max-width:158px}.filtros input[type=search]{flex:1 1 150px!important}.tabela :is(th,td){padding-inline:7px}.tabela .dir:not(:last-child){padding-right:9px}}@container quadro (max-width:949px){.so-medio{display:none}}
 @keyframes gaveta{from{transform:translateX(100%)}}

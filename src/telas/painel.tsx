@@ -5,13 +5,14 @@ import { Info, T } from '../ajuda'
 import { hoje } from '../dados/api'
 import { GRUPOS, aPagar, consumoReal, fretesDe, situacao, type AnaliseViagem, type Grupo } from '../dominio/custos'
 import { agrupar, altaDiesel, anterior, custoVazio, dieselExtra, faltou, janela, maisDias, noPeriodo, oficina, parados, parteVazia, porque, resumo, rotas, semanas, type Resumo } from '../dominio/analise'
-import { aConferir, aReceber, revisao, vencimentos } from '../dominio/dinheiro'
+import { aConferir, contas, revisao, vencimentos } from '../dominio/dinheiro'
 import { haQuanto, retornos } from '../dominio/oficina'
 import { PAINEIS, PAINEIS_PADRAO, type Dados, type PainelId } from '../dominio/tipos'
 import { Icone, Janela, Seg, Valor, dt, nu, pct, rs, rs2, useApp } from '../ui'
 import { Veiculo } from '../veiculo'
 import { Indicadores, useLargo } from '../web'
 import { nomeTipo } from './gasto'
+import { PainelObras } from './medicao'
 import { Perguntar } from './perguntar'
 
 const CURTO: Record<Grupo, string> = { combustivel: 'Diesel', pedagio: 'Pedágio', motorista: 'Motorista', manutencao: 'Pneus e oficina', fixos: 'IPVA e seguro', financiamento: 'Parcela' }
@@ -130,7 +131,8 @@ const TELA: Record<PainelId, (p: { m: M; abre: Abre }) => ReactNode> = { saldo: 
 function alertas(d: Dados) {
   const h = hoje(), placa = (id: string) => d.caminhoes.find(c => c.id === id)?.placa ?? '', nome = (l: { id: string; nome: string }[], id: string) => l.find(x => x.id === id)?.nome ?? ''
   return [
-    ...(xs => xs.length ? [{ k: 'q', i: 'dinheiro', t: xs.length === 1 ? `${xs[0].cliente?.nome ?? 'Um frete'} não pagou ${rs(xs[0].aberto)}` : `${xs.length} fretes atrasados, ${rs(xs.reduce((a, x) => a + x.aberto, 0))}`, s: xs.length === 1 ? `Viagem ${xs[0].v.numero}, venceu em ${dt(xs[0].vence)}` : [...new Set(xs.map(x => x.cliente?.nome ?? 'sem cliente'))].slice(0, 3).join(', '), p: '/dinheiro' }] : [])(aReceber(d, h).filter(x => x.situacao === 'atrasado')),
+    ...(xs => xs.length ? [{ k: 'q', i: 'dinheiro', t: xs.length === 1 ? `${xs[0].cliente?.nome ?? xs[0].nome} não pagou ${rs(xs[0].aberto)}` : `${xs.length} contas atrasadas, ${rs(xs.reduce((a, x) => a + x.aberto, 0))}`, s: xs.length === 1 ? `${xs[0].ref}, venceu em ${dt(xs[0].vence)}` : [...new Set(xs.map(x => x.cliente?.nome ?? 'sem cliente'))].slice(0, 3).join(', '), p: '/dinheiro' }] : [])(contas(d, h).filter(x => x.situacao === 'atrasado')),
+    ...contas(d, h).filter(x => x.tipo === 'medir' && x.o!.status === 'concluida').map(x => ({ k: x.id, i: 'obra', t: `Falta medir ${x.nome}`, s: `A obra terminou e ${rs(x.aberto)} ainda não foi cobrado`, p: `/obras?o=${x.o!.id}` })),
     ...d.acertos.filter(a => a.concorda === false && !a.pago_em).map(a => ({ k: 'a' + a.viagem_id, i: 'acerto', t: `${nome(d.motoristas, a.motorista_id)} não concordou com o acerto`, s: a.motivo ?? '', p: `/acertos?v=${a.viagem_id}` })),
     ...(xs => xs.length ? [{ k: 'g', i: xs[0].l.tipo, t: xs.length === 1 ? `Confira um gasto de ${rs(xs[0].l.valor)}` : `${xs.length} gastos para conferir`, s: `${placa(xs[0].l.caminhao_id)}, ${nomeTipo(xs[0].l.tipo).toLowerCase()}: ${xs[0].m[0].toLowerCase()}`, p: xs.length === 1 ? `/pagar?g=${xs[0].l.id}` : '/pagar' }] : [])(aConferir(d, maisDias(h, -30))),
     ...retornos(d).filter(r => r.para.data >= maisDias(h, -60)).reverse().map(r => ({ k: 'r' + r.para.id, i: 'mecanica', t: `${nome(d.servicos, r.de.servico_id)} do ${placa(r.de.caminhao_id)} voltou em ${haQuanto(r.dias)}`, s: `Feito antes por ${nome(d.prestadores, r.de.prestador_id)}`, p: '/oficinas' })),
@@ -169,18 +171,19 @@ export function Painel() {
   const atencao = al.length > 0 && <section className="papel"><h2>Precisa de atenção</h2>{al.slice(0, tudo || al.length <= 6 ? undefined : 5).map(a => <button className="fila aten" key={a.k} onClick={() => ir(a.p)}><Icone n={a.i} /><div><h3>{a.t}</h3><p className="p suave">{a.s}</p></div></button>)}{!tudo && al.length > 6 && <button className="bt" style={{ marginTop: 10 }} onClick={() => setTudo(true)}>Ver mais {al.length - 5}</button>}</section>
   const periodo = pronta && <Seg<number> rotulo="Período" v={dias} muda={setDias} itens={[[30, '30 dias'], [60, '60 dias'], [90, '90 dias']]} />, folha = x && <Folha key={JSON.stringify('via' in x ? x.via.viagem.id : x)} m={m} x={x} abre={setX} fechar={() => setX(null)} />
   const vazio = <section className="papel pilha"><p>Nenhuma viagem com frete foi concluída neste período.</p><div><button className="bt forte" onClick={() => ir('/viagens')}>Ir para viagens</button></div></section>
+  const obras = pronta && <PainelObras key="obras" dias={dias} fretes={m.t.lucro} />
   if (largo) {
     const { t, a0 } = m, muda = (v: number) => a0.n > 0 && <><span className={v < 0 ? 'cai' : 'sobe'}>{rs(Math.abs(v))} a {v < 0 ? 'menos' : 'mais'}</span> que antes</>
     return <><div className="linha entre"><div className="ti"><h1>{pronta ? 'Resultado' : 'Vamos começar'}</h1>{pronta && <Info k="resultado" />}</div><div className="linha">{periodo}{escolher}</div></div>
-      {!pronta ? <Primeiros d={d} /> : !m.as.length ? vazio : <><Indicadores i={[{ n: 'Lucro', v: <Valor n={t.lucro} />, ruim: t.lucro < 0, s: muda(t.lucro - a0.lucro), ir: a0.n > 0 ? () => setX({ tema: 'porque' }) : undefined }, { n: 'Frete total', v: rs(t.frete), s: muda(t.frete - a0.frete) }, { n: 'Custo total', v: rs(t.total), s: `${rs2(t.total / t.km)} por km` }, { n: 'Margem', v: pct(t.margem), ruim: t.margem < 0, s: `Meta de ${pct(m.alvo)}` }, { n: 'Fretes que não se pagaram', v: `${t.prejuizos} de ${t.n}`, ruim: t.prejuizos > 0, s: t.prejuizos ? 'Ver quais foram' : 'Todos se pagaram', ir: t.prejuizos ? () => setX({ tema: 'perdas' }) : undefined }]} /><Blocos m={m} abre={setX} /></>}
-      <div className="painel-web">{pronta && m.as.length > 0 && <div className="paineis" key={dias}><div className="cartoes">{paineis}</div></div>}{atencao}</div>{folha}</>
+      {!pronta ? <Primeiros d={d} /> : !m.as.length ? vazio : <><Indicadores i={[{ n: d.obras.length ? 'Lucro dos fretes' : 'Lucro', v: <Valor n={t.lucro} />, ruim: t.lucro < 0, s: muda(t.lucro - a0.lucro), ir: a0.n > 0 ? () => setX({ tema: 'porque' }) : undefined }, { n: 'Frete total', v: rs(t.frete), s: muda(t.frete - a0.frete) }, { n: 'Custo total', v: rs(t.total), s: `${rs2(t.total / t.km)} por km` }, { n: 'Margem', v: pct(t.margem), ruim: t.margem < 0, s: `Meta de ${pct(m.alvo)}` }, { n: 'Fretes que não se pagaram', v: `${t.prejuizos} de ${t.n}`, ruim: t.prejuizos > 0, s: t.prejuizos ? 'Ver quais foram' : 'Todos se pagaram', ir: t.prejuizos ? () => setX({ tema: 'perdas' }) : undefined }]} /><Blocos m={m} abre={setX} /></>}
+      <div className="painel-web">{pronta && m.as.length > 0 && <div className="paineis" key={dias}><div className="cartoes">{paineis}</div></div>}<div className="pilha">{obras}{atencao}</div></div>{folha}</>
   }
   return <>
     <div className="linha entre"><div className="ti"><h1>{pronta ? 'Resultado' : 'Vamos começar'}</h1>{pronta && <Info k="resultado" />}</div>{periodo}</div>
     {pronta && <button className="busca-ia" onClick={() => setPergunta(true)}><Icone n="lupa" />Pergunte: quem está me devendo?</button>}
     {!pronta ? <Primeiros d={d} /> : !m.as.length ? vazio
       : <><Topo m={m} abre={setX} /><div className="paineis" key={dias}>{paineis}</div><Blocos m={m} abre={setX} /></>}
-    {atencao}
+    {obras}{atencao}
     {escolher}{pergunta && <Perguntar fechar={() => setPergunta(false)} />}
     {folha}</>
 }

@@ -1,3 +1,5 @@
+import { Rascunhos } from '../rascunho'
+import type { Rascunho } from '../dominio/tipos'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { CaixaAvisos, ConviteAvisos } from '../avisos'
@@ -23,7 +25,7 @@ import { FormViagem, SIT, camDe, nomeDe } from './viagens'
 const Contato = ({ m }: { m?: Motorista }) => m?.telefone ? <div className="acoes-l"><a className="bt" href={`tel:${m.telefone.replace(/[^\d+]/g, '')}`} aria-label={`Ligar para ${m.nome}`}><Icone n="fone" />Ligar</a><a className="bt" href={zap('', m.telefone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp de ${m.nome}`}><Icone n="enviar" />WhatsApp</a></div> : <p className="suave p">{m ? 'Sem telefone no cadastro.' : ''}</p>
 const quando = (n: number) => n < -1 ? `Devia ter saído há ${-n} dias` : n === -1 ? 'Devia ter saído ontem' : n === 0 ? 'Sai hoje' : n === 1 ? 'Sai amanhã' : `Sai em ${n} dias`
 const Prazo = ({ atraso }: { atraso: number }) => atraso ? <span className="selo prejuizo"><Icone n="relogio" />Atrasada {atraso} {atraso === 1 ? 'dia' : 'dias'}</span> : <span className="selo compensou"><Icone n="ok" />No prazo</span>
-type Edicao = { v?: Viagem; de?: Viagem; base?: Record<string, string> }
+type Edicao = { v?: Viagem; de?: Viagem; base?: Record<string, string>; r?: Rascunho }
 
 function Detalhe({ v, fechar, editar, repetir }: { v: Viagem; fechar(): void; editar(): void; repetir(): void }) {
   const { d } = useApp(), m = d.motoristas.find(x => x.id === v.motorista_id), rota = d.rotas.find(r => r.viagem_id === v.id), fs = fretesDe(d, v.id), aberta = v.status === 'planejada' || v.status === 'em_andamento'
@@ -40,7 +42,7 @@ function Detalhe({ v, fechar, editar, repetir }: { v: Viagem; fechar(): void; ed
 /** Detalhe e formulário, iguais nas duas telas. */
 function useJanelas() {
   const { d } = useApp(), [ab, setAb] = useState<string | null>(null), [ed, setEd] = useState<Edicao | null>(null), v = d.viagens.find(x => x.id === ab)
-  return { abrir: (x: Viagem) => setAb(x.id), editar: (v: Viagem) => setEd({ v }), nova: (base?: Record<string, string>) => setEd({ base }), janelas: <Fragment key="janelas">{v && <Detalhe v={v} fechar={() => setAb(null)} editar={() => { setEd({ v }); setAb(null) }} repetir={() => { setEd({ de: v }); setAb(null) }} />}{ed && <FormViagem {...ed} fechar={() => setEd(null)} />}</Fragment> }
+  return { abrir: (x: Viagem) => setAb(x.id), editar: (v: Viagem) => setEd({ v }), nova: (base?: Record<string, string>) => setEd({ base }), retoma: (r: Rascunho) => setEd({ r }), janelas: <Fragment key="janelas">{v && <Detalhe v={v} fechar={() => setAb(null)} editar={() => { setEd({ v }); setAb(null) }} repetir={() => { setEd({ de: v }); setAb(null) }} />}{ed && <FormViagem {...ed} fechar={() => setEd(null)} />}</Fragment> }
 }
 
 function Acompanhar() {
@@ -54,13 +56,13 @@ function Acompanhar() {
 }
 
 function Viagens() {
-  const { d } = useApp(), largo = useLargo(), { abrir, editar, nova, janelas } = useJanelas(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [n, setN] = useState(40), [ps, setPs] = useSearchParams(), pedida = ps.get('v'), novo = ps.has('novo')
+  const { d } = useApp(), largo = useLargo(), { abrir, editar, nova, retoma, janelas } = useJanelas(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [n, setN] = useState(40), [ps, setPs] = useSearchParams(), pedida = ps.get('v'), novo = ps.has('novo')
   useEffect(() => { if (novo) { nova(); setPs({}, { replace: true }) } }, [novo]) // eslint-disable-line
   useEffect(() => { if (!pedida) return; const v = d.viagens.find(x => x.id === pedida); if (v && ps.has('editar') && (v.status === 'planejada' || v.status === 'em_andamento')) editar(v); else if (v) abrir(v); setPs({}, { replace: true }) }, [pedida]) // eslint-disable-line
   const cliente = (v: Viagem) => [...new Set(fretesDe(d, v.id).map(f => d.clientes.find(c => c.id === f.cliente_id)?.nome).filter(Boolean))].join(', '), frete = (v: Viagem) => { const fs = fretesDe(d, v.id); return fs.length ? fs.reduce((s, f) => s + Number(f.valor), 0) : null }
   const xs = useMemo(() => d.viagens.filter(v => (st === 'todas' ? v.status !== 'cancelada' : v.status === st) && `${v.destino} ${v.origem} ${camDe(d, v.caminhao_id)?.placa} ${nomeDe(d, v.motorista_id)} ${v.numero} ${cliente(v)}`.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => b.data_saida.localeCompare(a.data_saida)), [d, st, q]) // eslint-disable-line
   const seg = <Seg<string> rotulo="Situação" v={st} muda={setSt} itens={[['todas', 'Todas'], ['planejada', 'Planejadas'], ['em_andamento', 'Rodando'], ['concluida', 'Concluídas']]} />, busca = <input id="busca" type="search" aria-label="Buscar viagem" placeholder="Buscar destino, cliente, placa ou motorista" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 240px', width: 'auto' }} />
-  const topo = <><AbasServicos /><div className="linha entre"><h1>Fretes</h1><NovoServico /></div></>
+  const topo = <><AbasServicos /><div className="linha entre"><h1>Fretes</h1><NovoServico /></div><Rascunhos tipo="frete" abrir={retoma} /></>
   if (largo) return <>{topo}<section className="quadro"><div className="filtros">{seg}{busca}</div><Tabela key={st + q} nome="Viagens" xs={xs} id={v => v.id} abrir={abrir} vazio="Nenhuma viagem encontrada." cols={[
     { t: 'Nº', o: v => v.numero, v: v => <span className="suave">{v.numero}</span> }, { t: 'Caminhão', o: v => camDe(d, v.caminhao_id).placa, v: v => <Veiculo c={camDe(d, v.caminhao_id)} /> }, { t: 'Destino', o: v => v.destino, v: v => <><b>{v.destino}</b><small>de {v.origem}</small></> },
     { t: 'Motorista', o: v => nomeDe(d, v.motorista_id), v: v => <span className="nq">{nomeDe(d, v.motorista_id)}</span> }, { t: 'Cliente', o: cliente, v: v => cliente(v) || '–' }, { t: 'Saída', o: v => v.data_saida, v: v => <span className="nq">{dt(v.data_saida)}</span> },
