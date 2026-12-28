@@ -51,17 +51,23 @@ A regra está em `src/dominio/custos.ts`, usada por todas as telas.
 | Grupo | Conta |
 |---|---|
 | Combustível | km rodados (com o vazio) ÷ média real do caminhão × preço dos últimos 5 abastecimentos |
-| Pedágio e despesas | lançado pelo motorista; se faltar, o previsto, com aviso. O vale-pedágio abate só o pedágio |
-| Motorista | (salário + encargos) × 12 ÷ dias de operação × dias da viagem + diária + comissão |
+| Pedágio e despesas | lançado pelo motorista; se faltar, o previsto pelo app (rota ou o que a frota já pagou no caminho), com aviso. Ninguém digita a previsão, só no Simulador. O vale-pedágio abate só o pedágio |
+| Motorista | CLT: (salário + encargos); PJ: valor do contrato, sem encargos. × 12 ÷ dias de operação × dias da viagem + diária + comissão |
 | Pneus e mecânica | reserva por km. As notas da oficina são comparadas com a reserva em Caminhões, sem somar duas vezes |
 | IPVA, seguro e fixos | valor anual ÷ dias de operação × dias da viagem |
 | Financiamento | parcela (valor total ÷ número de parcelas) × 12 ÷ dias de operação × dias da viagem, só enquanto houver parcelas |
+
+## Motoristas e caminhões
+
+Cada viagem tem o seu motorista e o seu caminhão. "Quem costuma dirigir", no cadastro do caminhão, é só a sugestão da próxima viagem: uma pessoa pode ter vários caminhões. O motorista vê os caminhões dele e os das viagens programadas.
+
+Em Motoristas, segurar o dedo em uma linha abre Bloquear, WhatsApp e Ligar em volta do dedo; deslizar e soltar escolhe (`src/segurar.tsx`). No computador, botão direito.
 
 ## Ficha de viagem
 
 Uma viagem pode ter vários fretes, cada um com peso, R$/t, vale-pedágio, forma de pagamento e quem recebeu. Com peso e R$/t, o total é a multiplicação.
 
-Acerto do motorista = comissão + diárias + gastos que ele pagou - adiantamentos - fretes que ele recebeu. A comissão é sobre o frete **bruto**, sem o vale-pedágio (regra presumida, a confirmar com o administrador; muda em `acertar` e `calcular`, em `src/dominio/custos.ts`).
+Acerto do motorista = comissão + diárias + gastos que ele pagou - adiantamentos - fretes que ele recebeu. A comissão é sobre o frete **bruto**, sem o vale-pedágio (confirmado pela empresa; a conta está em `acertar` e `calcular`, em `src/dominio/custos.ts`).
 
 O valor de cada frete nasce oculto do motorista. O administrador libera um a um. A regra está no banco (`minhas_cargas`): sem liberação, o valor nem chega ao aparelho.
 
@@ -81,7 +87,7 @@ Fica em `src/dominio/piso.ts`: Portaria SUROC 22/2026, em vigor desde 30/09/2026
 
 ## Notificações
 
-Regras e textos ficam em `src/dominio/avisos.ts`. O banco anota o que aconteceu (`eventos`), a função `avisos` escreve e envia, e o celular mostra mesmo com o app fechado (`public/avisos-sw.js`). Tudo também fica na lista do sino.
+Regras e textos ficam em `src/dominio/avisos.ts`; o ícone e o botão de ação de cada tipo, em `src/dominio/acoes.ts`. O banco anota o que aconteceu (`eventos`), a função `avisos` escreve e envia, e o celular mostra mesmo com o app fechado (`public/avisos-sw.js`). Tudo também fica na lista do sino.
 
 | Quando | Administradores | Motorista |
 |---|---|---|

@@ -18,7 +18,7 @@ const ADMIN: Passo[] = [
   { t: 'Crie a viagem', x: 'Em Viagens, toque em Nova. Informe destino, km, cliente e valor do frete.', arte: <Itens i={[['mais', 'Nova viagem', true], ['repetir', 'Repetir viagem']]} />,
     l: [['Calcular rota', 'Compara os caminhos para o seu caminhão, somando diesel e pedágio. O motorista recebe a rota no mapa.'], ['Mais de um frete', 'A mesma viagem pode levar cargas de clientes diferentes.'], ['Repetir', 'Rota de sempre? Abra uma viagem antiga e toque em Repetir viagem. Vem tudo preenchido.'], ['O motorista vê o frete?', 'Só se você liberar, em cada frete. O padrão é oculto.']] },
   { t: 'O motorista faz a parte dele', x: 'Ele entra com o e-mail cadastrado e usa uma tela própria, simples.', arte: <Itens i={[['viagem', 'Inicia com o km', true], ['combustivel', 'Lança os gastos', true], ['ok', 'Conclui na volta', true]]} />,
-    l: [['Funciona sem sinal', 'O que ele lançar fica guardado no celular e sobe quando a internet voltar.'], ['Você fica sabendo', 'Saída, chegada e gastos de oficina viram avisos.']] },
+    l: [['Funciona sem sinal', 'O que ele lançar fica guardado no celular e sobe quando a internet voltar.'], ['Você fica sabendo', 'Saída, chegada e gastos de oficina viram notificações.']] },
   { t: 'Verde, amarelo e vermelho', x: 'Quando a viagem termina, o app dá o resultado em uma palavra.', arte: <div className="g-selos"><Selo v="compensou" /><Selo v="limite" /><Selo v="prejuizo" /></div>,
     l: [['Compensou', 'Pagou tudo e deixou a margem que você deseja.'], ['No limite', 'Pagou os custos, mas sobrou pouco.'], ['Prejuízo', 'O frete não cobriu os custos. O Painel mostra o motivo.']] },
   { t: 'Dinheiro que entra e que sai', x: 'A aba Dinheiro mostra quem deve, o que vence e o que você tem a acertar.', arte: <Itens i={[['dinheiro', 'Receber', true], ['outros', 'Pagar'], ['acerto', 'Acertos'], ['data', 'Previsão']]} />,
@@ -27,8 +27,8 @@ const ADMIN: Passo[] = [
     l: [['Frete mínimo', 'Só paga os custos. Abaixo dele, é prejuízo.'], ['Piso da ANTT', 'O app avisa se o valor ficar abaixo do que a lei permite para carga de terceiros.'], ['Proposta', 'O texto para o cliente sai pronto. É só enviar pelo WhatsApp.']] },
   { t: 'Pergunte com suas palavras', x: 'No Painel, toque em Pergunte e escreva como se falasse com alguém.', arte: <div className="g-fala"><p>Qual cliente deu mais lucro em março?</p><p>Quanto gastei de diesel no mês passado?</p></div>,
     l: [['O que fazer', 'O Painel também lista onde dá para ganhar mais, do maior valor para o menor.'], ['Postos', 'Em Frota, veja quem vende diesel mais barato, pelos preços que a sua frota pagou.'], ['Do seu jeito', 'Em Ajustes, você escolhe quais painéis quer ver.']] },
-  { t: 'Ficou em dúvida?', x: 'A ajuda está sempre por perto.', arte: <Itens i={[['info', 'Explicação', true], ['sino', 'Avisos'], ['livro', 'Como usar o app']]} />,
-    l: [['Ícone (i)', <>Toque em <I n="info" /> ao lado de uma palavra difícil para ver o que ela quer dizer.</>], ['Sino', 'Reúne os avisos. Ali você liga as notificações deste aparelho.'], ['Sua foto', 'Abre os Ajustes, este guia e a opção de sair.'], ['Quer treinar?', 'Toque na sua foto e ligue o Modo de demonstração. Os dados viram exemplos e você pode mexer à vontade.']] },
+  { t: 'Ficou em dúvida?', x: 'A ajuda está sempre por perto.', arte: <Itens i={[['info', 'Explicação', true], ['sino', 'Notificações'], ['livro', 'Como usar o app']]} />,
+    l: [['Ícone (i)', <>Toque em <I n="info" /> ao lado de uma palavra difícil para ver o que ela quer dizer.</>], ['Sino', 'Reúne as notificações, com um botão para resolver o que está pendente. Ali você liga as notificações deste aparelho.'], ['Sua foto', 'Abre os Ajustes, este guia e a opção de sair.'], ['Quer treinar?', 'Toque na sua foto e ligue o Modo de demonstração. Os dados viram exemplos e você pode mexer à vontade.']] },
 ]
 const MOTORISTA: Passo[] = [
   { t: 'Bem-vindo', x: 'Aqui você registra a viagem e os gastos. Leva menos de um minuto por vez e evita guardar papel.', arte: <Itens i={[['viagem', 'Iniciar', true], ['combustivel', 'Lançar', true], ['ok', 'Concluir', true]]} />,
@@ -49,7 +49,7 @@ const MOTORISTA: Passo[] = [
     l: [['Está certo?', 'Toque em Confirmar. O recibo em PDF fica com você.'], ['Faltou algo?', 'Toque em Não concordo e escreva o que está errado.']] },
   { t: 'Onde abastecer mais barato', x: 'O app calcula quanto diesel você ainda tem e indica o melhor posto do caminho, antes de o tanque baixar demais.', arte: <Itens i={[['combustivel', 'Daqui a 169 km', true], ['rota', 'Ver no mapa']]} />,
     l: [['O mapa', 'Mostra a rota do seu caminhão e o preço de cada posto. Para ver onde você está, deixe a tela ligada.'], ['A conta não bate?', 'Toque em Corrigir o diesel e marque o que o painel mostra.'], ['Siga as placas', 'O mapa pode não conhecer toda ponte baixa ou proibição.']] },
-  { t: 'Mais ajuda na estrada', x: 'O app também ajuda a economizar e a não esquecer nada.', arte: <Itens i={[['rota', 'Rota mais barata', true], ['mecanica', 'Compare mecânicos'], ['sino', 'Avisos']]} />,
+  { t: 'Mais ajuda na estrada', x: 'O app também ajuda a economizar e a não esquecer nada.', arte: <Itens i={[['rota', 'Rota mais barata', true], ['mecanica', 'Compare mecânicos'], ['sino', 'Notificações']]} />,
     l: [['Rota', 'Compara diesel e pedágio de cada caminho.'], ['Ícone (i)', <>Toque em <I n="info" /> para ver uma explicação simples.</>], ['Sua foto', 'Abre este guia de novo e o Modo de demonstração, para treinar com dados de exemplo.']] },
 ]
 
@@ -62,7 +62,7 @@ const ATENDIMENTO: Passo[] = [
     l: [['Falar com o motorista', 'Os botões Ligar e WhatsApp usam o telefone do cadastro.'], ['Saída e chegada', 'Quem registra é o motorista, com o km do painel.']] },
   { t: 'Precisa mudar algo?', x: 'Abra a viagem e toque em Editar.', arte: <Itens i={[['data', 'Planejada', true], ['viagem', 'Rodando'], ['ok', 'Concluída']]} />,
     l: [['Antes da saída', 'Dá para mudar tudo e também cancelar.'], ['Depois da saída', 'Dá para corrigir o trajeto e os fretes. Trocar motorista ou caminhão é com o administrador.'], ['Depois da volta', 'A viagem fica só para consulta.']] },
-  { t: 'Ficou em dúvida?', x: 'A ajuda está sempre por perto.', arte: <Itens i={[['info', 'Explicação', true], ['sino', 'Avisos'], ['livro', 'Como usar o app']]} />,
+  { t: 'Ficou em dúvida?', x: 'A ajuda está sempre por perto.', arte: <Itens i={[['info', 'Explicação', true], ['sino', 'Notificações'], ['livro', 'Como usar o app']]} />,
     l: [['Sino', 'Mostra saídas, chegadas e atrasos. Ali você liga as notificações deste aparelho.'], ['Sua foto', 'Abre este guia, a escolha dos ícones e a opção de sair.'], ['Quer treinar?', 'Toque na sua foto e ligue o Modo de demonstração. Os dados viram exemplos.']] },
 ]
 

@@ -13,6 +13,7 @@ import { Campo, Icone, Janela, Nav, Num, Seg, dt, escreve, ler, nu, rs, rs2, use
 import { Cidade } from '../cidade'
 import { Veiculo } from '../veiculo'
 import { CaixaAvisos, ConviteAvisos } from '../avisos'
+import { meusCaminhoes } from '../dominio/dupla'
 import { Cabecalho } from '../cabecalho'
 import { MeuAcerto, SeloAcerto, nomeForma } from './acerto'
 import { CartaoDiesel, aqui, maisBarato, postoAqui } from './diesel'
@@ -24,8 +25,8 @@ import { Comparar, paraViagem } from './rotas'
 function useMeu() {
   const { d, s } = useApp()
   const atual = d.viagens.find(v => v.status === 'em_andamento')
-  const idCam = atual?.caminhao_id ?? d.atribuicoes.find(a => a.motorista_id === s.motorista_id && !a.fim)?.caminhao_id
-  return { atual, cam: d.caminhoes.find(c => c.id === idCam), eu: d.motoristas.find(m => m.id === s.motorista_id), proximas: d.viagens.filter(v => v.status === 'planejada').sort((a, b) => a.data_saida.localeCompare(b.data_saida)) }
+  const cams = meusCaminhoes(d, s.motorista_id)
+  return { atual, cam: cams[0], cams, eu: d.motoristas.find(m => m.id === s.motorista_id), proximas: d.viagens.filter(v => v.status === 'planejada').sort((a, b) => a.data_saida.localeCompare(b.data_saida)) }
 }
 const Trajeto = ({ v }: { v: Viagem }) => <div className="trajeto"><i><b /></i><span>{v.origem}</span><span>{v.destino}</span></div>
 
@@ -37,7 +38,7 @@ async function reduzir(f: File): Promise<Blob> {
 }
 
 function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
-  const { api, s, d, fazer } = useApp(), { atual, cam } = useMeu(), mec = tipo === 'mecanica'
+  const { api, s, d, fazer } = useApp(), { atual, cams } = useMeu(), [qual, setQual] = useState(cams[0]?.id), cam = cams.find(c => c.id === qual) ?? cams[0], mec = tipo === 'mecanica'
   const [servico, setServico] = useState<Item | null>(null), [quem, setQuem] = useState<Item | null>(null)
   const f = useForm({ valor: '', litros: '', km: '', descricao: '', data: hoje(), vence: '' }), [quemPagou, setQuemPagou] = useState<Pagador>('motorista')
   const [cheio, setCheio] = useState(true), [foto, setFoto] = useState<File | null>(null)
@@ -61,6 +62,7 @@ function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
     const cad = d.postos.find(p => p.id === posto?.id)
     await fazer(() => api.lancar(l, b, mec ? { oficina: { servico: servico!, prestador: quem! } } : posto ? { posto: { id: posto.id, nome: posto.nome, lat: cad?.lat ?? lugar?.[0] ?? null, lon: cad?.lon ?? lugar?.[1] ?? null } } : undefined), 'Gasto lançado')
   }}>
+    {cams.length > 1 && <Campo r="Caminhão"><select value={cam!.id} onChange={e => setQual(e.target.value)}>{cams.map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>}
     {mec && <><Escolha r="Serviço feito" dica="Buscar ou incluir" itens={ordena(d.servicos)} todos={d.servicos} v={servico} muda={setServico} incluir="s" />
       {servico && <><Escolha r="Mecânico ou oficina" dica="Buscar ou incluir" itens={ordena(d.prestadores)} todos={d.prestadores} v={quem} muda={setQuem} incluir="s" /><Aviso cam={cam!.id} servico={servico} em={f.v.data} mecanico={quem} /></>}</>}
     <Campo r="Valor pago"><Num {...f.liga('valor')} rs auto={!mec} /></Campo>
@@ -84,7 +86,7 @@ function Cargas({ v }: { v: Viagem }) {
 }
 
 function KmJanela({ v, fechar }: { v: Viagem; fechar(): void }) {
-  const { api, fazer } = useApp(), { cam } = useMeu(), fim = v.status === 'em_andamento'
+  const { api, fazer, d } = useApp(), cam = d.caminhoes.find(c => c.id === v.caminhao_id), fim = v.status === 'em_andamento'
   const f = useForm({ km: fim ? '' : escreve(cam?.km_atual) }), rodou = ler(f.v.km) - (v.km_inicial ?? 0)
   return <Janela titulo={fim ? 'Concluir viagem' : 'Iniciar viagem'} fechar={fechar} acao={fim ? 'Concluir viagem' : 'Iniciar viagem'} enviar={async () => {
     const km = Math.round(f.num('km', 'Km do painel', fim ? v.km_inicial! + 1 : 1))
@@ -100,10 +102,13 @@ function Inicio() {
   const [tipo, setTipo] = useState<TipoLancamento | null>(null), [km, setKm] = useState<Viagem | null>(null), [ver, setVer] = useState(false), conf = d.acertos.filter(a => a.concorda == null), [ac, setAc] = useState<string | null>(null), aberto = d.acertos.find(a => a.viagem_id === ac)
   const rota = d.rotas.find(x => x.viagem_id === atual?.id), meus = d.lancamentos.filter(l => l.viagem_id === atual?.id), gasto = atual ? meus.reduce((a, l) => a + l.valor, 0) : 0
   const pago = atual ? meus.filter(l => l.pago_por === 'motorista').reduce((a, l) => a + l.valor, 0) : 0, adiantado = d.adiantamentos.filter(a => a.viagem_id === atual?.id).reduce((a, x) => a + x.valor, 0)
+  // Vindo do botão de uma notificação: /?km=viagem inicia ou conclui; /?gasto=1 mostra os lançamentos
+  const [ps, setPs] = useSearchParams(), pedida = ps.get('km'), gastar = ps.has('gasto')
+  useEffect(() => { if (!pedida && !gastar) return; const v = d.viagens.find(x => x.id === pedida); if (v && (v.status === 'em_andamento' || v.status === 'planejada' && !atual)) setKm(v); setPs({}, { replace: true }); if (gastar) setTimeout(() => document.querySelector('.gastos')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60) }, [pedida, gastar]) // eslint-disable-line
   return <>
     <div className="linha entre"><h1>Olá, {eu?.nome.split(' ')[0]}</h1>{cam && <Veiculo c={cam} classe="medio" />}</div>
     {conf.map(a => <button className="papel fila cam convida" key={a.viagem_id} onClick={() => setAc(a.viagem_id)}><Icone n="acerto" /><div><h3>Confira seu acerto</h3><p className="suave p">{d.viagens.find(v => v.id === a.viagem_id)?.destino}, {a.saldo < 0 ? 'você devolve' : 'você recebe'} {rs2(Math.abs(a.saldo))}</p></div></button>)}
-    {!cam && <p className="nota">Nenhum caminhão está atribuído a você. Fale com o administrador da frota.</p>}
+    {!cam && <p className="nota">Você ainda não tem caminhão nem viagem programada. Fale com o administrador.</p>}
     {atual && <section className="atual"><Trajeto v={atual} /><p className="suave">{atual.carga ?? 'Carga não informada'}, {nu(atual.km_previsto + atual.km_vazio)} km ida e volta. Gastos lançados: {rs(gasto)}</p>{rota && <RotaCartao rota={rota} viagem={atual.id} titulo={`${cidade(atual.origem)} a ${cidade(atual.destino)}`} caminhao={atual.caminhao_id} h={140} />}<Cargas v={atual} />{(adiantado > 0 || pago > 0) && <div className="duas"><div><p className="suave p">Adiantado a você</p><b className="num">{rs2(adiantado)}</b></div><div><p className="suave p">Você já pagou</p><b className="num">{rs2(pago)}</b></div></div>}<div className="linha"><button className="bt forte" style={{ flex: 1 }} onClick={() => setKm(atual)}>Concluir viagem</button><button className="bt" onClick={() => ir('/rota')}>{rota ? 'Ver rota' : 'Escolher rota'}</button></div></section>}
     {atual && <CartaoDiesel v={atual} />}
     {cam && <section className="pilha"><h2>Lançar gasto</h2><div className="gastos">{TIPOS.map(([t, n]) => <button key={t} onClick={() => setTipo(t)}><IconeMenu n={t} />{n}</button>)}</div><button className="bt" onClick={() => setVer(true)}><Icone n="mecanica" />Vai consertar? Compare mecânicos</button></section>}
@@ -117,7 +122,7 @@ function Rota() {
   const f = useForm({ origem: v?.origem ?? '', destino: v?.destino ?? '' }), [q, setQ] = useState<{ o: string; d: string; n: number } | null>(null), [erro, setErro] = useState(''), [outra, setOutra] = useState(false)
   const igual = (a: string, b: string) => semAcento(cidade(a)) === semAcento(cidade(b)), daViagem = !!v && !!q && igual(q.o, v.origem) && igual(q.d, v.destino)
   const buscar = () => { try { const o = f.txt('origem', 'Cidade de saída'), de = f.txt('destino', 'Cidade de destino'); setErro(''); setQ({ o, d: de, n: (q?.n ?? 0) + 1 }) } catch (e) { setErro((e as Error).message) } }
-  if (!cam) return <p className="nota">Você precisa de um caminhão atribuído para comparar rotas.</p>
+  if (!cam) return <p className="nota">Você precisa de um caminhão ou de uma viagem programada para comparar rotas.</p>
   return <>
     <h1>Rota</h1>
     {v && r && <section className="papel pilha"><div><h2>{v.destino}</h2><p className="suave p">{v === atual ? 'Viagem de agora' : `Sai ${dt(v.data_saida)}`}</p></div><RotaCartao rota={r} viagem={v.id} titulo={`${cidade(v.origem)} a ${cidade(v.destino)}`} caminhao={v.caminhao_id} h={220} /></section>}

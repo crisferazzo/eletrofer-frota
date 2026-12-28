@@ -66,7 +66,7 @@ it('resumo só na segunda, contando cada resultado', () => {
 })
 it('vários avisos viram uma notificação só', () => {
   const a = (n: number) => ({ titulo: `T${n}`, corpo: 'c', link: '/x' })
-  expect(juntar([a(1)])).toEqual(a(1)); expect(juntar([1, 2, 3, 4, 5, 6, 7].map(a))).toEqual({ titulo: '7 avisos da frota', corpo: 'T1\nT2\nT3\nT4\nT5\ne mais 2', link: '/?avisos=1' })
+  expect(juntar([a(1)])).toEqual(a(1)); expect(juntar([1, 2, 3, 4, 5, 6, 7].map(a))).toEqual({ titulo: '7 notificações da frota', corpo: 'T1\nT2\nT3\nT4\nT5\ne mais 2', link: '/?avisos=1' })
 })
 it('frete não recebido avisa no dia seguinte e depois em etapas, com o cliente', () => {
   const k = { id: 'k1', nome: 'Metalúrgica Sul', telefone: null, prazo_dias: 0, ativo: true }, com = (chegada: string, o = {}) => doDia(base({ clientes: [k], viagens: [v({ ...fim, data_saida: chegada, data_chegada: chegada })], fretes: [{ ...frete(9000), cliente_id: 'k1', ...o }] }), H).filter(x => x.chave.startsWith('receber'))

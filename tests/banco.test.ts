@@ -167,9 +167,9 @@ it('guia do primeiro acesso é de cada pessoa', async () => {
   const g = async (u: string) => (await como(u, 'select meus_avisos() m'))[0].m.guia
   expect(await g(A)).toBe(false); await como(A, 'select marcar_guia()'); expect(await g(A)).toBe(true); expect(await g(B)).toBe(false); await expect(como(null, 'select marcar_guia()')).rejects.toThrow()
 })
-it('troca de motorista encerra os vínculos anteriores; acesso desativado perde tudo', async () => {
+it('troca de motorista encerra só o vínculo daquele caminhão; acesso desativado perde tudo', async () => {
   await como(ADM, `select atribuir_caminhao('${CA}','${MB}')`)
-  expect(await como(ADM, `select * from atribuicoes where fim is null`)).toHaveLength(1)
+  const at = await como<any>(ADM, 'select * from atribuicoes where fim is null'); expect(at.filter(a => a.caminhao_id === CA).map(a => a.motorista_id)).toEqual([MB]); expect(at.filter(a => a.caminhao_id !== CA && a.motorista_id === MB)).toHaveLength(1)
   await como(ADM, `update acessos set ativo=false where email='b@x.com'`)
   expect(await como(B, 'select * from viagens')).toHaveLength(0)
 })

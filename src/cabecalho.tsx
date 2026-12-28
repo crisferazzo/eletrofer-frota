@@ -9,7 +9,7 @@ import { Icone, Janela, useApp } from './ui'
 const iniciais = (n: string) => { const p = n.split(/[\s.@_-]+/).filter(Boolean); return ((p[0]?.[0] ?? '') + (p.length > 1 && !n.includes('@') ? p.at(-1)![0] : '')).toUpperCase() }
 
 /** Foto da conta Google. Sem foto ou sem sinal, as iniciais. */
-function Avatar({ nome, foto }: { nome: string; foto?: string }) {
+export function Avatar({ nome, foto }: { nome: string; foto?: string }) {
   const [ruim, setRuim] = useState(false)
   return <span className="avatar" aria-hidden>{foto && !ruim ? <img src={foto} alt="" referrerPolicy="no-referrer" onError={() => setRuim(true)} /> : iniciais(nome)}</span>
 }
@@ -31,7 +31,7 @@ function Eu() {
 }
 /** Barra do topo no celular. */
 export const Cabecalho = () => <header className="cab"><img className="simbolo" src="./simbolo-claro.svg" alt="Eletrofer" width="40" height="36" /><Eu /></header>
-/** Barra do topo no computador: busca (Ctrl K), avisos e conta. */
+/** Barra do topo no computador: busca (Ctrl K), notificações e conta. */
 export function TopoWeb() {
   const adm = useApp().s.papel === 'admin', [ab, setAb] = useState(false) // a busca responde sobre dinheiro: só o administrador tem
   useEffect(() => {

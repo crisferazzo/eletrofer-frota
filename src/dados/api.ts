@@ -1,4 +1,4 @@
-import type { Acesso, AcertoFechado, Adiantamento, Cliente, Documento, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, Motorista, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Parametros, Posto, PostoNovo, Prestador, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
+import type { Acesso, AcertoFechado, Adiantamento, Cliente, Documento, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, Motorista, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Pessoa, Parametros, Posto, PostoNovo, Prestador, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
 import type { Ponto, Transito } from '../dominio/rota'
 import type { EstadoPush } from './aparelho'
 
@@ -12,7 +12,10 @@ export interface Api {
   entrarDemo?(papel: Papel): Promise<void>
   sair(): Promise<void>
   carregar(s: Sessao): Promise<Dados>
-  salvarMotorista(m: Motorista, c: MotoristaCustos, email: string): Promise<void>
+  /** entra: se o motorista pode usar o app. */
+  salvarMotorista(m: Motorista, c: MotoristaCustos, email: string, entra: boolean): Promise<void>
+  /** Nome e foto de quem trabalha no escritório. Vazio se não der para saber agora. */
+  equipe(): Promise<Pessoa[]>
   salvarCaminhao(c: Caminhao, k: CaminhaoCustos, f: Financiamento | null, docs: Documento[]): Promise<void>
   atribuir(caminhao: string, motorista: string | null): Promise<void>
   /** A lista substitui os fretes da viagem. O que já foi recebido não muda por aqui. */

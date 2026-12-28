@@ -149,7 +149,7 @@ export function passos(d: Dados) {
     ['Cadastre um caminhão', 'Placa, modelo e média de consumo.', '/frota', d.caminhoes.length > 0],
     ['Preencha os custos dele', 'IPVA, seguro, pneus e reserva de oficina. Sem isso, o lucro parece maior do que é.', '/frota', d.caminhaoCustos.some(c => c.ipva_anual + c.seguro_anual + c.pneus_valor_jogo + c.manutencao_km > 0)],
     ['Cadastre o motorista', 'Com o e-mail dele, para ele entrar no app.', '/motoristas', d.motoristas.length > 0],
-    ['Ligue o motorista ao caminhão', 'No cadastro do caminhão, escolha quem dirige.', '/frota', d.atribuicoes.some(a => !a.fim)],
+    ['Diga quem costuma dirigir', 'No cadastro do caminhão. Em cada viagem dá para trocar.', '/frota', d.atribuicoes.some(a => !a.fim)],
     ['Crie a primeira viagem', 'Destino, km, cliente e valor do frete.', '/viagens', d.viagens.some(v => v.status !== 'cancelada' && fretesDe(d, v.id).length > 0)],
     ['Peça ao motorista para iniciar e concluir', 'Ele informa o km do painel e lança os gastos pelo celular.', '/viagens', pronta],
   ]

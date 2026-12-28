@@ -5,6 +5,7 @@ import { Cabecalho, TopoWeb } from '../cabecalho'
 import { hoje } from '../dados/api'
 import { agenda, voltaDe } from '../dominio/atendimento'
 import { fretesDe } from '../dominio/custos'
+import { caminhoesDe } from '../dominio/dupla'
 import type { Motorista, Viagem } from '../dominio/tipos'
 import { RotaCartao } from '../mapa'
 import { zap } from '../pdf'
@@ -36,22 +37,22 @@ function Detalhe({ v, fechar, editar, repetir }: { v: Viagem; fechar(): void; ed
 /** Detalhe e formulário, iguais nas duas telas. */
 function useJanelas() {
   const { d } = useApp(), [ab, setAb] = useState<string | null>(null), [ed, setEd] = useState<Edicao | null>(null), v = d.viagens.find(x => x.id === ab)
-  return { abrir: (x: Viagem) => setAb(x.id), nova: (base?: Record<string, string>) => setEd({ base }), janelas: <Fragment key="janelas">{v && <Detalhe v={v} fechar={() => setAb(null)} editar={() => { setEd({ v }); setAb(null) }} repetir={() => { setEd({ de: v }); setAb(null) }} />}{ed && <FormViagem {...ed} fechar={() => setEd(null)} />}</Fragment> }
+  return { abrir: (x: Viagem) => setAb(x.id), editar: (v: Viagem) => setEd({ v }), nova: (base?: Record<string, string>) => setEd({ base }), janelas: <Fragment key="janelas">{v && <Detalhe v={v} fechar={() => setAb(null)} editar={() => { setEd({ v }); setAb(null) }} repetir={() => { setEd({ de: v }); setAb(null) }} />}{ed && <FormViagem {...ed} fechar={() => setEd(null)} />}</Fragment> }
 }
 
 function Acompanhar() {
   const { d } = useApp(), { rodando, aSair, livres } = useMemo(() => agenda(d, hoje()), [d]), { abrir, nova, janelas } = useJanelas(), mot = (id: string) => d.motoristas.find(m => m.id === id)
-  const camDo = (m: Motorista) => d.caminhoes.find(c => c.ativo && c.id === d.atribuicoes.find(a => a.motorista_id === m.id && !a.fim)?.caminhao_id)
+  const camDo = (m: Motorista) => caminhoesDe(d, m.id)[0]
   return <><div className="linha entre"><h1>Acompanhar</h1><button className="bt forte" onClick={() => nova()} disabled={!d.caminhoes.length || !d.motoristas.length}><Icone n="mais" />Nova viagem</button></div>
     {(!d.caminhoes.length || !d.motoristas.length) && <p className="nota">Para cadastrar viagens, o administrador precisa incluir antes um caminhão e um motorista.</p>}
     <div className="colunas atende"><section className="papel entra"><h2>Na estrada</h2>{rodando.map(({ v, volta, atraso }) => <div className="estrada" key={v.id}><button type="button" className="fila cam" onClick={() => abrir(v)}><Veiculo c={camDe(d, v.caminhao_id)} /><div className="meio"><h3>{v.destino}</h3><p className="suave p">{nomeDe(d, v.motorista_id)}. Saiu {dt(v.data_saida)}, volta {dt(volta)}</p></div><Prazo atraso={atraso} /></button><Contato m={mot(v.motorista_id)} /></div>)}{!rodando.length && <p className="suave">Ninguém na estrada agora.</p>}</section>
       <div className="pilha"><section className="papel entra"><h2>Para sair</h2>{aSair.map(({ v, faltam }) => <button type="button" className="fila cam" key={v.id} onClick={() => abrir(v)}><Veiculo c={camDe(d, v.caminhao_id)} /><div className="meio"><h3>{v.destino}</h3><p className="suave p">{nomeDe(d, v.motorista_id)}, {dt(v.data_saida)}</p></div><b className="p dir" style={{ color: faltam < 0 ? 'var(--ruim)' : undefined }}>{quando(faltam)}</b></button>)}{!aSair.length && <p className="suave">Nenhuma viagem programada.</p>}</section>
-        {livres.length > 0 && <section className="papel entra"><h2>Livres</h2><p className="suave p">Sem viagem. Toque para programar uma.</p>{livres.map(m => { const c = camDo(m); return <button type="button" className="fila cam" key={m.id} disabled={!d.caminhoes.length} onClick={() => nova({ motorista: m.id, ...(c && { caminhao: c.id }) })}>{c ? <Veiculo c={c} /> : <span className="suave p">Sem caminhão</span>}<div className="meio"><h3>{m.nome}</h3></div><Icone n="mais" /></button> })}</section>}</div></div>{janelas}</>
+        {livres.length > 0 && <section className="papel entra"><h2>Livres</h2><p className="suave p">Sem viagem. Toque para programar uma.</p>{livres.map(m => { const c = camDo(m); return <button type="button" className="fila cam" key={m.id} disabled={!d.caminhoes.length} onClick={() => nova({ motorista: m.id, ...(c && { caminhao: c.id }) })}>{c ? <Veiculo c={c} /> : <span className="suave p">Sem caminhão fixo</span>}<div className="meio"><h3>{m.nome}</h3></div><Icone n="mais" /></button> })}</section>}</div></div>{janelas}</>
 }
 
 function Viagens() {
-  const { d } = useApp(), largo = useLargo(), { abrir, nova, janelas } = useJanelas(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [n, setN] = useState(40), [ps, setPs] = useSearchParams(), pedida = ps.get('v')
-  useEffect(() => { if (!pedida) return; const v = d.viagens.find(x => x.id === pedida); if (v) abrir(v); setPs({}, { replace: true }) }, [pedida]) // eslint-disable-line
+  const { d } = useApp(), largo = useLargo(), { abrir, editar, nova, janelas } = useJanelas(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [n, setN] = useState(40), [ps, setPs] = useSearchParams(), pedida = ps.get('v')
+  useEffect(() => { if (!pedida) return; const v = d.viagens.find(x => x.id === pedida); if (v && ps.has('editar') && (v.status === 'planejada' || v.status === 'em_andamento')) editar(v); else if (v) abrir(v); setPs({}, { replace: true }) }, [pedida]) // eslint-disable-line
   const cliente = (v: Viagem) => [...new Set(fretesDe(d, v.id).map(f => d.clientes.find(c => c.id === f.cliente_id)?.nome).filter(Boolean))].join(', '), frete = (v: Viagem) => { const fs = fretesDe(d, v.id); return fs.length ? fs.reduce((s, f) => s + Number(f.valor), 0) : null }
   const xs = useMemo(() => d.viagens.filter(v => (st === 'todas' ? v.status !== 'cancelada' : v.status === st) && `${v.destino} ${v.origem} ${camDe(d, v.caminhao_id)?.placa} ${nomeDe(d, v.motorista_id)} ${v.numero} ${cliente(v)}`.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => b.data_saida.localeCompare(a.data_saida)), [d, st, q]) // eslint-disable-line
   const seg = <Seg<string> rotulo="Situação" v={st} muda={setSt} itens={[['todas', 'Todas'], ['planejada', 'Planejadas'], ['em_andamento', 'Rodando'], ['concluida', 'Concluídas']]} />, busca = <input id="busca" type="search" aria-label="Buscar viagem" placeholder="Buscar destino, cliente, placa ou motorista" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 240px', width: 'auto' }} />
@@ -66,11 +67,11 @@ function Viagens() {
 
 function Motoristas() {
   const { d } = useApp(), largo = useLargo(), h = hoje(), ms = d.motoristas.filter(m => m.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-  const cam = (m: Motorista) => d.caminhoes.find(c => c.id === d.atribuicoes.find(a => a.motorista_id === m.id && !a.fim)?.caminhao_id)
+  const cam = (m: Motorista) => d.caminhoes.find(c => c.id === d.viagens.find(v => v.motorista_id === m.id && v.status === 'em_andamento')?.caminhao_id) ?? caminhoesDe(d, m.id)[0]
   const faz = (m: Motorista) => { const v = d.viagens.find(x => x.motorista_id === m.id && x.status === 'em_andamento') ?? d.viagens.filter(x => x.motorista_id === m.id && x.status === 'planejada').sort((a, b) => a.data_saida.localeCompare(b.data_saida))[0]; return !v ? 'Livre' : v.status === 'em_andamento' ? `Rodando para ${v.destino}` : `Sai ${dt(v.data_saida)} para ${v.destino}` }
   const cnh = (m: Motorista) => !m.cnh_validade ? <span className="suave">CNH sem data</span> : <span style={{ color: m.cnh_validade < h ? 'var(--ruim)' : undefined }}>CNH {m.cnh_categoria ?? ''} {m.cnh_validade < h ? 'vencida em' : 'até'} {dtAno(m.cnh_validade)}</span>
-  if (largo) return <><h1>Motoristas</h1><section className="quadro"><Tabela nome="Motoristas" xs={ms} id={m => m.id} vazio="Nenhum motorista cadastrado." cols={[{ t: 'Motorista', o: m => m.nome, v: m => <b>{m.nome}</b> }, { t: 'Caminhão', o: m => cam(m)?.placa, v: m => { const c = cam(m); return c ? <Veiculo c={c} /> : <span className="suave">Sem caminhão</span> } }, { t: 'Agora', o: faz, v: faz }, { t: 'CNH', o: m => m.cnh_validade, v: cnh }, { t: 'Telefone', v: m => <span className="nq">{m.telefone ?? '–'}</span> }, { t: 'Contato', v: m => m.telefone && <Contato m={m} /> }]} /></section></>
-  return <><h1>Motoristas</h1><section className="papel entra">{ms.map(m => { const c = cam(m); return <div className="estrada" key={m.id}><div className="fila cam">{c ? <Veiculo c={c} /> : <span className="suave p">Sem caminhão</span>}<div className="meio"><h3>{m.nome}</h3><p className="suave p">{faz(m)}</p><p className="p">{cnh(m)}</p></div></div><Contato m={m} /></div> })}{!ms.length && <p className="suave">Nenhum motorista cadastrado.</p>}</section></>
+  if (largo) return <><h1>Motoristas</h1><section className="quadro"><Tabela nome="Motoristas" xs={ms} id={m => m.id} vazio="Nenhum motorista cadastrado." cols={[{ t: 'Motorista', o: m => m.nome, v: m => <b>{m.nome}</b> }, { t: 'Caminhão', o: m => cam(m)?.placa, v: m => { const c = cam(m); return c ? <Veiculo c={c} /> : <span className="suave">Sem caminhão fixo</span> } }, { t: 'Agora', o: faz, v: faz }, { t: 'CNH', o: m => m.cnh_validade, v: cnh }, { t: 'Telefone', v: m => <span className="nq">{m.telefone ?? '–'}</span> }, { t: 'Contato', v: m => m.telefone && <Contato m={m} /> }]} /></section></>
+  return <><h1>Motoristas</h1><section className="papel entra">{ms.map(m => { const c = cam(m); return <div className="estrada" key={m.id}><div className="fila cam">{c ? <Veiculo c={c} /> : <span className="suave p">Sem caminhão fixo</span>}<div className="meio"><h3>{m.nome}</h3><p className="suave p">{faz(m)}</p><p className="p">{cnh(m)}</p></div></div><Contato m={m} /></div> })}{!ms.length && <p className="suave">Nenhum motorista cadastrado.</p>}</section></>
 }
 
 export function AppAtendimento() {

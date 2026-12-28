@@ -36,6 +36,8 @@ function Recebe({ x, fechar }: { x: AReceber; fechar(): void }) {
 }
 export function Receber() {
   const { d, api, fazer } = useApp(), ir = useNavigate(), h = hoje(), [ab, setAb] = useState<AReceber | null>(null), [fo, setFo] = useState<FormaPagamento | ''>(''), [erro, setErro] = useState(''), largo = useLargo(), [sit, setSit] = useState<AReceber['situacao'] | ''>(''), [q, setQ] = useState('')
+  const [ps, setPs] = useSearchParams(), pedido = ps.get('f')
+  useEffect(() => { if (!pedido) return; const x = aReceber(d, h).find(y => y.f.id === pedido); if (x) setAb(x); setPs({}, { replace: true }) }, [pedido]) // eslint-disable-line
   const todos = useMemo(() => aReceber(d, h), [d, h]), formas = [...new Set(todos.map(x => x.f.forma_pagamento).filter(Boolean))] as FormaPagamento[], xs = todos.filter(x => !fo || x.f.forma_pagamento === fo)
   const g = (s: AReceber['situacao']) => xs.filter(x => x.situacao === s), at = g('atrasado'), av = g('avencer'), ro = g('rodando')
   const feitos = d.fretes.filter(f => f.recebido_em && f.recebido_em >= maisDias(h, -30)).sort((a, b) => b.recebido_em!.localeCompare(a.recebido_em!)).slice(0, 30)
@@ -73,8 +75,8 @@ function NovaConta({ fechar }: { fechar(): void }) {
     <Campo r="Valor total"><Num {...f.liga('valor')} rs /></Campo><Campo r="Em quantas parcelas"><Num {...f.liga('vezes')} /></Campo><Campo r="Data da compra"><input type="date" max={hoje()} {...f.liga('data')} /></Campo><Campo r="Primeiro vencimento"><input type="date" {...f.liga('vence')} /></Campo></div></Janela>
 }
 export function Pagar() {
-  const { d, api, fazer } = useApp(), h = hoje(), [ps, setPs] = useSearchParams(), pedido = ps.get('g'), [ab, setAb] = useState<Lancamento | null>(null), [ed, setEd] = useState<Lancamento | null>(null), [nova, setNova] = useState(false), [erro, setErro] = useState(''), largo = useLargo()
-  useEffect(() => { if (!pedido) return; const l = d.lancamentos.find(x => x.id === pedido); if (l) setEd(l); setPs({}, { replace: true }) }, [pedido]) // eslint-disable-line
+  const { d, api, fazer } = useApp(), h = hoje(), [ps, setPs] = useSearchParams(), pedido = ps.get('g'), paga = ps.get('p'), [ab, setAb] = useState<Lancamento | null>(null), [ed, setEd] = useState<Lancamento | null>(null), [nova, setNova] = useState(false), [erro, setErro] = useState(''), largo = useLargo()
+  useEffect(() => { if (!pedido && !paga) return; const l = d.lancamentos.find(x => x.id === (pedido ?? paga)); if (l && pedido) setEd(l); else if (l && !l.pago_em) setAb(l); setPs({}, { replace: true }) }, [pedido, paga]) // eslint-disable-line
   const xs = useMemo(() => aPagar(d), [d]), conf = useMemo(() => aConferir(d, maisDias(h, -60)), [d, h]), at = xs.filter(l => l.vencimento! < h), av = xs.filter(l => l.vencimento! >= h), t = (l: Lancamento[]) => l.reduce((s, x) => s + x.valor, 0)
   const pagas = d.lancamentos.filter(l => l.pago_em && l.pago_em >= maisDias(h, -30)).sort((a, b) => b.pago_em!.localeCompare(a.pago_em!)), placa = (id: string) => d.caminhoes.find(c => c.id === id)?.placa
   const Lista = ({ l }: { l: Lancamento[] }) => <>{l.map(x => <button className="fila via" key={x.id} onClick={() => setAb(x)}><div><h3>{x.descricao || nomeTipo(x.tipo)}</h3><p className="suave p">{nomeTipo(x.tipo)}, {placa(x.caminhao_id)}</p></div><div className="dir"><b className="num" style={{ fontSize: 18 }}>{rs(x.valor)}</b><p className="p" style={{ color: x.vencimento! < h ? 'var(--ruim)' : 'var(--suave)' }}>{x.vencimento! < h ? quando(h, x.vencimento!) : dt(x.vencimento!)}</p></div></button>)}</>

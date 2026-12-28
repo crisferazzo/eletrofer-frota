@@ -165,7 +165,7 @@ it('grupo silenciado fica na lista do app sem tocar o celular', async () => {
 it('avisos do dia chegam juntos e não se repetem', async () => {
   await db.exec(`update motoristas set cnh_validade = '${hoje}'::date + 5; insert into lancamentos (caminhao_id,motorista_id,tipo,valor,data,pago_por,vencimento) values ('${CA}','${MA}','pneus',1200,'${hoje}','empresa','${hoje}'::date + 2); update eventos set feito_em = now()`)
   const x = (await processar(true)).vistos
-  expect(x[0]).toHaveLength(1); expect(x[0][0]).toMatchObject({ titulo: '3 avisos da frota', link: '/?avisos=1' }); expect(x[0][0].corpo).toContain('Conta vence em 2 dias')
+  expect(x[0]).toHaveLength(1); expect(x[0][0]).toMatchObject({ titulo: '3 notificações da frota', link: '/?avisos=1' }); expect(x[0][0].corpo).toContain('Conta vence em 2 dias')
   expect(x[2][0].titulo).toBe('Sua CNH vence em 5 dias')
   expect((await processar(true)).vistos).toEqual({})
 })

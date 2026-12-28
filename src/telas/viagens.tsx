@@ -5,13 +5,15 @@ import { hoje } from '../dados/api'
 import { GRUPOS, analisarViagem, fretesDe, type Resultado } from '../dominio/custos'
 import type { Dados, Lancamento, OpcaoRota, Viagem } from '../dominio/tipos'
 import { RotaCartao } from '../mapa'
-import { BarraCusto, Campo, Icone, Janela, Legenda, Num, Seg, Selo, dt, escreve, nu, pct, rs, rs2, useApp, useForm } from '../ui'
+import { BarraCusto, Campo, Icone, Janela, Legenda, Num, Seg, Selo, dt, escreve, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
 import { Veiculo } from '../veiculo'
 import { Tabela, useLargo } from '../web'
 import { Cidade } from '../cidade'
 import { cidadeCerta } from '../dominio/cidades'
 import { chaveRota } from '../dominio/dinheiro'
+import { choques, habitual, pedagioDaViagem } from '../dominio/dupla'
 import { pedagioPorEixo } from '../dominio/rota'
+import { TipoCarga } from './carga'
 import { CartaoDiesel } from './diesel'
 import { EditorFretes, Ficha, lerFretes, linhaFrete } from './ficha'
 import { Gasto, nomeTipo } from './gasto'
@@ -41,11 +43,13 @@ function Detalhe({ v, fechar, editar, repetir }: { v: Viagem; fechar(): void; ed
 
 export function FormViagem({ v, base, de, cliente, rota: rota0, fechar }: { v?: Viagem; base?: Partial<Record<string, string>>; de?: Viagem; cliente?: Item | null; rota?: RotaFeita | null; fechar(): void }) {
   const { d, s, api, fazer } = useApp(), rodando = s.papel === 'atendimento' && v?.status === 'em_andamento', m = v ?? de, at = d.atribuicoes.find(a => !a.fim && (!m || a.caminhao_id === m.caminhao_id))
-  const f = useForm({ caminhao: m?.caminhao_id ?? at?.caminhao_id ?? d.caminhoes[0]?.id ?? '', motorista: v?.motorista_id ?? at?.motorista_id ?? de?.motorista_id ?? d.motoristas[0]?.id ?? '', origem: m?.origem ?? d.viagens.at(-1)?.origem ?? '', destino: m?.destino ?? '', carga: m?.carga ?? '', data: v?.data_saida ?? hoje(), dias: escreve(m?.dias_previstos ?? 1), km: escreve(m?.km_previsto), vazio: escreve(m?.km_vazio), pedagio: escreve(m?.pedagio_previsto ?? 0), status: v?.status ?? 'planejada', ...base } as Record<string, string>)
+  const f = useForm({ caminhao: m?.caminhao_id ?? at?.caminhao_id ?? d.caminhoes[0]?.id ?? '', motorista: v?.motorista_id ?? at?.motorista_id ?? de?.motorista_id ?? d.motoristas[0]?.id ?? '', origem: m?.origem ?? d.viagens.at(-1)?.origem ?? '', destino: m?.destino ?? '', carga: m?.carga ?? '', data: v?.data_saida ?? hoje(), dias: escreve(m?.dias_previstos ?? 1), km: escreve(m?.km_previsto), vazio: escreve(m?.km_vazio), status: v?.status ?? 'planejada', ...base } as Record<string, string>)
   const [fretes, setFretes] = useState(() => { const quem = (id?: string | null) => d.clientes.find(c => c.id === id) ?? null, x = m ? fretesDe(d, m.id).map(y => linhaFrete(v ? y : { ...y, id: crypto.randomUUID(), vencimento: null }, '', quem(y.cliente_id))) : []; return x.length ? x : [linhaFrete(undefined, base?.frete, cliente, base?.vale)] })
-  const [mapa, setMapa] = useState(false), [rota, setRota] = useState<RotaFeita | null>(rota0 ?? null), chave = `${f.v.caminhao}|${f.v.origem.trim()}|${f.v.destino.trim()}`, cam = d.caminhoes.find(c => c.id === f.v.caminhao), pronta = !!cam && !!f.v.origem.trim() && !!f.v.destino.trim()
-  // Viagem nova: com as duas cidades, o app preenche km, pedágio e dias. O que a pessoa já mudou fica como está.
-  const nova = !v && !de && !base?.km, auto = useRef<Record<string, string>>({ km: '', vazio: '', pedagio: '0', dias: '1' }), [conta, setConta] = useState<{ indo?: boolean; t?: string }>({})
+  const [mapa, setMapa] = useState(false), [rota, setRota] = useState<RotaFeita | null>(rota0 ?? null), chave = `${f.v.caminhao}|${f.v.origem.trim()}|${f.v.destino.trim()}`, cam = d.caminhoes.find(c => c.id === f.v.caminhao), pronta = !!cam && !!f.v.origem.trim() && !!f.v.destino.trim(), chave0 = useRef(chave)
+  // Qualquer motorista dirige qualquer caminhão. O caminhão sugere quem costuma dirigir, até a pessoa escolher outro.
+  const escolheu = useRef(!!m || !!base?.motorista)
+  // Viagem nova: com as duas cidades, o app preenche km e dias. O que a pessoa já mudou fica como está.
+  const nova = !v && !de && !base?.km, auto = useRef<Record<string, string>>({ km: '', vazio: '', dias: '1' }), [conta, setConta] = useState<{ indo?: boolean; t?: string }>({})
   const trajeto = nova && cam && cidadeCerta(f.v.origem) && cidadeCerta(f.v.destino) && chaveRota(f.v.origem, f.v.destino).split('>').every((x, _, a) => x && a[0] !== a[1]) ? chave : ''
   useEffect(() => {
     setConta({}); if (!trajeto || !cam) return
@@ -53,34 +57,38 @@ export function FormViagem({ v, base, de, cliente, rota: rota0, fechar }: { v?: 
     const poe = (c: Record<string, string>) => { const a = auto.current; auto.current = { ...a, ...c }; f.setV(x => ({ ...x, ...Object.fromEntries(Object.entries(c).filter(([k]) => x[k] === a[k])) })) }
     const t = setTimeout(async () => {
       const u = d.viagens.filter(x => x.status !== 'cancelada' && chaveRota(x.origem, x.destino) === chaveRota(o, dst)).sort((a, b) => b.data_saida.localeCompare(a.data_saida))[0]
-      if (u) { const e = camDe(d, u.caminhao_id)?.eixos || cam.eixos; poe({ km: escreve(u.km_previsto), vazio: escreve(u.km_vazio), dias: escreve(u.dias_previstos), pedagio: escreve(Math.round(u.pedagio_previsto * cam.eixos / e)) }); return setConta({ t: `Km, pedágio e dias iguais aos da viagem ${u.numero}, que fez este caminho. Mude se precisar.` }) }
+      if (u) { poe({ km: escreve(u.km_previsto), vazio: escreve(u.km_vazio), dias: escreve(u.dias_previstos) }); return setConta({ t: `Km e dias iguais aos da viagem ${u.numero}, que fez este caminho. Mude se precisar.` }) }
       setConta({ indo: true })
       try {
         const r = await api.rotas(o, dst, cam); if (!vivo) return
         const m = porCusto(d, cam, r.rotas, pedagioPorEixo(d, o, dst)?.valor ?? null)[0]
-        poe({ ...camposDaRota(m, { km: '', vazio: '' }), dias: String(Math.max(1, Math.ceil(m.minutos * 2 / 60 / 9))) }); setRota({ chave: trajeto, o: m })
-        setConta({ t: `Calculado pela rota mais barata, contando a volta vazia.${m.pedagio == null ? ' Falta o pedágio: a rota tem praças, mas ainda não sei o valor.' : ''} Confira os dias.` })
+        poe({ km: String(m.km), vazio: String(m.km), dias: String(Math.max(1, Math.ceil(m.minutos * 2 / 60 / 9))) }); setRota({ chave: trajeto, o: m })
+        setConta({ t: `Calculado pela rota mais barata, contando a volta vazia. Confira os dias.` })
       } catch (e) { if (vivo) setConta({ t: api.demo ? (e as Error).message + ' Aqui, preencha os km.' : 'Não consegui calcular a distância agora. Preencha os km, ou tente de novo em Calcular rota no mapa.' }) }
     }, 450)
     return () => { vivo = false; clearTimeout(t) }
   }, [trajeto]) // eslint-disable-line
-  const troca = (id: string) => f.setV(x => ({ ...x, caminhao: id, motorista: d.atribuicoes.find(a => a.caminhao_id === id && !a.fim)?.motorista_id ?? x.motorista }))
+  const troca = (id: string) => f.setV(x => ({ ...x, caminhao: id, motorista: escolheu.current ? x.motorista : habitual(d, id) ?? x.motorista }))
+  // Pedágio ninguém digita: o app prevê e depois vale o que o motorista lançar
+  const n = (k: string) => Math.max(0, ler(f.v[k]) || 0), feita = rota?.chave === chave ? rota.o : null, pedagio = !cam ? 0 : base?.pedagio && chave === chave0.current ? Math.max(0, ler(base.pedagio) || 0) : pedagioDaViagem(d, { cam, origem: f.v.origem, destino: f.v.destino, km: n('km'), vazio: n('vazio'), rota: feita, v })
+  const bate = choques(d, { id: v?.id, caminhao: f.v.caminhao, motorista: f.v.motorista, saida: f.v.data, dias: n('dias') }, hoje())
   return <><Janela titulo={v ? `Editar viagem ${v.numero}` : de ? `Repetir viagem ${de.numero}` : 'Nova viagem'} acao={v ? 'Salvar' : 'Criar viagem'} fechar={fechar} enviar={async () => {
     if (!f.v.caminhao || !f.v.motorista) throw new Error('Cadastre um caminhão e um motorista antes.')
-    const x: Viagem = { ...(v ?? { id: crypto.randomUUID(), numero: 0, data_chegada: null, km_inicial: null, km_final: null }), caminhao_id: f.v.caminhao, motorista_id: f.v.motorista, origem: f.txt('origem', 'Cidade de saída'), destino: f.txt('destino', 'Cidade de destino'), carga: f.v.carga.trim() || null, status: f.v.status as Viagem['status'], data_saida: f.txt('data', 'Data de saída'), dias_previstos: Math.round(f.num('dias', 'Dias', 1, 90)), km_previsto: Math.round(f.num('km', 'Ida com carga', 1, 20000)), km_vazio: Math.round(f.num('vazio', 'Volta sem carga', 0, 20000)), pedagio_previsto: f.num('pedagio', 'Pedágio, ida e volta') }
+    const x: Viagem = { ...(v ?? { id: crypto.randomUUID(), numero: 0, data_chegada: null, km_inicial: null, km_final: null }), caminhao_id: f.v.caminhao, motorista_id: f.v.motorista, origem: f.txt('origem', 'Cidade de saída'), destino: f.txt('destino', 'Cidade de destino'), carga: f.v.carga.trim() || null, status: f.v.status as Viagem['status'], data_saida: f.txt('data', 'Data de saída'), dias_previstos: Math.round(f.num('dias', 'Dias', 1, 90)), km_previsto: Math.round(f.num('km', 'Ida com carga', 1, 20000)), km_vazio: Math.round(f.num('vazio', 'Volta sem carga', 0, 20000)), pedagio_previsto: pedagio }
     const fs = lerFretes(fretes, x.id, x.origem, x.destino)
     const novos = [...new Map(fretes.flatMap(l => l.cliente && fs.some(y => y.id === l.id) && !d.clientes.some(c => c.id === l.cliente!.id) ? [[l.cliente.id, l.cliente] as const] : [])).values()]
     await fazer(async () => { for (const c of novos) await api.salvarCliente({ id: c.id, nome: c.nome, telefone: null, prazo_dias: null, ativo: true }); await api.salvarViagem(x, fs, rota?.chave === chave ? paraViagem(rota.o, x.id) : undefined) }, v ? 'Viagem salva' : 'Viagem criada')
   }}>
-    {de && <p className="suave">Trajeto, km, pedágio, cliente e frete vieram da viagem {de.numero}. Confira a data e salve.</p>}
+    {de && <p className="suave">Trajeto, km, cliente e frete vieram da viagem {de.numero}. Confira a data e salve.</p>}
     <div className="duas"><Campo r="Caminhão"><select id="f-cam" disabled={rodando} value={f.v.caminhao} onChange={e => troca(e.target.value)}>{d.caminhoes.filter(c => c.ativo || c.id === v?.caminhao_id).map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>
-      <Campo r="Motorista"><select disabled={rodando} {...f.liga('motorista')}>{d.motoristas.filter(m => m.ativo || m.id === v?.motorista_id).map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></Campo>
+      <Campo r="Motorista"><select disabled={rodando} {...f.liga('motorista')} onChange={e => { escolheu.current = true; f.liga('motorista').onChange(e) }}>{d.motoristas.filter(m => m.ativo || m.id === v?.motorista_id).map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></Campo>
       <Cidade id="f-origem" r="Cidade de saída" v={f.v.origem} muda={x => f.setV(a => ({ ...a, origem: x }))} /><Cidade id="f-destino" r="Cidade de destino" v={f.v.destino} muda={x => f.setV(a => ({ ...a, destino: x }))} />
       {(conta.indo || conta.t) && <p className="suave p" role="status" style={{ gridColumn: '1/-1' }}>{conta.indo ? <><span className="gira" /> Calculando os km deste caminho</> : conta.t}</p>}
       <BotaoRota cheia ok={rota?.chave === chave} ativo={pronta} abrir={() => setMapa(true)} />
       <CamposKm f={f} />
-      <Campo r="Pedágio, ida e volta" i={<Info k="pedagio_previsto" />} dica="É só uma previsão. Se não souber, deixe como está."><Num {...f.liga('pedagio')} rs /></Campo><Campo r="Dias de viagem" dica="Contando a volta."><Num {...f.liga('dias')} /></Campo>
-      <Campo r="Data de saída"><input type="date" disabled={rodando} {...f.liga('data')} /></Campo><Campo r="O que vai levar (opcional)"><input {...f.liga('carga')} /></Campo>{rodando ? <p className="nota" style={{ gridColumn: '1/-1' }}>O motorista já iniciou esta viagem. Para trocar o caminhão ou o motorista, ou cancelar, fale com o administrador.</p> : v && <Campo r="Situação" dica="Iniciar e concluir é feito pelo motorista, com o km do painel."><select {...f.liga('status')}><option value={v.status}>{SIT[v.status]}</option>{v.status !== 'cancelada' && <option value="cancelada">Cancelada</option>}</select></Campo>}</div>
+      <Campo r="Dias de viagem" dica="Contando a volta."><Num {...f.liga('dias')} /></Campo>
+      <Campo r="Data de saída"><input type="date" disabled={rodando} {...f.liga('data')} /></Campo>{bate.map(b => <p className="nota" key={b.v.id} style={{ gridColumn: '1/-1' }}>{b.quem === 'motorista' ? nomeDe(d, b.v.motorista_id) : `O caminhão ${camDe(d, b.v.caminhao_id)?.placa}`} já tem a viagem {b.v.numero}, para {b.v.destino}, de {dt(b.v.data_saida)} a {dt(b.volta)}. Confira antes de salvar.</p>)}<TipoCarga v={f.v.carga} muda={x => f.setV(a => ({ ...a, carga: x }))} />{rodando ? <p className="nota" style={{ gridColumn: '1/-1' }}>O motorista já iniciou esta viagem. Para trocar o caminhão ou o motorista, ou cancelar, fale com o administrador.</p> : v && <Campo r="Situação" dica="Iniciar e concluir é feito pelo motorista, com o km do painel."><select {...f.liga('status')}><option value={v.status}>{SIT[v.status]}</option>{v.status !== 'cancelada' && <option value="cancelada">Cancelada</option>}</select></Campo>}</div>
+    {n('km') > 0 && (pedagio > 0 || feita?.temPedagio) && <div className="linha" style={{ gap: 2, flexWrap: 'nowrap' }}><p className="suave p">{pedagio > 0 ? <>Pedágio previsto pelo app: <b className="num">{rs(pedagio)}</b></> : 'Este caminho tem pedágio. O valor entra quando o motorista lançar.'}</p><Info k="pedagio_previsto" /></div>}
     <EditorFretes xs={fretes} muda={setFretes} origem={f.v.origem} destino={f.v.destino} />
   </Janela>{mapa && cam && <JanelaRota cam={cam} origem={f.v.origem} destino={f.v.destino} usar={o => { setRota({ chave, o }); f.setV(x => ({ ...x, ...camposDaRota(o, x) })) }} fechar={() => setMapa(false)} />}</>
 }
@@ -102,7 +110,7 @@ export function Viagens() {
   const { d } = useApp(), [st, setSt] = useState('todas'), [q, setQ] = useState(''), [ab, setAb] = useState<Viagem | null>(null), [ed, setEd] = useState<{ v?: Viagem; de?: Viagem } | null>(null), [n, setN] = useState(40), largo = useLargo(), [cam, setCam] = useState(''), [mot, setMot] = useState('')
   const [ps, setPs] = useSearchParams(), pedida = ps.get('v')
   // Aberta por uma notificação: /viagens?v=id
-  useEffect(() => { if (!pedida) return; const v = d.viagens.find(x => x.id === pedida); if (v) setAb(v); setPs({}, { replace: true }) }, [pedida]) // eslint-disable-line
+  useEffect(() => { if (!pedida) return; const v = d.viagens.find(x => x.id === pedida); if (v && ps.has('editar')) setEd({ v }); else if (v) setAb(v); setPs({}, { replace: true }) }, [pedida]) // eslint-disable-line
   const vs = useMemo(() => d.viagens.filter(v => (st === 'todas' ? v.status !== 'cancelada' : v.status === st) && (!largo || (!cam || v.caminhao_id === cam) && (!mot || v.motorista_id === mot)) && `${v.destino} ${v.origem} ${camDe(d, v.caminhao_id)?.placa} ${nomeDe(d, v.motorista_id)} ${v.numero}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => b.data_saida.localeCompare(a.data_saida)), [d, st, q, largo, cam, mot])
   const xs = useMemo(() => largo ? vs.map(v => ({ v, a: analisarViagem(v, d) })) : [], [vs, d, largo]), com = xs.filter(x => x.a.frete != null), soma = (f: (a: Resultado) => number) => com.reduce((s, x) => s + f(x.a), 0)
   const seg = <Seg<string> rotulo="Situação" v={st} muda={setSt} itens={[['todas', 'Todas'], ['planejada', 'Planejadas'], ['em_andamento', 'Rodando'], ['concluida', 'Concluídas']]} />, busca = <input id="busca" type="search" aria-label="Buscar viagem" placeholder="Buscar destino, placa ou motorista" value={q} onChange={e => setQ(e.target.value)} style={{ flex: '1 1 240px', width: 'auto' }} />

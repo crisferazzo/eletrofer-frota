@@ -39,7 +39,7 @@ export const Indicadores = ({ i }: { i: Indicador[] }) => <section className="kp
 
 /** t: título. v: o que aparece. o: valor para ordenar. dir: número, alinhado à direita. c: classe da coluna. */
 export interface Coluna<T> { t: string; v: (x: T) => ReactNode; o?: (x: T) => string | number | null | undefined; dir?: boolean; c?: string }
-export function Tabela<T>({ nome, cols, xs, id, abrir, pe, notas, vazio, por = 25 }: { nome: string; cols: Coluna<T>[]; xs: T[]; id: (x: T) => string; abrir?: (x: T) => void; pe?: ReactNode[]; notas?: ReactNode; vazio: ReactNode; por?: number }) {
+export function Tabela<T>({ nome, cols, xs, id, abrir, linha, pe, notas, vazio, por = 25 }: { nome: string; cols: Coluna<T>[]; xs: T[]; id: (x: T) => string; abrir?: (x: T) => void; linha?: (x: T) => object; pe?: ReactNode[]; notas?: ReactNode; vazio: ReactNode; por?: number }) {
   const [ord, setOrd] = useState<[number, number] | null>(null), [pag, setPag] = useState(0)
   const l = useMemo(() => {
     const f = ord && cols[ord[0]]?.o; if (!f) return xs
@@ -50,7 +50,7 @@ export function Tabela<T>({ nome, cols, xs, id, abrir, pe, notas, vazio, por = 2
   const clica = (k: number) => { setPag(0); setOrd(!ord || ord[0] !== k ? [k, cols[k].dir ? -1 : 1] : [k, -ord[1]]) }
   if (!xs.length) return <p className="vazio">{vazio}</p>
   return <><div className="rola"><table className="tabela" aria-label={nome}><thead><tr>{cols.map((c, k) => <th key={c.t} scope="col" className={cl(c)} aria-sort={ord?.[0] === k ? ord[1] > 0 ? 'ascending' : 'descending' : undefined}>{c.o ? <button type="button" onClick={() => clica(k)}>{c.t}<Icone n={ord?.[0] === k && ord[1] < 0 ? 'cai' : 'sobe'} /></button> : c.t}</th>)}</tr></thead>
-    <tbody>{l.slice(p * por, (p + 1) * por).map(x => <tr key={id(x)} {...(abrir && { tabIndex: 0, className: 'abre', onClick: () => { if (!getSelection()?.toString()) abrir(x) }, onKeyDown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) abrir(x) } })}>{cols.map(c => <td key={c.t} className={cl(c)}>{c.v(x)}</td>)}</tr>)}</tbody>
+    <tbody>{l.slice(p * por, (p + 1) * por).map(x => <tr key={id(x)} {...linha?.(x)} {...(abrir && { tabIndex: 0, className: 'abre', onClick: () => { if (!getSelection()?.toString()) abrir(x) }, onKeyDown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) abrir(x) } })}>{cols.map(c => <td key={c.t} className={cl(c)}>{c.v(x)}</td>)}</tr>)}</tbody>
     {pe && <tfoot><tr>{cols.map((c, k) => <td key={c.t} className={cl(c)}>{pe[k]}</td>)}</tr></tfoot>}</table></div>
     {(notas || ult > 0) && <div className="paginas"><div>{notas}</div>{ult > 0 && <><span>{p * por + 1} a {Math.min(l.length, (p + 1) * por)} de {l.length}</span><button type="button" className="bt" disabled={!p} onClick={() => setPag(p - 1)}>Anterior</button><button type="button" className="bt" disabled={p === ult} onClick={() => setPag(p + 1)}>Próxima</button></>}</div>}</>
 }

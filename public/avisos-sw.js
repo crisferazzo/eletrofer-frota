@@ -1,12 +1,13 @@
 // Somado ao service worker do app (vite.config.ts). Roda com o app fechado.
-const mostrar = (titulo, corpo, tag, link) => self.registration.showNotification(titulo, { body: corpo, tag, icon: 'icon-192.png', badge: 'icon-aviso.png', lang: 'pt-BR', data: { link } })
+// O botão aparece no Android e no computador. No iPhone, tocar na notificação leva ao mesmo lugar.
+const mostrar = (titulo, corpo, tag, link, acao) => self.registration.showNotification(titulo, { body: corpo, tag, icon: 'icon-192.png', badge: 'icon-aviso.png', lang: 'pt-BR', data: { link }, ...(acao && { actions: [{ action: 'abrir', title: acao }] }) })
 const janelas = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => cs.filter(c => c.url.startsWith(self.registration.scope)))
 
 self.addEventListener('push', e => {
   let a = {}
   try { a = e.data.json() } catch { /* mensagem vazia: mostra o texto padrão */ }
   e.waitUntil(Promise.all([
-    mostrar(a.titulo || 'Eletrofer Frota', a.corpo || 'Abra o app para ver.', a.tag, a.link || '/'),
+    mostrar(a.titulo || 'Eletrofer Frota', a.corpo || 'Abra o app para ver.', a.tag, a.link || '/', a.acao),
     a.n && self.navigator.setAppBadge ? self.navigator.setAppBadge(a.n).catch(() => {}) : null,
     janelas().then(cs => cs.forEach(c => c.postMessage({ aviso: true }))),
   ]))

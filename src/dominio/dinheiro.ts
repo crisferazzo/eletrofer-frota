@@ -59,7 +59,7 @@ export function previsao(d: Dados, hoje: string, dias = 30) {
     for (let i = 0; i < s.restantes && s.proximo && somaMeses(s.proximo, i) <= ate; i++) bota({ id: `p${f.caminhao_id}${i}`, data: somaMeses(s.proximo, i), valor: -s.parcela, nome: 'Parcela do caminhão', sub: placa(f.caminhao_id), tipo: 'parcela', estimado: false, link: '/frota' })
   }
   const salarios = soma(d.motoristaCustos.filter(c => d.motoristas.some(m => m.id === c.motorista_id && m.ativo)), c => c.salario_mensal)
-  for (let i = 0, x = hoje.slice(0, 8) + '05'; i < 3; i++, x = somaMeses(x, 1)) if (x >= hoje) bota({ id: 's' + x, data: x, valor: -salarios, nome: 'Salários', sub: 'Dia 5, sem encargos', tipo: 'salario', estimado: true, link: '/motoristas' })
+  for (let i = 0, x = hoje.slice(0, 8) + '05'; i < 3; i++, x = somaMeses(x, 1)) if (x >= hoje) bota({ id: 's' + x, data: x, valor: -salarios, nome: d.motoristaCustos.some(c => c.regime === 'pj' && c.salario_mensal > 0) ? 'Salários e contratos PJ' : 'Salários', sub: 'Dia 5, sem encargos', tipo: 'salario', estimado: true, link: '/motoristas' })
   for (const x of d.documentos) {
     const k = d.caminhaoCustos.find(c => c.caminhao_id === x.caminhao_id), v = x.tipo === 'seguro' ? k?.seguro_anual : x.tipo === 'ipva' ? k?.ipva_anual : 0
     if (v && x.validade >= hoje) bota({ id: 'd' + x.caminhao_id + x.tipo, data: x.validade, valor: -v, nome: DOCUMENTOS.find(t => t[0] === x.tipo)![1], sub: `${placa(x.caminhao_id)}, valor do ano`, tipo: 'documento', estimado: true, link: '/frota' })

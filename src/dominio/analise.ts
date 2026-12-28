@@ -1,5 +1,6 @@
-import { GRUPOS, analisarViagem, consumoReal, diasEntre, parcelaNoMes, semCustoCaminhao, semCustoMotorista, type AnaliseViagem, type Grupo } from './custos'
+import { GRUPOS, analisarViagem, consumoReal, diasEntre, parcelaNoMes, semCustoCaminhao, mensalDe, semCustoMotorista, type AnaliseViagem, type Grupo } from './custos'
 import type { Dados, Viagem } from './tipos'
+import { caminhoesDe, habitual } from './dupla'
 
 /** Análises para decisão. Tudo parte do custo por viagem de custos.ts; aqui só se agrupa e compara. */
 export interface Janela { de: string; ate: string }
@@ -53,8 +54,9 @@ export function parados(d: Dados, j: Janela) {
       for (let x = v.data_saida > j.de ? v.data_saida : j.de; x <= fim && x <= j.ate; x = maisDias(x, 1)) dias.add(x)
     }
     const k = d.caminhaoCustos.find(x => x.caminhao_id === c.id) ?? semCustoCaminhao()
-    const m = d.motoristaCustos.find(x => x.motorista_id === d.atribuicoes.find(a => a.caminhao_id === c.id && !a.fim)?.motorista_id) ?? semCustoMotorista()
-    const porDia = (k.ipva_anual + k.seguro_anual + k.outros_anual + (m.salario_mensal * (1 + m.encargos_pct / 100) + parcelaNoMes(d.financiamentos.find(f => f.caminhao_id === c.id), j.ate)) * 12) / p.dias_operacao_ano
+    const quem = habitual(d, c.id), m = d.motoristaCustos.find(x => x.motorista_id === quem) ?? semCustoMotorista()
+    const divide = Math.max(1, caminhoesDe(d, quem).length) // quem cuida de dois caminhões não custa dois salários
+    const porDia = (k.ipva_anual + k.seguro_anual + k.outros_anual + (mensalDe(m) / divide + parcelaNoMes(d.financiamentos.find(f => f.caminhao_id === c.id), j.ate)) * 12) / p.dias_operacao_ano
     const parado = Math.max(0, esperado - dias.size)
     return { c, rodou: dias.size, esperado, parado, porDia, custo: parado * porDia, uso: Math.min(1, dias.size / esperado) }
   })

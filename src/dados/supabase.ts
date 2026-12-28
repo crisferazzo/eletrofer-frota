@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Dados, Sessao } from '../dominio/tipos'
+import type { Dados, Sessao, Pessoa } from '../dominio/tipos'
 import { hoje, vazio, type Api } from './api'
 import { assinar, estadoPush, pedirPermissao, prepararSemSinal, querAvisos, soltar } from './aparelho'
 import { aplicar, guardar, listar, remover, type Acao, type Item } from './fila'
@@ -161,13 +161,14 @@ export const api: Api = {
       throw e
     }
   },
-  async salvarMotorista(m, c, email) {
+  async equipe() { const { data } = await sb.rpc('equipe'); return (data ?? []).map((p: Pessoa) => ({ ...p, foto: p.foto?.startsWith('https://lh3.googleusercontent.com/') ? p.foto : null })) },
+  async salvarMotorista(m, c, email, entra) {
     await ok(sb.from('motoristas').upsert(m))
     await ok(sb.from('motorista_custos').upsert(c))
     const { data: atual } = await sb.from('acessos').select('email').eq('motorista_id', m.id).maybeSingle()
     if (!email) { if (atual) await ok(sb.from('acessos').delete().eq('motorista_id', m.id)) }
-    else if (!atual) await ok(sb.from('acessos').insert({ email, papel: 'motorista', motorista_id: m.id, ativo: m.ativo }))
-    else await ok(sb.from('acessos').update(atual.email === email ? { ativo: m.ativo } : { email, ativo: m.ativo, user_id: null }).eq('motorista_id', m.id))
+    else if (!atual) await ok(sb.from('acessos').insert({ email, papel: 'motorista', motorista_id: m.id, ativo: entra }))
+    else await ok(sb.from('acessos').update(atual.email === email ? { ativo: entra } : { email, ativo: entra, user_id: null }).eq('motorista_id', m.id))
   },
   async salvarCaminhao(c, k, f, docs) {
     await ok(sb.from('caminhoes').upsert(c)); await ok(sb.from('caminhao_custos').upsert(k))
