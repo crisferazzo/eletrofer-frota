@@ -25,8 +25,10 @@ export interface Api {
   /** Estas três funcionam sem sinal, como os gastos da viagem. */
   comecarDia(h: HorasMaquina, foto: Blob | null): Promise<void>
   encerrarDia(h: HorasMaquina, foto: Blob | null): Promise<void>
-  /** Funciona sem sinal, como o dia. */
-  assinarDia(a: Assinatura, selfie: Blob): Promise<void>
+  /** Uma assinatura para todos os dias conferidos. Funciona sem sinal, como o dia. */
+  assinarDias(as: Assinatura[], selfie: Blob): Promise<void>
+  /** Preenche o que falta no cadastro. O que já existe não muda. */
+  completarCliente(id: string, documento: string, telefone: string | null): Promise<void>
   lancarObra(g: GastoObra, foto: Blob | null): Promise<void>
   excluirGastoObra(id: string): Promise<void>
   salvarCaminhao(c: Caminhao, k: CaminhaoCustos, f: Financiamento | null, docs: Documento[]): Promise<void>

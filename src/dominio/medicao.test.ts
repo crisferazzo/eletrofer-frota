@@ -1,3 +1,4 @@
+import { impedeConcluir } from './obras'
 import { expect, it } from 'vitest'
 import { demoDados } from './base-teste'
 import { contas, previsao } from './dinheiro'
@@ -36,4 +37,8 @@ it('a receber junta medição e o que falta medir, e a previsão usa os dois', (
 })
 it('no período entram só as obras que terminaram nele', () => {
   const d = base(); d.obras[0] = { ...d.obras[0], status: 'concluida', encerrada_em: '2026-12-20' }; expect(obrasNoPeriodo(d, { de: '2026-12-01', ate: '2026-12-31' })).toMatchObject({ receita: 8500, rodando: [] }); expect(obrasNoPeriodo(d, { de: '2027-01-01', ate: '2027-01-31' }).fim).toEqual([])
+})
+it('conclui só com assinatura em dia de todos os dias', () => {
+  const d = base(); d.obraHoras.pop(); const a = (h: HorasMaquina, final = h.final!) => ({ dia_id: h.id, nome: 'X', documento: null, traco: '', inicial: h.inicial, final, selfie: '', termo: 1, assinado_em: '' })
+  expect(impedeConcluir(d, 'o')).toContain('2 dias'); d.obraAssinaturas = [a(d.obraHoras[0]), a(d.obraHoras[1], 17)]; expect(impedeConcluir(d, 'o')).toContain('1 dia.'); d.obraAssinaturas[1] = a(d.obraHoras[1]); expect(impedeConcluir(d, 'o')).toBeNull(); d.obraHoras = []; expect(impedeConcluir(d, 'o')).toContain('horas registradas')
 })

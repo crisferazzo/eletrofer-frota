@@ -11,14 +11,14 @@ async function como<T = any>(uid: string | null, sql: string): Promise<T[]> {
   try { const r = await db.query<T>(sql); await db.exec('commit'); return r.rows } catch (e) { await db.exec('rollback'); throw e }
 }
 const fecha = (u: string, m: string, numero: number, horas: number, dias: string[], x: object = {}, it: object = {}) => como(u, `select fechar_medicao('${JSON.stringify({ id: m, obra_id: O1, numero, ate: '2026-12-31', itens: [{ obra_maquina_id: I1, horas, complemento: 0, valor_hora: 200, transporte: 0, ...it }], desconto: 0, valor: horas * 200, vencimento: '2027-01-10', recebido: 999, ...x })}', '{${dias}}')`)
-const T = 'M10 20L30 40L50 60', assina = (u: string, d: string, fim: number, nome = 'Paulo Mendes', ini = 100, t = T, foto = P1 + '/selfie-1.jpg') => como(u, `select assinar_dia('${d}','${nome}',null,'${t}',${ini},${fim},'${foto}',now() - interval '2 hours')`)
+const T = 'M10 20L30 40L50 60', assina = (u: string, ds: [string, number, number | null][], t = T, foto = P1 + '/selfie-1.jpg') => como(u, `select assinar_dias('${JSON.stringify(ds.map(([id, inicial, final]) => ({ id, inicial, final })))}','${t}','${foto}',now() - interval '2 hours')`)
 beforeAll(async () => {
   db = await novoBanco()
   await db.exec(`insert into auth.users values ('${ADM}','chefe@x.com',now()),('${ADM2}','chefe2@x.com',now()),('${AT}','at@x.com',now()),('${OP}','op@x.com',now()),('${MOT}','m@x.com',now());
     insert into motoristas (id,nome,dirige,opera) values ('${P1}','Op',false,true),('${P2}','Outro',true,true);
     insert into acessos (email,papel,motorista_id) values ('chefe@x.com','admin',null),('chefe2@x.com','admin',null),('at@x.com','atendimento',null),('op@x.com','motorista','${P1}'),('m@x.com','motorista','${P2}');
     insert into maquinas (id,tipo,modelo,horimetro) values ('${Q1}','retroescavadeira','580N',100); insert into maquina_custos values ('${Q1}',35);
-    insert into obras (id,nome,local,status,inicio) values ('${O1}','G','L','em_andamento','2026-12-01'); insert into obra_maquinas values ('${I1}','${O1}','${Q1}','${P1}'); insert into obra_valores (obra_maquina_id,valor_hora) values ('${I1}',200);
+    insert into clientes (id,nome,documento) values ('${O1}','Fazenda Sol','11222333000181'); insert into obras (id,nome,local,status,inicio,cliente_id) values ('${O1}','G','L','em_andamento','2026-12-01','${O1}'); insert into obra_maquinas values ('${I1}','${O1}','${Q1}','${P1}'); insert into obra_valores (obra_maquina_id,valor_hora) values ('${I1}',200);
     insert into obra_horas (id,obra_maquina_id,motorista_id,data,inicial,final) values ('${D1}','${I1}','${P1}','2026-12-01',100,108),('${D2}','${I1}','${P1}','2026-12-02',108,115),('${D3}','${I1}','${P1}','2026-12-03',115,null);
     insert into storage.objects (bucket_id,name) values ('comprovantes','${P1}/selfie-1.jpg'),('comprovantes','${P1}/a.jpg'),('comprovantes','${P1}/b.jpg'),('comprovantes','${P2}/selfie-1.jpg')`)
   for (const u of [ADM, ADM2, AT, OP, MOT]) await como(u, 'select * from meu_acesso()')
@@ -45,17 +45,20 @@ it('recebe no máximo o valor; reabre só a última e sem recebimento', async ()
   await como(ADM, `update medicoes set recebido = 0, recebido_em = null where id = '${M2}'`); await expect(como(AT, `select reabrir_medicao('${M2}')`)).rejects.toThrow('Sem acesso'); await como(ADM, `select reabrir_medicao('${M2}')`)
   expect(await como(ADM, `select medicao_id from obra_horas where id = '${D2}'`)).toEqual([{ medicao_id: null }]); await como(ADM, `update obra_horas set final = 115 where id = '${D2}'`)
 })
-it('o cliente assina o dia fechado, inclusive o já medido; só o operador do dia colhe', async () => {
-  await expect(assina(MOT, D1, 108)).rejects.toThrow('não encontrado'); await expect(assina(AT, D1, 108)).rejects.toThrow('não encontrado'); await expect(como(OP, `insert into obra_assinaturas (dia_id,nome,traco,inicial,final) values ('${D1}','Fulano','${T}',1,2)`)).rejects.toThrow()
-  await expect(como(OP, `select assinar_dia('${D3}','Paulo',null,'${T}',115,null,'x')`)).rejects.toThrow('Encerre'); await expect(assina(OP, D1, 109)).rejects.toThrow('mudaram'); await expect(assina(OP, D1, 108, 'Paulo', 100, 'M1 1<script>xxxx')).rejects.toThrow()
-  for (const f of ['', P1 + '/selfie-9.jpg', P1 + '/a.jpg', P2 + '/selfie-1.jpg']) await expect(assina(OP, D1, 108, 'Paulo', 100, T, f)).rejects.toThrow('Falta a selfie')
-  await assina(OP, D1, 108); await assina(OP, D1, 108, 'Outra pessoa'); expect(await como(AT, 'select nome, assinado_em < now() - interval \'1 hour\' antes from obra_assinaturas')).toEqual([{ nome: 'Paulo Mendes', antes: true }])
+it('o cliente assina os dias fechados, inclusive os já medidos; só o operador do dia colhe', async () => {
+  await expect(assina(MOT, [[D1, 100, 108]])).rejects.toThrow('não encontrado'); await expect(assina(AT, [[D1, 100, 108]])).rejects.toThrow('não encontrado'); await expect(como(OP, `insert into obra_assinaturas (dia_id,nome,traco,inicial,final,selfie) values ('${D1}','Fulano','${T}',1,2,'x')`)).rejects.toThrow()
+  await expect(assina(OP, [])).rejects.toThrow('Confira'); await expect(assina(OP, [[D3, 115, null]])).rejects.toThrow('Encerre'); await expect(assina(OP, [[D1, 100, 109]])).rejects.toThrow('mudaram'); await expect(assina(OP, [[D1, 100, 108]], 'M1 1<script>xxxx')).rejects.toThrow()
+  for (const f of ['', P1 + '/selfie-9.jpg', P1 + '/a.jpg', P2 + '/selfie-1.jpg']) await expect(assina(OP, [[D1, 100, 108]], T, f)).rejects.toThrow('Falta a selfie')
+  // um dia recusado desfaz todos
+  await expect(assina(OP, [[D1, 100, 108], [D2, 108, 999]])).rejects.toThrow('mudaram'); expect(await como(ADM, 'select 1 from obra_assinaturas')).toHaveLength(0)
+  await assina(OP, [[D1, 100, 108], [D2, 108, 115]]); await assina(OP, [[D1, 100, 108]], 'M1 1L2 2L3 3')
+  expect(await como(AT, "select nome, documento, traco, assinado_em < now() - interval '1 hour' antes from obra_assinaturas")).toEqual([1, 2].map(() => ({ nome: 'Fazenda Sol', documento: '11222333000181', traco: T, antes: true })))
   for (const [u, n] of [[OP, 3], [AT, 1], [MOT, 1], [ADM, 4]] as const) expect(await como(u, 'select name from storage.objects'), u).toHaveLength(n)
-  expect(await como(OP, 'select 1 from obra_assinaturas')).toHaveLength(1); expect(await como(MOT, 'select 1 from obra_assinaturas')).toHaveLength(0)
+  expect(await como(OP, 'select 1 from obra_assinaturas')).toHaveLength(2); expect(await como(MOT, 'select 1 from obra_assinaturas')).toHaveLength(0)
 })
 it('dia corrigido depois da assinatura pode ser assinado de novo', async () => {
-  await assina(OP, D2, 115, 'Paulo', 108); await como(ADM, `update obra_horas set final = 114 where id = '${D2}'`); await assina(OP, D2, 114, 'Marta', 108)
-  expect(await como(ADM, `select nome, final::float f from obra_assinaturas where dia_id = '${D2}'`)).toEqual([{ nome: 'Marta', f: 114 }])
+  await como(ADM, `update obra_horas set final = 114 where id = '${D2}'`); await assina(OP, [[D1, 100, 108], [D2, 108, 114]], 'M9 9L20 20L30 30')
+  expect(await como(ADM, 'select final::float f, traco from obra_assinaturas order by inicial')).toEqual([{ f: 108, traco: T }, { f: 114, traco: 'M9 9L20 20L30 30' }])
 })
 it('rascunho é só de quem escreveu; motorista e operador não têm', async () => {
   const poe = (u: string, x = 'a') => como(u, `insert into rascunhos (id,tipo,dados) values ('${R1}','frete','{"f":"${x}"}') on conflict (id) do update set dados = excluded.dados`)

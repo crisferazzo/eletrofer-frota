@@ -17,7 +17,7 @@ vi.stubGlobal('fetch', async (u: any, o: any = {}) => {
   if (url.includes('/auth/v1/verify')) return R({ access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 999999, expires_at: 4102444800, user: { id: 'u1', email: 'a@x.com', aud: 'authenticated' } })
   if (url.includes('/rpc/meu_acesso')) return R([{ papel: 'motorista', motorista_id: 'm1' }])
   if (url.includes('/rpc/preco_diesel')) return R(6.3)
-  if (url.includes('/rpc/historico_oficina') || url.includes('/rpc/meus_acertos')) return R([])
+  if (url.includes('/rpc/historico_oficina') || url.includes('/rpc/meus_acertos') || url.includes('/rpc/clientes_das_minhas_obras')) return R([])
   if (url.includes('/rpc/minhas_cargas')) return R([{ id: 'f1', viagem_id: 'v1', trecho: 'A → B', peso_t: 20, valor: null }])
   if (url.includes('/rpc/meus_avisos')) return R({ chave: null, off: [], avisos: [{ id: 'x1', titulo: 'Nova viagem', corpo: 'c', link: '/', criado_em: '2026-01-01T00:00:00Z', lido_em: null }] })
   if (url.includes('/rpc/resolver_oficina') && !recusa) { chegou.push({ url, corpo }); return R([{ prestador_id: 'p-do-servidor', servico_id: corpo.p_servico }]) }
@@ -84,8 +84,8 @@ it('posto novo sem sinal: o preço já vale no aparelho e o id do servidor vai n
 })
 it('assinatura do cliente sem sinal: aparece na hora e sobe quando o sinal volta', async () => {
   await api.carregar(s); sinal = false
-  await api.assinarDia({ dia_id: 'd1', nome: 'Paulo', documento: null, traco: 'M1 1L2 2', inicial: 1, final: 9, termo: 1, selfie: 'm1/selfie-1.jpg', assinado_em: '2026-12-01T10:00:00Z' }, new Blob(['rosto']))
+  await api.assinarDias([{ dia_id: 'd1', nome: 'Paulo', documento: null, traco: 'M1 1L2 2', inicial: 1, final: 9, termo: 1, selfie: 'm1/selfie-1.jpg', assinado_em: '2026-12-01T10:00:00Z' }], new Blob(['rosto']))
   expect((await api.carregar(s)).obraAssinaturas).toMatchObject([{ dia_id: 'd1', nome: 'Paulo' }]); sinal = true; await api.sincronizar()
-  expect(chegou.find(x => x.url.includes('assinar_dia'))!.corpo).toMatchObject({ p_dia: 'd1', p_final: 9, p_selfie: 'm1/selfie-1.jpg', p_em: '2026-12-01T10:00:00Z' })
+  expect(chegou.find(x => x.url.includes('assinar_dias'))!.corpo).toMatchObject({ p_dias: [{ id: 'd1', inicial: 1, final: 9 }], p_selfie: 'm1/selfie-1.jpg', p_em: '2026-12-01T10:00:00Z' })
   const us = chegou.map(x => x.url), i = us.findIndex(u => u.includes('comprovantes/m1/selfie-1.jpg')); expect(i).toBeGreaterThan(-1); expect(us.findIndex(u => u.includes('assinar_dia'))).toBeGreaterThan(i)
 })

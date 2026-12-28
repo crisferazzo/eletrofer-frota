@@ -77,9 +77,9 @@ async function enviar(a: Acao): Promise<string> {
       return classifica(await sb.rpc('encerrar_dia', { p_id: a.h.id, p_final: a.h.final, p_parada: a.h.parada_horas, p_motivo: a.h.parada_motivo, p_obs: a.h.obs, p_foto: f }))
     }
     if (a.tipo === 'assinar') {
-      const x = a.a, f = await sobeFoto(x.selfie, a.foto); if (f === 'depois') return f
+      const [x] = a.as, f = await sobeFoto(x.selfie, a.foto); if (f === 'depois') return f
       if (!f) return 'A selfie não foi aceita. Colha a assinatura de novo.'
-      return classifica(await sb.rpc('assinar_dia', { p_dia: x.dia_id, p_nome: x.nome, p_documento: x.documento, p_traco: x.traco, p_inicial: x.inicial, p_final: x.final, p_selfie: f, p_em: x.assinado_em }))
+      return classifica(await sb.rpc('assinar_dias', { p_dias: a.as.map(y => ({ id: y.dia_id, inicial: y.inicial, final: y.final })), p_traco: x.traco, p_selfie: f, p_em: x.assinado_em }))
     }
     if (a.tipo === 'gasto_obra') {
       const { pendente: _, ...g } = a.g; g.comprovante = await sobeFoto(g.comprovante, a.foto); if (g.comprovante === 'depois') return 'depois'
@@ -107,9 +107,9 @@ async function agir(a: Acao) {
 async function lerObras(d: Dados, papel: string) {
   const nada = Promise.resolve([] as any[]), mot = papel === 'motorista'
   const adm = papel === 'admin'
-  const [m, mv, o, i, w, h, g, mc, md, as, ra] = await Promise.all([tudo('maquinas', 'id'), mot ? nada : tudo('maquina_valores', 'maquina_id'), tudo('obras', 'numero'), tudo('obra_maquinas', 'id'), mot ? nada : tudo('obra_valores', 'obra_maquina_id'), tudo('obra_horas', 'data'), papel === 'atendimento' ? nada : tudo('obra_gastos', 'data'), adm ? tudo('maquina_custos', 'maquina_id') : nada, adm ? tudo('medicoes', 'id') : nada, tudo('obra_assinaturas', 'dia_id'), mot ? nada : tudo('rascunhos', 'id')])
+  const [m, mv, o, i, w, h, g, mc, md, as, ra, co] = await Promise.all([tudo('maquinas', 'id'), mot ? nada : tudo('maquina_valores', 'maquina_id'), tudo('obras', 'numero'), tudo('obra_maquinas', 'id'), mot ? nada : tudo('obra_valores', 'obra_maquina_id'), tudo('obra_horas', 'data'), papel === 'atendimento' ? nada : tudo('obra_gastos', 'data'), adm ? tudo('maquina_custos', 'maquina_id') : nada, adm ? tudo('medicoes', 'id') : nada, tudo('obra_assinaturas', 'dia_id'), mot ? nada : tudo('rascunhos', 'id'), mot ? sb.rpc('clientes_das_minhas_obras') : null])
   const val = new Map(w.map(({ obra_maquina_id, ...x }) => [obra_maquina_id, x]))
-  Object.assign(d, { maquinas: m, maquinaValores: mv, obras: o, obraItens: i.map(x => ({ ...x, valores: val.get(x.id) })), obraHoras: h, obraGastos: g, maquinaCustos: mc, medicoes: md, obraAssinaturas: as, rascunhos: ra })
+  Object.assign(d, { maquinas: m, maquinaValores: mv, obras: o, obraItens: i.map(x => ({ ...x, valores: val.get(x.id) })), obraHoras: h, obraGastos: g, maquinaCustos: mc, medicoes: md, obraAssinaturas: as, rascunhos: ra, ...(co && { clientes: (co.data ?? []).map((c: object) => ({ ...c, prazo_dias: null, ativo: true })) }) })
 }
 const eu = () => ler<Sessao>(QUEM)!.userId
 /** O atendimento não recebe custos, gastos, recebimentos nem acertos. Nada fica guardado no aparelho. */
@@ -207,7 +207,8 @@ export const api: Api = {
   excluirDia: id => ok(sb.from('obra_horas').delete().eq('id', id)),
   comecarDia: (h, foto) => agir({ tipo: 'comecar', id: 'h' + h.id, user: eu(), h, foto }),
   encerrarDia: (h, foto) => agir({ tipo: 'encerrar', id: 'f' + h.id, user: eu(), h, foto }),
-  assinarDia: (a, foto) => agir({ tipo: 'assinar', id: 'a' + a.dia_id, user: eu(), a, foto }),
+  assinarDias: (as, foto) => agir({ tipo: 'assinar', id: 'a' + as[0].selfie, user: eu(), as, foto }),
+  completarCliente: (id, documento, telefone) => ok(sb.rpc('completar_cliente', { p_id: id, p_documento: documento, p_telefone: telefone })),
   lancarObra: (g, foto) => agir({ tipo: 'gasto_obra', id: g.id, user: eu(), g, foto }),
   async excluirGastoObra(id) {
     if ((await listar(eu())).some(i => i.id === id)) return void await remover(id)
