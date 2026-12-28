@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Carroceria, Visual } from './dominio/veiculo'
+import { montarMaquina } from './maquina3d'
 
 // Eixos do desenho: x aponta para a frente (a frente do caminhão é x = 0), y para cima, z para a direita dele. Em metros,
 // com a carroceria encurtada para caber num ícone.
@@ -20,7 +21,7 @@ function materiais(cor: string) {
 }
 type Mat = ReturnType<typeof materiais>
 
-class Obra {
+export class Obra {
   g = new Group()
   constructor(public m: Mat) {}
   poe(geo: BufferGeometry, mat: Material, x = 0, y = 0, z = 0) { const o = new Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; this.g.add(o); return o }
@@ -166,6 +167,15 @@ export function montar(v: Visual) {
   return o.g
 }
 
+/** Amarelo das máquinas, com a mesma pintura dos caminhões. */
+const AMARELO = '#f2b705', CAMINHOES: Record<string, Visual> = {
+  caminhao_munck: { cabine: 'media', carroceria: 'guindaste', cor: AMARELO, eixos: 3, grade: 0 }, caminhao_prancha: { cabine: 'media', carroceria: 'prancha', cor: AMARELO, eixos: 3, grade: 0 },
+  caminhao_cacamba: { cabine: 'media', carroceria: 'basculante', cor: AMARELO, eixos: 3, grade: 0 }, caminhao_tanque: { cabine: 'media', carroceria: 'tanque', cor: AMARELO, eixos: 3, grade: 0 },
+}
+/** Um caminhão, pelo visual, ou uma máquina, pelo tipo. */
+export type Modelo = Visual | string
+const erguer = (v: Modelo) => typeof v !== 'string' ? montar(v) : CAMINHOES[v] ? montar(CAMINHOES[v]) : montarMaquina(new Obra(materiais(AMARELO)), v)
+
 const solta = (g: Group) => g.traverse(o => { const x = o as Mesh; x.geometry?.dispose(); (x.material as Material | undefined)?.dispose?.() })
 
 /** Estúdio: uma cena com luz e sombra que recebe qualquer caminhão. */
@@ -178,10 +188,12 @@ export function estudio(tela: HTMLCanvasElement, larg: number, alt: number) {
   if (!('filter' in cx) || cx.filter === 'none') { cx.clearRect(0, 0, 256, 128); const g = cx.createRadialGradient(128, 128, 10, 128, 128, 120); g.addColorStop(0, '#000'); g.addColorStop(.7, '#0009'); g.addColorStop(1, '#0000'); cx.setTransform(1, 0, 0, .5, 0, 0); cx.fillStyle = g; cx.fillRect(0, 0, 256, 256) }
   const tx = new CanvasTexture(cv), chao = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: tx, transparent: true, opacity: .42, depthWrite: false })); chao.rotation.x = -Math.PI / 2; cena.add(chao)
   let g: Group | null = null, comp = 1, pts: Vector3[] = []
-  const usar = (v: Visual) => {
-    if (g) { cena.remove(g); solta(g) } g = montar(v); g.updateMatrixWorld(true); pts = []; let a = Infinity, b = -Infinity
-    g.traverse(o => { const x = o as Mesh; if (!x.isMesh) return; x.geometry.computeBoundingBox(); const { min, max } = x.geometry.boundingBox!; for (let i = 0; i < 8; i++) { const p = new Vector3(i & 1 ? min.x : max.x, i & 2 ? min.y : max.y, i & 4 ? min.z : max.z).applyMatrix4(x.matrixWorld); pts.push(p); a = Math.min(a, p.x); b = Math.max(b, p.x) } })
-    comp = b - a; const meio = (a + b) / 2; g.position.x = -meio; pts.forEach(p => { p.x -= meio }); chao.scale.set(comp * 1.2, 2.5 * 1.5, 1); for (const s of [1, -1]) for (const t of [1, -1]) pts.push(new Vector3(s * comp * .56, 0, t * 1.62)); chao.position.y = .004; cena.add(g)
+  const usar = (v: Modelo) => {
+    if (g) { cena.remove(g); solta(g) } g = erguer(v); g.updateMatrixWorld(true); pts = []; let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity, larg = 0
+    g.traverse(o => { const x = o as Mesh; if (!x.isMesh) return; x.geometry.computeBoundingBox(); const { min, max } = x.geometry.boundingBox!; for (let i = 0; i < 8; i++) { const p = new Vector3(i & 1 ? min.x : max.x, i & 2 ? min.y : max.y, i & 4 ? min.z : max.z).applyMatrix4(x.matrixWorld); pts.push(p); a = Math.min(a, p.x); b = Math.max(b, p.x); if (min.y + x.position.y < .9 && p.y < .9) { c = Math.min(c, p.x); d = Math.max(d, p.x); larg = Math.max(larg, Math.abs(p.z)) } } })
+    comp = b - a; const meio = (a + b) / 2; g.position.x = -meio; pts.forEach(p => { p.x -= meio }); 
+    // A sombra acompanha o que encosta no chão: o braço erguido de uma máquina não conta
+    const maq = typeof v === 'string', base = maq ? d - c : comp, cx = maq ? (c + d) / 2 - meio : 0, lz = maq ? larg + .37 : 1.62; chao.position.x = cx; chao.scale.set(base * 1.2, lz * 2.32, 1); for (const s of [1, -1]) for (const t of [1, -1]) pts.push(new Vector3(cx + s * base * .56, 0, t * lz)); chao.position.y = .004; cena.add(g)
     const s = sol.shadow.camera, k = comp / 2 + 1.5; s.left = s.bottom = -k; s.right = s.top = k; s.near = 1; s.far = 60; s.updateProjectionMatrix()
   }
   /** Azimute em graus: 90 é de lado, 0 é de frente. */
@@ -201,7 +213,7 @@ export function estudio(tela: HTMLCanvasElement, larg: number, alt: number) {
 export const LARG = 600, ALT = 400
 let casa: ReturnType<typeof estudio> | null = null, tela: HTMLCanvasElement, descansa = 0
 /** Foto do caminhão com fundo transparente. O estúdio fecha sozinho depois de um tempo parado, para devolver memória. */
-export async function foto(v: Visual): Promise<Blob> {
+export async function foto(v: Modelo): Promise<Blob> {
   if (!casa) { tela = document.createElement('canvas'); casa = estudio(tela, LARG, ALT) }
   clearTimeout(descansa); descansa = window.setTimeout(() => { casa?.fim(); casa = null }, 8000)
   casa.usar(v); casa.ver(); return new Promise((ok, nao) => tela.toBlob(b => b ? ok(b) : nao(new Error('desenho')), 'image/webp', .92))
