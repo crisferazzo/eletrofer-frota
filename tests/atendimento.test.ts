@@ -42,7 +42,7 @@ it('entra como atendimento e vê só o que precisa', async () => {
 })
 it('nenhuma tabela nova fica aberta ao atendimento sem alguém decidir', async () => {
   const r = await db.query<{ t: string }>(`select distinct tablename t from pg_policies where schemaname='public' and coalesce(qual,'')||coalesce(with_check,'') like '%eh_atendimento%' order by 1`)
-  expect(r.rows.map(x => x.t)).toEqual(['atribuicoes', 'caminhoes', 'clientes', 'motoristas', 'viagem_rotas', 'viagens'])
+  expect(r.rows.map(x => x.t)).toEqual(['atribuicoes', 'caminhoes', 'clientes', 'maquina_valores', 'maquinas', 'motoristas', 'obra_horas', 'obra_maquinas', 'obra_valores', 'obras', 'viagem_rotas', 'viagens'])
 })
 it('vê o valor do frete, mas não o que já foi recebido', async () => {
   const [{ r }] = await como(AT, 'select atendimento_fretes() r'); expect(r).toHaveLength(3); expect(r.find((x: any) => x.id === FA).valor).toBe(3000)

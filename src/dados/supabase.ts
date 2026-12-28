@@ -18,6 +18,8 @@ const gravar = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.s
 
 type R = { error: { message: string; code?: string } | null; status?: number }
 const traduz = (m: string) => /duplicate key.*placa/.test(m) ? 'Já existe um caminhão com essa placa.'
+  : /duplicate key.*obra_maquinas/.test(m) ? 'A mesma máquina aparece duas vezes nesta obra.'
+  : /duplicate key.*obra_dia_aberto/.test(m) ? 'Esta máquina já tem um dia aberto nesta obra.'
   : /duplicate key.*acessos/.test(m) ? 'Esse e-mail já está em uso por outro cadastro.'
   : /duplicate key.*(prestador|servico|cliente)_nome/.test(m) ? 'Já existe um cadastro com esse nome.'
   : /row-level security/.test(m) ? 'Você não tem permissão para isso.'
@@ -40,19 +42,20 @@ async function tudo(tabela: string, ordem: string, desde?: [string, string]) {
   }
 }
 
+/** Sobe a foto. 'depois' | o caminho | nulo: foto recusada não pode impedir o registro de chegar. */
+async function sobeFoto(caminho: string | null, foto: Blob | null) {
+  if (!foto || !caminho) return caminho
+  const { error } = await sb.storage.from('comprovantes').upload(caminho, foto, { contentType: 'image/jpeg' })
+  if (!error || /exists|duplicate/i.test(error.message)) return caminho
+  const c = Number((error as any).statusCode); return c >= 400 && c < 500 ? null : 'depois'
+}
 /** 'ok' | 'depois' (sem sinal ou servidor fora) | mensagem de recusa definitiva */
 async function enviar(a: Acao): Promise<string> {
   if (!navigator.onLine) return 'depois'
   try {
     if (a.tipo === 'lancar') {
       const { pendente: _, ...l } = a.l
-      if (a.foto && l.comprovante) {
-        const { error } = await sb.storage.from('comprovantes').upload(l.comprovante, a.foto, { contentType: 'image/jpeg' })
-        if (error && !/exists|duplicate/i.test(error.message)) {
-          if (!(Number((error as any).statusCode) >= 400 && Number((error as any).statusCode) < 500)) return 'depois'
-          l.comprovante = null // foto recusada não pode impedir o gasto de chegar
-        }
-      }
+      l.comprovante = await sobeFoto(l.comprovante, a.foto); if (l.comprovante === 'depois') return 'depois'
       if (a.oficina) {
         const o = a.oficina, x = await sb.rpc('resolver_oficina', { p_prestador: o.prestador.id, p_prestador_nome: o.prestador.nome, p_servico: o.servico.id, p_servico_nome: o.servico.nome })
         if (x.error) return classifica(x)
@@ -64,6 +67,18 @@ async function enviar(a: Acao): Promise<string> {
         l.posto_id = x.data
       }
       return classifica(await sb.from('lancamentos').insert(l))
+    }
+    if (a.tipo === 'comecar') {
+      const f = await sobeFoto(a.h.foto_inicial, a.foto); if (f === 'depois') return f
+      return classifica(await sb.rpc('comecar_dia', { p_id: a.h.id, p_item: a.h.obra_maquina_id, p_data: a.h.data, p_inicial: a.h.inicial, p_foto: f }))
+    }
+    if (a.tipo === 'encerrar') {
+      const f = await sobeFoto(a.h.foto_final, a.foto); if (f === 'depois') return f
+      return classifica(await sb.rpc('encerrar_dia', { p_id: a.h.id, p_final: a.h.final, p_parada: a.h.parada_horas, p_motivo: a.h.parada_motivo, p_obs: a.h.obs, p_foto: f }))
+    }
+    if (a.tipo === 'gasto_obra') {
+      const { pendente: _, ...g } = a.g; g.comprovante = await sobeFoto(g.comprovante, a.foto); if (g.comprovante === 'depois') return 'depois'
+      return classifica(await sb.from('obra_gastos').insert(g))
     }
     return classifica(await sb.rpc(a.tipo + '_viagem', { p_id: a.viagem, p_km: a.km, p_data: a.data }))
   } catch { return 'depois' }
@@ -83,12 +98,20 @@ async function agir(a: Acao) {
   // No Android, avisa quando o sinal voltar, mesmo com o app fechado
   void navigator.serviceWorker?.getRegistration().then(x => (x as { sync?: { register(t: string): Promise<void> } } | undefined)?.sync?.register('enviar-fila')).catch(() => {})
 }
+/** Máquinas e obras. Cada perfil recebe só o que as regras do banco deixam. */
+async function lerObras(d: Dados, papel: string) {
+  const nada = Promise.resolve([] as any[]), mot = papel === 'motorista'
+  const [m, mv, o, i, w, h, g] = await Promise.all([tudo('maquinas', 'id'), mot ? nada : tudo('maquina_valores', 'maquina_id'), tudo('obras', 'numero'), tudo('obra_maquinas', 'id'), mot ? nada : tudo('obra_valores', 'obra_maquina_id'), tudo('obra_horas', 'data'), papel === 'atendimento' ? nada : tudo('obra_gastos', 'data')])
+  const val = new Map(w.map(({ obra_maquina_id, ...x }) => [obra_maquina_id, x]))
+  Object.assign(d, { maquinas: m, maquinaValores: mv, obras: o, obraItens: i.map(x => ({ ...x, valores: val.get(x.id) })), obraHoras: h, obraGastos: g })
+}
 const eu = () => ler<Sessao>(QUEM)!.userId
 /** O atendimento não recebe custos, gastos, recebimentos nem acertos. Nada fica guardado no aparelho. */
 async function carregarAtendimento(d: Dados, desde: string): Promise<Dados> {
   const [m, c, a, v, cl, ro, fr, dz, av] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('clientes', 'id'),
     sb.from('viagem_rotas').select('viagem_id,nome,km,minutos,tem_pedagio,linha,postos,viagens!inner(status)').in('viagens.status', ['planejada', 'em_andamento']), sb.rpc('atendimento_fretes'), sb.rpc('preco_diesel'), sb.rpc('meus_avisos')])
   if (fr.error) throw new Error(traduz(fr.error.message))
+  await lerObras(d, 'atendimento')
   Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, clientes: cl, fretes: fr.data, rotas: (ro.data ?? []).map(({ viagens: _, ...r }) => r) })
   if (dz.data) d.parametros.preco_diesel = Number(dz.data)
   if (av.data) Object.assign(d, { avisos: av.data.avisos, avisosOff: av.data.off ?? [], chavePush: av.data.chave, guiaVisto: av.data.guia !== false })
@@ -143,6 +166,7 @@ export const api: Api = {
       if (av.data) Object.assign(d, { avisos: av.data.avisos, avisosOff: av.data.off ?? [], chavePush: av.data.chave, guiaVisto: av.data.guia !== false }) // sem os avisos, o resto do app funciona igual
       d.postos = po.data ?? []
       d.rotas = (ro.data ?? []).map(({ viagens: _, ...r }) => r) // sem o mapa, o resto do app funciona igual
+      const obras = lerObras(d, s.papel); obras.catch(() => { /* tratado no await abaixo */ })
       if (adm) {
         const [cl, dc, at, mc, cc, fi, f, ac, p] = await Promise.all([tudo('clientes', 'id'), tudo('documentos', 'caminhao_id'), tudo('acertos', 'viagem_id'), tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
         Object.assign(d, { clientes: cl, documentos: dc, acertos: at, motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
@@ -153,6 +177,7 @@ export const api: Api = {
         if (data) d.parametros.preco_diesel = Number(data)
         d.cargas = cg.data
       }
+      await obras
       if (!adm) gravar(CACHE, d) // dados sigilosos do administrador não ficam no aparelho
       return aplicar(d, fila)
     } catch (e) {
@@ -169,6 +194,19 @@ export const api: Api = {
     if (!email) { if (atual) await ok(sb.from('acessos').delete().eq('motorista_id', m.id)) }
     else if (!atual) await ok(sb.from('acessos').insert({ email, papel: 'motorista', motorista_id: m.id, ativo: entra }))
     else await ok(sb.from('acessos').update(atual.email === email ? { ativo: entra } : { email, ativo: entra, user_id: null }).eq('motorista_id', m.id))
+  },
+  async salvarMaquina(m, valor_hora) { await ok(sb.from('maquinas').upsert(m)); await ok(sb.from('maquina_valores').upsert({ maquina_id: m.id, valor_hora })) },
+  salvarObra: ({ numero: _, ...o }, itens) => ok(sb.rpc('salvar_obra', { p_obra: o, p_itens: itens })),
+  salvarDia: ({ pendente: _, ...h }) => ok(sb.from('obra_horas').upsert(h)),
+  excluirDia: id => ok(sb.from('obra_horas').delete().eq('id', id)),
+  comecarDia: (h, foto) => agir({ tipo: 'comecar', id: 'h' + h.id, user: eu(), h, foto }),
+  encerrarDia: (h, foto) => agir({ tipo: 'encerrar', id: 'f' + h.id, user: eu(), h, foto }),
+  lancarObra: (g, foto) => agir({ tipo: 'gasto_obra', id: g.id, user: eu(), g, foto }),
+  async excluirGastoObra(id) {
+    if ((await listar(eu())).some(i => i.id === id)) return void await remover(id)
+    const { data, error } = await sb.from('obra_gastos').delete().eq('id', id).select('id')
+    if (error) throw new Error(traduz(error.message))
+    if (!data.length) throw new Error('Só dá para apagar nas primeiras 24 horas. Fale com o administrador.')
   },
   async salvarCaminhao(c, k, f, docs) {
     await ok(sb.from('caminhoes').upsert(c)); await ok(sb.from('caminhao_custos').upsert(k))

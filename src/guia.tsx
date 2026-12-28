@@ -15,7 +15,7 @@ const ADMIN: Passo[] = [
     l: [['Custo de verdade', 'Além do diesel e do pedágio, entram salário, pneus, oficina, IPVA, seguro e parcela.'], ['Sem conta de cabeça', 'Você informa os valores uma vez. O app divide a parte de cada viagem.']] },
   { t: 'Comece pelos cadastros', x: 'São dois, na aba Frota. Sem eles, a conta sai incompleta.', arte: <Itens i={[['viagem', 'Caminhão', true], ['volante', 'Motorista', true], ['mecanica', 'Oficinas']]} />,
     l: [['Caminhão', 'Escolha a cor e a carroceria: o desenho dele aparece em todas as telas. Depois, placa, média de consumo, IPVA, seguro, pneus e parcela. Se não souber um valor, use uma estimativa e corrija depois.'], ['Motorista', 'Salário, comissão e o e-mail que ele vai usar para entrar. Ele não vê esses valores.'], ['Vencimentos', 'Seguro, licenciamento, CNH e exame. O app avisa antes de vencer.']] },
-  { t: 'Crie a viagem', x: 'Em Viagens, toque em Nova. Informe destino, km, cliente e valor do frete.', arte: <Itens i={[['mais', 'Nova viagem', true], ['repetir', 'Repetir viagem']]} />,
+  { t: 'Crie a viagem', x: 'Em Serviços, toque em Novo e escolha Frete. Informe destino, km, cliente e valor do frete.', arte: <Itens i={[['mais', 'Nova viagem', true], ['repetir', 'Repetir viagem']]} />,
     l: [['Calcular rota', 'Compara os caminhos para o seu caminhão, somando diesel e pedágio. O motorista recebe a rota no mapa.'], ['Mais de um frete', 'A mesma viagem pode levar cargas de clientes diferentes.'], ['Repetir', 'Rota de sempre? Abra uma viagem antiga e toque em Repetir viagem. Vem tudo preenchido.'], ['O motorista vê o frete?', 'Só se você liberar, em cada frete. O padrão é oculto.']] },
   { t: 'O motorista faz a parte dele', x: 'Ele entra com o e-mail cadastrado e usa uma tela própria, simples.', arte: <Itens i={[['viagem', 'Inicia com o km', true], ['combustivel', 'Lança os gastos', true], ['ok', 'Conclui na volta', true]]} />,
     l: [['Funciona sem sinal', 'O que ele lançar fica guardado no celular e sobe quando a internet voltar.'], ['Você fica sabendo', 'Saída, chegada e gastos de oficina viram notificações.']] },
@@ -53,8 +53,21 @@ const MOTORISTA: Passo[] = [
     l: [['Rota', 'Compara diesel e pedágio de cada caminho.'], ['Ícone (i)', <>Toque em <I n="info" /> para ver uma explicação simples.</>], ['Sua foto', 'Abre este guia de novo e o Modo de demonstração, para treinar com dados de exemplo.']] },
 ]
 
+const OPERADOR: Passo[] = [
+  { t: 'Bem-vindo', x: 'Aqui você registra as horas da máquina e os gastos da obra. Leva menos de um minuto por dia.', arte: <Itens i={[['obra', 'Sua obra', true], ['relogio', 'Horímetro', true], ['lista', 'Registros']]} />,
+    l: [['O que aparece', 'As obras e as máquinas em que você está escalado, com o endereço.'], ['Não apareceu nenhuma?', 'Fale com o escritório. São eles que colocam você na obra.']] },
+  { t: 'Chegou? Comece o dia', x: 'Toque em Começar o dia e digite o número do horímetro. Uma foto dele evita dúvida depois.', arte: <div className="g-km"><small>horímetro</small><b className="num">{'4.812,5'.split('').map((c, i) => <i key={i}>{c}</i>)}</b></div>,
+    l: [['Antes de ligar', 'Anote antes do primeiro trabalho, para nenhuma hora ficar de fora.']] },
+  { t: 'Terminou? Encerre o dia', x: 'Digite o horímetro de novo. O app faz a conta das horas.', arte: <Itens i={[['ok', '8,5 horas trabalhadas', true]]} />,
+    l: [['Ficou parado?', 'Diga quantas horas e o motivo: chuva, quebra ou espera do cliente.'], ['Esqueceu de encerrar?', 'Encerre no dia seguinte, antes de começar outro.']] },
+  { t: 'Abasteceu ou gastou?', x: 'Toque no tipo do gasto, digite o valor e tire uma foto do comprovante.', arte: <Itens i={[['combustivel', 'Diesel', true], ['mecanica', 'Mecânica'], ['outros', 'Outro gasto']]} />,
+    l: [['Diesel do tanque da empresa', 'Informe só os litros. O valor pode ficar vazio.'], ['Quem pagou', 'Marque se o dinheiro saiu de você ou da empresa.']] },
+  { t: 'Sem sinal? Pode registrar', x: 'O app funciona na obra sem internet. Tudo fica guardado no celular.', arte: <div className="g-selos"><span className="selo limite">Aguardando sinal</span><span className="selo compensou"><Icone n="ok" />Enviado</span></div>,
+    l: [['Sobe sozinho', 'Quando o sinal voltar, abra o app. Ele envia o que ficou guardado.'], ['Sua foto', 'Abre este guia de novo e o Modo de demonstração, para treinar com dados de exemplo.']] },
+]
+
 const ATENDIMENTO: Passo[] = [
-  { t: 'Bem-vindo', x: 'Aqui você cadastra os fretes e acompanha os motoristas, da saída até a volta.', arte: <Itens i={[['painel', 'Acompanhar', true], ['rota', 'Viagens', true], ['volante', 'Motoristas', true]]} />,
+  { t: 'Bem-vindo', x: 'Aqui você cadastra os fretes e acompanha os motoristas, da saída até a volta.', arte: <Itens i={[['painel', 'Acompanhar', true], ['rota', 'Serviços', true], ['volante', 'Motoristas', true]]} />,
     l: [['O que você vê', 'Viagens, fretes, clientes, caminhões e motoristas.'], ['O que não aparece', 'Custos, lucro, pagamentos e acertos ficam com o administrador.']] },
   { t: 'Cadastre a viagem', x: 'Toque em Nova viagem e escolha caminhão, motorista e cidades. O app calcula os km.', arte: <Itens i={[['mais', 'Nova viagem', true], ['repetir', 'Repetir viagem']]} />,
     l: [['Frete', 'Informe o cliente e o valor, ou o peso e o valor por tonelada. Cliente novo? Digite o nome e inclua.'], ['Rota de sempre?', 'Abra uma viagem antiga e toque em Repetir viagem. Vem tudo preenchido.'], ['O motorista fica sabendo', 'Ele recebe um aviso assim que você salva.']] },
@@ -67,8 +80,8 @@ const ATENDIMENTO: Passo[] = [
 ]
 
 /** Passo a passo do primeiro acesso, em tela cheia. Arraste para o lado ou use os botões. */
-export function Guia({ papel, nome, fechar }: { papel: Papel; nome: string; fechar(): void }) {
-  const ps = { admin: ADMIN, atendimento: ATENDIMENTO, motorista: MOTORISTA }[papel], r = useRef<HTMLDialogElement>(null), faixa = useRef<HTMLDivElement>(null), [on, setOn] = useState(0), fim = on === ps.length - 1
+export function Guia({ papel, nome, fechar }: { papel: Papel | 'operador'; nome: string; fechar(): void }) {
+  const ps = { admin: ADMIN, atendimento: ATENDIMENTO, motorista: MOTORISTA, operador: OPERADOR }[papel], r = useRef<HTMLDialogElement>(null), faixa = useRef<HTMLDivElement>(null), [on, setOn] = useState(0), fim = on === ps.length - 1
   useEffect(() => { r.current?.showModal(); r.current?.querySelector<HTMLElement>('footer .forte')?.focus(); document.documentElement.style.overflow = 'hidden'; return () => { if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' } }, [])
   // alvo: página pedida por botão. Enquanto a faixa desliza até ela, a posição no meio do caminho não conta.
   const alvo = useRef<number | null>(null), rolou = useRef(0)

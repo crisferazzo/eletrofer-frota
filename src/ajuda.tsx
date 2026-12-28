@@ -44,6 +44,10 @@ export const AJUDA = {
   mapa_rota: ['Mapa da viagem', 'A rota considera a altura e o peso do caminhão, mas o mapa é feito por voluntários e pode faltar alguma placa. O Waze e o Google Maps podem mudar o caminho. Com o app fechado, o celular não informa a posição.'],
   diesel: ['Como o app sabe do diesel', 'Parte do último tanque cheio ou do que foi informado no marcador, desconta os km rodados pela média do caminhão e guarda uma reserva de 12%. É uma estimativa: o marcador do painel sempre vale mais.'],
   postos: ['De onde vem o preço', 'É o último preço por litro que a frota pagou em cada posto. Depois de 45 dias, o preço continua na lista, mas não entra nas sugestões.'],
+  horimetro: ['Horímetro', 'É o marcador de horas do painel da máquina, como o km do caminhão. Ele conta o tempo de motor ligado. A diferença entre o fim e o começo do dia é o que foi trabalhado.'],
+  minimo_horas: ['Mínimo de horas', 'É o total de horas da obra que o cliente paga mesmo que a máquina trabalhe menos. Com mínimo de 40 horas, se ela trabalhar 32, são cobradas 40. Sem mínimo combinado, ponha 0.'],
+  parada: ['Horas paradas', 'Tempo em que a máquina ficou na obra sem trabalhar. A espera causada pelo cliente só entra na cobrança se a obra estiver marcada assim. Chuva e quebra ficam registradas, mas não são cobradas.'],
+  cobrar_obra: ['A cobrar até agora', 'Horas trabalhadas, ou o mínimo combinado, vezes o valor da hora, mais o transporte da máquina. Ainda não desconta os gastos.'],
   limite_dados: ['De onde vem a resposta', 'As contas são feitas neste aparelho, com os dados do app. Nada é enviado para fora e não tem custo.'],
 } as const
 export type Ajuda = keyof typeof AJUDA
