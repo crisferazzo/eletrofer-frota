@@ -1,5 +1,6 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { TERMO, docValido, formataDoc, limpaDoc } from '../dominio/ficha'
+import { TERMO, docValido, enquadra, formataDoc, limpaDoc, tamanho, type Ponto } from '../dominio/ficha'
 import { nomeMaquina } from '../dominio/maquinas'
 import { horas, nomeMotivo, trabalhadas } from '../dominio/obras'
 import type { Assinatura, Dados, HorasMaquina } from '../dominio/tipos'
@@ -9,25 +10,36 @@ import { VerFoto } from './obras'
 import { Campo, Icone, Janela, dt, dtAno, nu, useApp, useForm } from '../ui'
 
 export const Traco = ({ t }: { t: string }) => <svg className="traco" viewBox="0 0 600 220" role="img" aria-label="Assinatura"><path d={t} /></svg>
-/** Quadro para assinar com o dedo. Guarda só o desenho, em pontos inteiros. */
-function Quadro({ t, muda }: { t: string; muda(t: string): void }) {
-  const r = useRef<SVGSVGElement>(null), ult = useRef<[number, number] | null>(null), atual = useRef(t); atual.current = t
-  const ponto = (e: PointerEvent): [number, number] => { const b = r.current!.getBoundingClientRect(), l = (v: number, m: number) => Math.round(Math.min(m, Math.max(0, v * m))); return [l((e.clientX - b.left) / b.width, 600), l((e.clientY - b.top) / b.height, 220)] }
-  const poe = (x: string) => { atual.current += x; muda(atual.current) }
-  return <div className="quadro-assina"><svg ref={r} viewBox="0 0 600 220" aria-label="Assine aqui com o dedo" role="img" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); const p = ult.current = ponto(e); poe(`M${p[0]} ${p[1]}L${p[0] + 1} ${p[1]}`) }}
-    onPointerMove={e => { if (!ult.current || atual.current.length > 15900) return; const p = ponto(e); if (Math.hypot(p[0] - ult.current[0], p[1] - ult.current[1]) < 4) return; ult.current = p; poe(`L${p[0]} ${p[1]}`) }} onPointerUp={() => { ult.current = null }} onPointerCancel={() => { ult.current = null }}><path d="M40 176H560" className="guia-l" /><path d={t} /></svg>
-    {t ? <button type="button" className="bt txt" onClick={() => muda('')}>Limpar</button> : <span className="suave p">Assine aqui com o dedo</span>}</div>
+/**
+ * Tela inteira para assinar, só com a linha de apoio. A linha não faz parte da assinatura.
+ * O traço vai direto ao desenho, sem passar pelo React, para acompanhar o dedo.
+ */
+function TelaAssinatura({ pronto, fechar }: { pronto(t: string): void; fechar(): void }) {
+  const r = useRef<HTMLDialogElement>(null), p = useRef<SVGPathElement>(null), riscos = useRef<Ponto[][]>([]), dedo = useRef<number | null>(null), [tem, setTem] = useState(false)
+  useEffect(() => { r.current!.showModal() }, [])
+  const pinta = () => p.current!.setAttribute('d', riscos.current.map(l => 'M' + (l.length > 1 ? l : [l[0], [l[0][0] + .5, l[0][1]]]).map(a => a.join(' ')).join('L')).join(''))
+  const anda = (e: PointerEvent<SVGSVGElement>) => {
+    if (dedo.current !== e.pointerId) return
+    const b = e.currentTarget.getBoundingClientRect(), l = riscos.current.at(-1)!, n = e.nativeEvent, xs = n.getCoalescedEvents?.() ?? []
+    for (const x of xs.length ? xs : [n]) { const a: Ponto = [x.clientX - b.left, x.clientY - b.top], u = l.at(-1); if (!u || Math.hypot(a[0] - u[0], a[1] - u[1]) >= 1.5) l.push(a) }
+    pinta()
+  }
+  const solta = (e: PointerEvent) => { if (dedo.current !== e.pointerId) return; dedo.current = null; setTem(tamanho(riscos.current) > 60) }
+  return createPortal(<dialog ref={r} className="assina" aria-label="Assinatura do cliente" onCancel={e => { e.preventDefault(); e.stopPropagation(); fechar() }}>
+    <svg role="img" aria-label="Assine aqui, com o dedo" onPointerDown={e => { if (dedo.current != null) return; dedo.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); riscos.current.push([]); anda(e) }} onPointerMove={anda} onPointerUp={solta} onPointerCancel={solta}><path ref={p} /></svg><i />
+    <button type="button" className="sair" aria-label="Voltar sem assinar" onClick={fechar}><Icone n="x" /></button>
+    <footer><button type="button" onClick={() => { riscos.current = []; dedo.current = null; pinta(); setTem(false) }}><span><Icone n="repetir" /></span>Refazer</button><button type="button" className="ok" disabled={!tem} onClick={() => pronto(enquadra(riscos.current))}><span><Icone n="ok" /></span>Confirmar</button></footer></dialog>, document.body)
 }
 
 /** O cliente confere as horas e assina o termo. Funciona sem sinal. */
 export function Assinar({ h, fechar }: { h: HorasMaquina; fechar(): void }) {
-  const { d, api, fazer } = useApp(), [t, setT] = useState(''), [foto, setFoto] = useState<File | null>(null), u = useMemo(() => foto ? URL.createObjectURL(foto) : '', [foto]), [velhaFoto, setVelhaFoto] = useState(false), f = useForm({ nome: '', doc: '' }), i = d.obraItens.find(x => x.id === h.obra_maquina_id), m = d.maquinas.find(x => x.id === i?.maquina_id)
+  const { d, api, fazer } = useApp(), [t, setT] = useState(''), [tela, setTela] = useState(false), [foto, setFoto] = useState<File | null>(null), u = useMemo(() => foto ? URL.createObjectURL(foto) : '', [foto]), [velhaFoto, setVelhaFoto] = useState(false), f = useForm({ nome: '', doc: '' }), i = d.obraItens.find(x => x.id === h.obra_maquina_id), m = d.maquinas.find(x => x.id === i?.maquina_id)
   useEffect(() => () => { if (u) URL.revokeObjectURL(u) }, [u])
   return <Janela titulo="Assinatura do cliente" acao="Confirmar assinatura" fechar={fechar} enviar={async () => {
     const nome = f.txt('nome', 'Nome de quem assina').slice(0, 120), documento = limpaDoc(f.v.doc) || null
     if (nome.length < 3) throw new Error('Escreva o nome de quem assina.')
     if (documento && !docValido(documento)) throw new Error('Confira o CPF ou CNPJ.')
-    if (t.length < 40) throw new Error('Falta assinar no quadro.')
+    if (!t) throw new Error('Falta a assinatura.')
     if (!foto) throw new Error('Falta a selfie de quem assinou.')
     const selfie = await reduzir(foto)
     await fazer(() => api.assinarDia({ selfie: `${h.motorista_id}/selfie-${crypto.randomUUID()}.jpg`, dia_id: h.id, nome, documento, traco: t, inicial: h.inicial, final: h.final!, termo: 1, assinado_em: new Date().toISOString() }, selfie), 'Ficha assinada')
@@ -35,7 +47,8 @@ export function Assinar({ h, fechar }: { h: HorasMaquina; fechar(): void }) {
     <div><h3>{nomeMaquina(m?.tipo)}{m?.modelo && `, ${m.modelo}`}</h3><p className="suave p">{dtAno(h.data)}, horímetro {nu(h.inicial, 1)} a {nu(h.final!, 1)}</p><b className="num" style={{ fontSize: 28 }}>{horas(trabalhadas(h))}</b>{h.parada_horas > 0 && <p className="suave p">Mais {horas(h.parada_horas)} parada, {nomeMotivo(h.parada_motivo).toLowerCase()}</p>}</div>
     <div><h3>Termo de responsabilidade</h3><p className="suave">{TERMO[1]}</p></div>
     <div className="duas"><Campo r="Nome de quem assina"><input {...f.liga('nome')} maxLength={120} autoComplete="off" /></Campo><Campo r="CPF ou CNPJ (opcional)"><input {...f.liga('doc')} maxLength={20} autoComplete="off" /></Campo></div>
-    <Quadro t={t} muda={setT} />
+    <button type="button" className={'quadro-assina' + (t ? ' feita' : '')} onClick={() => setTela(true)}>{t ? <><Traco t={t} /><span>Assinar de novo</span></> : <span>Toque para assinar</span>}</button>
+    {tela && <TelaAssinatura fechar={() => setTela(false)} pronto={x => { setT(x); setTela(false) }} />}
     {/* capture abre direto a câmera da frente; no computador, onde só dá para escolher arquivo, vale a hora da foto */}
     <div className="pilha" style={{ gap: 8 }}><label className="foto selfie">{u ? <img src={u} alt="Selfie de quem assinou" /> : <Icone n="camera" />}<span>{foto ? 'Selfie tirada. Tirar outra' : 'Tirar selfie de quem assinou'}</span><input type="file" accept="image/*" capture="user" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (!x) return; const velha = Date.now() - x.lastModified > 10 * 60000; setVelhaFoto(velha); setFoto(velha ? null : x) }} /></label>
       {velhaFoto && <p className="erro" role="alert">Essa foto é antiga. Tire a selfie agora, com a câmera.</p>}<p className="suave p">A foto comprova que o cliente estava presente ao assinar. Só o escritório e o operador deste dia podem ver.</p></div>
