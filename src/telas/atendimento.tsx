@@ -82,6 +82,6 @@ function Motoristas() {
 
 export function AppAtendimento() {
   const { pathname } = useLocation(), largo = useLargo()
-  return <div className="adm">{largo ? <Lateral /> : <Cabecalho />}{largo ? <TopoWeb /> : <Nav itens={[['/', 'Acompanhar', 'painel'], ['/viagens', 'Serviços', 'rota', '/obras'], ['/motoristas', 'Equipe', 'volante']]} />}
+  return <div className="adm">{largo ? <Lateral /> : <Cabecalho />}{largo ? <TopoWeb /> : <Nav itens={[['/', 'Acompanhar', 'painel'], ['/viagens', 'Serviços', 'servico', '/obras'], ['/motoristas', 'Equipe', 'volante']]} />}
     <main className="miolo" key={pathname}>{pathname === '/' && <ConviteAvisos />}<Routes><Route path="/" element={<Acompanhar />} /><Route path="/viagens" element={<Viagens />} /><Route path="/obras" element={<Obras />} /><Route path="/motoristas" element={<Motoristas />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main><CaixaAvisos /></div>
 }

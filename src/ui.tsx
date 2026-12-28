@@ -119,7 +119,7 @@ export function useForm<T extends Record<string, string>>(ini: T) {
   const txt = (k: keyof T & string, nome: string) => { const t = v[k].trim(); if (!t) throw new Error(`Preencha o campo "${nome}".`); return t }
   return { v, setV, liga, num, opc, txt }
 }
-export const Num = (p: { id: string; value: string; onChange: (e: any) => void; rs?: boolean; auto?: boolean }) => {
-  const i = <input id={p.id} value={p.value} onChange={p.onChange} inputMode="decimal" autoComplete="off" autoFocus={p.auto} />
+export const Num = (p: { id: string; value: string; onChange: (e: any) => void; rs?: boolean; auto?: boolean; placeholder?: string }) => {
+  const i = <input id={p.id} value={p.value} onChange={p.onChange} placeholder={p.placeholder} inputMode="decimal" autoComplete="off" autoFocus={p.auto} />
   return p.rs ? <div className="com"><span>R$</span>{i}</div> : i
 }

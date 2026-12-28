@@ -67,7 +67,7 @@ const OPERADOR: Passo[] = [
 ]
 
 const ATENDIMENTO: Passo[] = [
-  { t: 'Bem-vindo', x: 'Aqui você cadastra os fretes e acompanha os motoristas, da saída até a volta.', arte: <Itens i={[['painel', 'Acompanhar', true], ['rota', 'Serviços', true], ['volante', 'Motoristas', true]]} />,
+  { t: 'Bem-vindo', x: 'Aqui você cadastra os fretes e acompanha os motoristas, da saída até a volta.', arte: <Itens i={[['painel', 'Acompanhar', true], ['servico', 'Serviços', true], ['volante', 'Motoristas', true]]} />,
     l: [['O que você vê', 'Viagens, fretes, clientes, caminhões e motoristas.'], ['O que não aparece', 'Custos, lucro, pagamentos e acertos ficam com o administrador.']] },
   { t: 'Cadastre a viagem', x: 'Toque em Nova viagem e escolha caminhão, motorista e cidades. O app calcula os km.', arte: <Itens i={[['mais', 'Nova viagem', true], ['repetir', 'Repetir viagem']]} />,
     l: [['Frete', 'Informe o cliente e o valor, ou o peso e o valor por tonelada. Cliente novo? Digite o nome e inclua.'], ['Rota de sempre?', 'Abra uma viagem antiga e toque em Repetir viagem. Vem tudo preenchido.'], ['O motorista fica sabendo', 'Ele recebe um aviso assim que você salva.']] },

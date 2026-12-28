@@ -10,11 +10,11 @@ import selecionado from './icones3d/selecionado.webp'
 import { Icone } from './icones'
 
 /* Estilo dos ícones dos menus e dos botões de gasto, à escolha de cada pessoa. O padrão é o traço.
-   Cada estilo 3D é uma imagem com os 17 desenhos lado a lado, para fundo claro e para fundo escuro. */
+   Cada estilo 3D é uma imagem com os 18 desenhos lado a lado, para fundo claro e para fundo escuro. */
 export type Estilo = 'traco' | 'colorido' | 'materiais' | 'laranja' | 'grafite' | 'neutro'
 const FOLHA: Record<Exclude<Estilo, 'traco'>, [claro: string, escuro: string]> = { colorido: [colorido, colorido], materiais: [materiais, materiais], laranja: [laranja, laranja], grafite: [grafiteC, grafiteE], neutro: [neutroC, neutroE] }
 export const ESTILOS: [Estilo, string, linhaClara: number, linhaEscura: number][] = [['traco', 'Traço', 0, 0], ['colorido', 'Colorido', 0, 0], ['materiais', 'Materiais', 1, 1], ['laranja', 'Laranja', 2, 2], ['grafite', 'Grafite', 3, 4], ['neutro', 'Neutro', 5, 6]]
-export const ORDEM = ['painel', 'rota', 'simular', 'dinheiro', 'outros', 'acerto', 'data', 'clientes', 'viagem', 'volante', 'mecanica', 'combustivel', 'ajustes', 'recolhe', 'pedagio', 'pneus', 'abre']
+export const ORDEM = ['painel', 'rota', 'simular', 'dinheiro', 'outros', 'acerto', 'data', 'clientes', 'viagem', 'volante', 'mecanica', 'combustivel', 'ajustes', 'recolhe', 'pedagio', 'pneus', 'abre', 'servico']
 const AMOSTRAS = ['viagem', 'dinheiro', 'mecanica', 'combustivel']
 
 export const valido = (x: unknown): Estilo => ESTILOS.some(e => e[0] === x) ? x as Estilo : 'traco'
