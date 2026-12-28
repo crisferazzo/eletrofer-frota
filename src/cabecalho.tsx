@@ -22,6 +22,7 @@ function Eu() {
   return <><div className="eu"><b title={nome}>{nome.includes('@') ? nome.split('@')[0] : nome}</b><span>{s.papel === 'motorista' ? funcao(cad) : PAPEIS[s.papel]}</span></div><Sino />
     <button type="button" className="foto-menu" popoverTarget={id} aria-label="Abrir menu"><Avatar nome={nome} foto={s.foto} /></button>
     <div id={id} popover="auto" className="menu" onToggle={e => { if ((e as { newState?: string }).newState === 'closed') setCerteza(false) }}><div><b>{nome}</b><p className="suave p">{s.email}</p></div>
+      {s.papel === 'admin' && <button type="button" onClick={vai(() => ir('/auditoria'))}><Icone n="escudo" />Auditoria</button>}
       {s.papel === 'admin' && <button type="button" onClick={vai(() => ir('/ajustes'))}><Icone n="ajustes" />Ajustes</button>}
       {s.papel !== 'admin' && <button type="button" onClick={vai(() => setIcones(true))}><Icone n="painel" />Ícones</button>}
       <button type="button" onClick={vai(verGuia)}><Icone n="livro" />Como usar o app</button>

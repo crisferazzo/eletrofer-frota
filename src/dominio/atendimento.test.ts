@@ -11,5 +11,5 @@ it('separa quem roda, quem vai sair e quem está livre, do mais urgente para o m
 it('o atendimento recebe saída, chegada e atraso, sem nada de dinheiro', () => {
   const v = via({ status: 'em_andamento', data_saida: '2026-12-20' }), d = base({ viagens: [v], motoristas: [{ ...m('m1'), cnh_validade: '2026-12-30' }] }), ev = (tipo: 'viagem_iniciada' | 'viagem_concluida') => deEvento({ id: 1, tipo, ref: 'v1', motorista_id: 'm1', autor: null }, { ...d, viagens: [{ ...v, status: tipo === 'viagem_concluida' ? 'concluida' : v.status }] }, H)
   const xs = [...ev('viagem_iniciada'), ...ev('viagem_concluida'), ...doDia(d, H)].filter(a => a.para === 'atendimento')
-  expect(xs.map(a => a.chave.split(':')[0]).sort()).toEqual(['cnh', 'fim', 'inicio', 'prazo']); for (const a of xs) { expect(a.titulo + a.corpo).not.toMatch(/R\$|custo|prejuízo|compensou|limite|conta/i); expect(GRUPOS_AVISO.atendimento.map(g => g[0])).toContain(a.grupo) }
+  expect(xs.map(a => a.chave.split(':')[0]).sort()).toEqual(['cnh', 'fim', 'inicio', 'prazo', 'retorno']); for (const a of xs) { expect(a.titulo + a.corpo).not.toMatch(/R\$|custo|prejuízo|compensou|limite|conta/i); expect(GRUPOS_AVISO.atendimento.map(g => g[0])).toContain(a.grupo) }
 })

@@ -2,7 +2,24 @@ import type { Cabine, Carroceria } from './veiculo'
 export type Papel = 'admin' | 'atendimento' | 'motorista'
 export const PAPEIS: Record<Papel, string> = { admin: 'Administrador', atendimento: 'Atendimento', motorista: 'Motorista' }
 export type StatusViagem = 'planejada' | 'em_andamento' | 'concluida' | 'cancelada'
-export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'outros'
+export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'arla' | 'alimentacao' | 'estacionamento' | 'descarga' | 'triagem' | 'limpeza' | 'outros'
+/** Qual óleo foi trocado. */
+export type Oleo = 'motor' | 'caixa' | 'diferencial'
+/** De quanto em quanto troca (km no caminhão, horas na máquina) e a última troca anterior ao app. */
+export type PlanoOleo = Partial<Record<Oleo, { cada?: number | null; ultima?: number | null; em?: string | null }>>
+/** Uma troca registrada, sem valor. marca: km ou horímetro. */
+export interface TrocaOleo { id: string; caminhao_id?: string | null; maquina_id?: string | null; oleos: Oleo[]; data: string; marca: number | null }
+/** Tanque próprio da empresa. saldo_inicial e bomba_inicial: o que foi medido em saldo_em; só conta o que veio depois. */
+export interface Deposito { id: string; nome: string; produto: 's10' | 's500'; capacidade: number | null; minimo_litros: number; saldo_inicial: number | null; bomba_inicial: number | null; saldo_em: string | null; ativo: boolean }
+/** bomba: o número embaixo da bomba depois de abastecer. Não volta a zero. */
+export interface MovimentoDeposito { id: string; deposito_id: string; tipo: 'entrada' | 'saida' | 'ajuste'; em: string; litros: number; caminhao_id: string | null; maquina_id: string | null; obra_maquina_id?: string | null; motorista_id: string | null; viagem_id?: string | null; km: number | null; horimetro: number | null; tanque_cheio: boolean; bomba: number | null; foto: string | null; fornecedor?: string | null; nota?: string | null; obs?: string | null; criado_por?: string | null; criado_em?: string; pendente?: boolean }
+export interface CompraDiesel { movimento_id: string; valor: number; vencimento: string | null; pago_em: string | null }
+/** O que o atendimento sabe dos gastos: quantos e quando foi o último. */
+export interface GastosDaViagem { viagem_id: string; n: number; ultimo: string | null }
+/** Uma linha do registro de auditoria. */
+export interface Registro { id: number; em: string; quem: string | null; nome: string | null; papel: string | null; origem: string; tabela: string; operacao: 'incluiu' | 'alterou' | 'apagou' | 'entrou'; chave: string | null; antes: Record<string, unknown> | null; depois: Record<string, unknown> | null; n: number | null }
+export interface FiltroAuditoria { antes?: number; quem?: string; tabela?: string; de?: string; ate?: string }
+export interface Conferencia { ate: number; selo: string; total: number; quebra: number | null; soltos: number; desligadas: string[] }
 
 export interface Motorista { id: string; nome: string; telefone: string | null; cnh_categoria: string | null; cnh_validade: string | null; toxicologico_validade?: string | null; ativo: boolean
   /** Dirige caminhão, opera máquina ou os dois. Sem valor, só dirige. */
@@ -19,6 +36,7 @@ export interface Caminhao {
   cor?: string | null; carroceria?: Carroceria | null; cabine?: Cabine | null
   /** O que o motorista leu no marcador: litros naquele km. */
   medidor_km?: number | null; medidor_litros?: number | null; medidor_em?: string | null
+  oleo?: PlanoOleo
   tanque_litros?: number | null; revisao_cada_km?: number | null; revisao_ultima_km?: number | null
 }
 export interface CaminhaoCustos { caminhao_id: string; ipva_anual: number; seguro_anual: number; outros_anual: number; pneus_valor_jogo: number; pneus_vida_km: number; manutencao_km: number }
@@ -38,6 +56,9 @@ export interface Lancamento {
   pago_por: Pagador; vencimento: string | null
   /** pago_em: conta a prazo já paga. conferido: o administrador já olhou o que parecia estranho. */
   pago_em?: string | null; conferido?: boolean; criado_em?: string
+  oleos?: Oleo[] | null
+  /** Abastecimento no tanque da empresa, montado a partir do movimento (ver deposito.ts). Não existe na tabela de gastos. */
+  deposito_id?: string
   pendente?: boolean
 }
 export interface Prestador { id: string; nome: string; ativo: boolean }
@@ -55,7 +76,7 @@ export interface Cliente { id: string; nome: string; telefone: string | null; pr
 export const DOCUMENTOS = [['licenciamento', 'Licenciamento'], ['seguro', 'Seguro'], ['ipva', 'IPVA'], ['tacografo', 'Tacógrafo']] as const
 export type TipoDocumento = (typeof DOCUMENTOS)[number][0]
 export interface Documento { caminhao_id: string; tipo: TipoDocumento; validade: string }
-/** Acerto fechado: os valores do dia do fechamento. O motorista recebe sem frete e sem percentual. */
+/** Acerto fechado: os valores do dia do fechamento. Ao motorista só chega o saldo: com as parcelas, a comissão sairia por diferença. */
 export interface AcertoFechado {
   viagem_id: string; motorista_id: string; frete?: number; comissao_pct?: number; comissao: number; diarias: number; gastos: number; adiantado: number; recebido: number; saldo: number
   fechado_em: string; pago_em: string | null; forma_pagamento: FormaPagamento | null; respondido_em: string | null; concorda: boolean | null; motivo: string | null
@@ -73,6 +94,8 @@ export interface Frete {
   forma_pagamento: FormaPagamento | null; recebido_por: Pagador; visivel_motorista: boolean; ordem: number
   /** recebido: quanto já entrou na conta da empresa. Pode vir em partes. */
   cliente_id?: string | null; vencimento?: string | null; recebido?: number; recebido_em?: string | null
+  /** Comissão combinada neste frete. Nula: vale a do cadastro do motorista. Só o administrador recebe. */
+  comissao_pct?: number | null
 }
 /** O frete como o motorista recebe: tudo que é dinheiro vem nulo até o administrador liberar. */
 export type Carga = Pick<Frete, 'id' | 'viagem_id' | 'trecho' | 'peso_t' | 'valor_t' | 'forma_pagamento'> & { valor: number | null; vale_pedagio: number | null }
@@ -83,7 +106,7 @@ export interface Adiantamento { id: string; viagem_id: string; data: string; val
 export interface Aviso { id: string; chave?: string; titulo: string; corpo: string; link: string; criado_em: string; lido_em: string | null }
 
 /** Máquina pesada. horimetro: horas de motor ligado. consumo_lh: litros por hora. */
-export interface Maquina { id: string; tipo: string; modelo: string; identificacao: string | null; ano: number | null; horimetro: number; consumo_lh: number | null; ativo: boolean; /** Só o nome, à espera dos detalhes. */ rascunho?: boolean }
+export interface Maquina { id: string; tipo: string; modelo: string; identificacao: string | null; ano: number | null; horimetro: number; consumo_lh: number | null; ativo: boolean; oleo?: PlanoOleo; /** Só o nome, à espera dos detalhes. */ rascunho?: boolean }
 /** Frete ou obra que alguém começou a preencher. dados é o que estava nos campos. */
 export interface Rascunho { id: string; tipo: 'frete' | 'obra'; dados: any; atualizado_em: string }
 export interface MaquinaValores { maquina_id: string; valor_hora: number }
@@ -100,9 +123,10 @@ export interface ObraItem { id: string; obra_id: string; maquina_id: string; mot
 export interface ObraValores { valor_hora: number; minimo_horas: number; transporte: number; diesel_cliente: boolean; cobra_espera: boolean }
 /** Um dia de trabalho. final nulo: o dia ainda está aberto. */
 export interface HorasMaquina { id: string; obra_maquina_id: string; motorista_id: string; data: string; inicial: number; final: number | null; parada_horas: number; parada_motivo: string | null; obs: string | null; foto_inicial: string | null; foto_final: string | null; /** Já cobrado: não muda mais. */ medicao_id?: string | null; pendente?: boolean }
-export interface GastoObra { id: string; obra_maquina_id: string; motorista_id: string | null; tipo: Exclude<TipoLancamento, 'pedagio'>; data: string; valor: number; litros: number | null; horimetro: number | null; descricao: string | null; comprovante: string | null; pago_por: Pagador; criado_em?: string; pendente?: boolean }
+export interface GastoObra { id: string; obra_maquina_id: string; motorista_id: string | null; tipo: Exclude<TipoLancamento, 'pedagio'>; data: string; valor: number; litros: number | null; horimetro: number | null; descricao: string | null; comprovante: string | null; pago_por: Pagador; criado_em?: string; oleos?: Oleo[] | null; deposito_id?: string; pendente?: boolean }
 
 export interface Dados {
+  depositos: Deposito[]; movimentos: MovimentoDeposito[]; compras: CompraDiesel[]; trocas: TrocaOleo[]; gastosDe: GastosDaViagem[]
   maquinas: Maquina[]; maquinaValores: MaquinaValores[]; obras: Obra[]; obraItens: ObraItem[]; obraHoras: HorasMaquina[]; obraGastos: GastoObra[]; maquinaCustos: MaquinaCustos[]; medicoes: Medicao[]; obraAssinaturas: Assinatura[]; rascunhos: Rascunho[]
   motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]
   atribuicoes: Atribuicao[]; viagens: Viagem[]; fretes: Frete[]; cargas: Carga[]; adiantamentos: Adiantamento[]; lancamentos: Lancamento[]; acessos: Acesso[]; prestadores: Prestador[]; servicos: Servico[]; oficina: FeitoOficina[]; parametros: Parametros

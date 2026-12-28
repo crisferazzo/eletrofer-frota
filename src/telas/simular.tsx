@@ -15,6 +15,7 @@ import { Formas, nomeForma } from './acerto'
 import { TipoCarga } from './carga'
 import { Escolha, ordena, type Item } from './oficina'
 import { JanelaRota } from './rotas'
+import { SimularObra } from './simular-obra'
 import { BotaoRota, CamposKm, FormViagem, TabelaCusto, camposDaRota, nomeDe, type RotaFeita } from './viagens'
 
 type Paga = 'incluso' | 'cliente'
@@ -24,7 +25,12 @@ function daUltima(d: Dados, caminhao: string) {
   return { v, campos: { caminhao, origem: v?.origem ?? '', destino: v?.destino ?? '', carga: v?.carga ?? '', km: escreve(v?.km_previsto), vazio: escreve(v?.km_vazio), dias: escreve(v?.dias_previstos ?? 1), pedagio: escreve(v?.pedagio_previsto), frete: fs.length ? escreve(fs.reduce((s, f) => s + f.valor, 0)) : '', antt: 'geral' }, cliente: d.clientes.find(c => c.id === fs[0]?.cliente_id) ?? null }
 }
 
+/** Frete ou hora-máquina: os dois serviços da empresa. */
 export function Simulador() {
+  const [t, setT] = useState<'frete' | 'obra'>('frete')
+  return <><div style={{ maxWidth: 360 }}><Seg<'frete' | 'obra'> rotulo="O que simular" v={t} muda={setT} itens={[['frete', 'Frete'], ['obra', 'Hora-máquina']]} /></div>{t === 'frete' ? <SimularFrete /> : <><h1>Simular hora-máquina</h1><SimularObra /></>}</>
+}
+function SimularFrete() {
   const { d } = useApp(), h = hoje(), largo = useLargo(), [ini] = useState(() => daUltima(d, (d.viagens.filter(v => v.status !== 'cancelada').sort((a, b) => b.data_saida.localeCompare(a.data_saida)).find(v => d.caminhoes.some(c => c.id === v.caminhao_id && c.ativo))?.caminhao_id) ?? d.caminhoes.find(c => c.ativo)?.id ?? ''))
   const f = useForm(ini.campos), [cliente, setCliente] = useState<Item | null>(ini.cliente), [de, setDe] = useState(ini.v), [paga, setPaga] = useState<Paga>('incluso'), [tela, setTela] = useState<'criar' | 'proposta' | 'rota' | null>(null), [feita, setFeita] = useState<RotaFeita | null>(null), chave = `${f.v.caminhao}|${f.v.origem.trim()}|${f.v.destino.trim()}`
   const rotas = useMemo(() => precosPorRota(d, h), [d, h]), c = d.caminhoes.find(x => x.id === f.v.caminhao)
@@ -55,7 +61,7 @@ export function Simulador() {
     {tela === 'proposta' && <PropostaJ p={{ cliente, origem: f.v.origem, destino: f.v.destino, carga: f.v.carga, dias: z('dias'), frete, vale }} aviso={abaixo ? `O valor está ${rs2(minimoLegal - frete)} abaixo do piso da ANTT.` : r.lucro < 0 ? `Com este valor, a viagem dá prejuízo de ${rs(-r.lucro)}.` : ''} fechar={() => setTela(null)} />}</>
 }
 
-function PropostaJ({ p, aviso, fechar }: { p: { cliente: Item | null; origem: string; destino: string; carga: string; dias: number; frete: number; vale: number }; aviso: string; fechar(): void }) {
+export function PropostaJ({ p, aviso, fechar }: { p: { cliente: Item | null; origem: string; destino: string; carga: string; dias: number; frete: number; vale: number }; aviso: string; fechar(): void }) {
   const { d } = useApp(), cad = d.clientes.find(c => c.id === p.cliente?.id), f = useForm({ saida: '', validade: '7', prazo: escreve(cad?.prazo_dias), forma: '', obs: '' }), [mao, setMao] = useState<string | null>(null), [feito, setFeito] = useState(''), [erro, setErro] = useState('')
   const pr = ler(f.v.prazo), auto = textoProposta({ ...p, cliente: p.cliente?.nome ?? '', saida: f.v.saida, prazo: pr >= 0 ? Math.round(pr) : null, forma: nomeForma((f.v.forma || null) as FormaPagamento | null) ?? '', validade: Math.max(1, Math.round(ler(f.v.validade)) || 7), obs: f.v.obs, pedagioIncluso: !p.vale, de: 'Eletrofer' }, hoje()), t = mao ?? auto
   return <Janela titulo="Proposta de frete" fechar={fechar}>{aviso && <p className="nota forte">{aviso}</p>}

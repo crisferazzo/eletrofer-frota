@@ -34,7 +34,7 @@ async function celular(n: number) {
 type Cel = Awaited<ReturnType<typeof celular>>
 const cels: Cel[] = []
 /** Processa a fila e devolve o que cada celular mostrou. */
-async function processar(dia = false, resposta = 201) {
+async function processar(dia: 'dia' | 'tarde' | null = null, resposta = 201) {
   const vistos: Record<number, any[]> = {}, cabs: Headers[] = []
   const buscar = (async (url: string, o: RequestInit) => { const i = cels.findIndex(c => c.endpoint === url); cabs.push(new Headers(o.headers)); (vistos[i] ??= []).push(await cels[i].abrir(o.body as Uint8Array<ArrayBuffer>)); return new Response(null, { status: resposta }) }) as unknown as typeof fetch
   const r = await rodar(rpc, segredo, dia, 'https://exemplo.com/', Date.now(), buscar)
@@ -73,8 +73,8 @@ it('separa celular desligado de serviço fora do ar', async () => {
 })
 
 it('sem a senha não lê nem envia nada', async () => {
-  expect(await rodar(rpc, null, false, 'https://e.com')).toBeNull()
-  expect(await rodar(rpc, 'errada', true, 'https://e.com')).toBeNull()
+  expect(await rodar(rpc, null, null, 'https://e.com')).toBeNull()
+  expect(await rodar(rpc, 'errada', 'dia', 'https://e.com')).toBeNull()
 })
 it('quem usa o app não alcança a caixa, os celulares nem as chaves', async () => {
   for (const t of ['eventos', 'avisos', 'aparelhos', 'avisos_config']) { await expect(como(A, `select * from ${t}`), t).rejects.toThrow(); await expect(como(ADM, `select * from ${t}`), t).rejects.toThrow(); await expect(como(null, `select * from ${t}`), t).rejects.toThrow() }
@@ -134,11 +134,11 @@ it('gasto de oficina avisa os administradores e nunca é perdido por causa do av
 })
 it('serviço fora do ar tenta de novo; celular desinstalado sai da lista', async () => {
   await como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,data) values ('${CA}','${MA}','pneus',100,'${hoje}')`)
-  expect((await processar(false, 503)).r!.falhas).toBe(1)
+  expect((await processar(null, 503)).r!.falhas).toBe(1)
   expect((await processar()).vistos[0]).toHaveLength(1)
   expect((await processar()).vistos).toEqual({})
   await como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,data) values ('${CA}','${MA}','pneus',101,'${hoje}')`)
-  await processar(false, 410)
+  await processar(null, 410)
   expect((await db.query(`select 1 from aparelhos where endpoint='${cels[0].endpoint}'`)).rows).toHaveLength(0)
   await registrar(ADM, cels[0]); await processar()
 })
@@ -164,10 +164,10 @@ it('grupo silenciado fica na lista do app sem tocar o celular', async () => {
 })
 it('avisos do dia chegam juntos e não se repetem', async () => {
   await db.exec(`update motoristas set cnh_validade = '${hoje}'::date + 5; insert into lancamentos (caminhao_id,motorista_id,tipo,valor,data,pago_por,vencimento) values ('${CA}','${MA}','pneus',1200,'${hoje}','empresa','${hoje}'::date + 2); update eventos set feito_em = now()`)
-  const x = (await processar(true)).vistos
+  const x = (await processar('dia')).vistos
   expect(x[0]).toHaveLength(1); expect(x[0][0]).toMatchObject({ titulo: '3 notificações da frota', link: '/?avisos=1' }); expect(x[0][0].corpo).toContain('Conta vence em 2 dias')
   expect(x[2][0].titulo).toBe('Sua CNH vence em 5 dias')
-  expect((await processar(true)).vistos).toEqual({})
+  expect((await processar('dia')).vistos).toEqual({})
 })
 it('o celular que troca de dono para de receber os avisos do anterior', async () => {
   await registrar(A, cels[0]); await processar()

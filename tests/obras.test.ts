@@ -60,13 +60,13 @@ it('gastos: só na máquina dele, com a hora do servidor; atendimento não vê',
   await expect(gasto(OP, P1, D3, ',comprovante', `,'${P2}/x.jpg'`)).rejects.toThrow()
   await db.exec(`update obra_gastos set criado_em = now() - interval '25 hours'`); await como(OP, 'delete from obra_gastos'); expect(await como(ADM, 'select * from obra_gastos')).toHaveLength(1)
 })
-it('máquina com registros não sai nem é trocada; obra com horas não é cancelada; terminada, só o admin muda', async () => {
+it('máquina com registros não sai nem é trocada; obra com horas não é cancelada; terminada, o operador não mexe', async () => {
   await expect(salva(ADM, obra(), [it1({ id: I2, maquina_id: Q2 })])).rejects.toThrow('não pode sair'); await expect(salva(ADM, obra(), [it1({ maquina_id: Q2 })])).rejects.toThrow('já tem horas')
   await expect(salva(ADM, obra({ status: 'cancelada' }))).rejects.toThrow('Conclua'); await salva(ADM, obra(), [it1(), it1({ id: I2, maquina_id: Q2 })]); expect(await como(ADM, 'select status::text s from obras')).toEqual([{ s: 'em_andamento' }])
   await expect(salva(ADM, obra({ status: 'concluida' }))).rejects.toThrow('falta a assinatura com selfie do cliente em 1 dia')
   await db.exec(`insert into storage.objects (bucket_id,name) values ('comprovantes','${P1}/selfie-1.jpg')`); const hs = await como(ADM, 'select id, inicial, final from obra_horas'); await como(OP, `select assinar_dias('${JSON.stringify(hs)}','M10 20L30 40L50 60','${P1}/selfie-1.jpg')`)
   await salva(ADM, obra({ status: 'concluida' })); expect(await como(ADM, 'select encerrada_em is not null e, (select count(*)::int from obra_maquinas) n from obras')).toEqual([{ e: true, n: 1 }])
-  await expect(salva(AT, obra({ status: 'em_andamento' }))).rejects.toThrow('já terminou'); await expect(comeca(OP, D2, 1010)).rejects.toThrow('terminou'); await expect(gasto(OP, P1, D3)).rejects.toThrow()
+  await salva(AT, obra({ status: 'concluida', nome: 'Corrigida' })); await expect(comeca(OP, D2, 1010)).rejects.toThrow('terminou'); await expect(gasto(OP, P1, D3)).rejects.toThrow()
 })
 it('cadastro antigo continua motorista; ninguém fica sem função', async () => {
   expect(await como(ADM, `insert into motoristas (nome) values ('Antigo') returning dirige, opera`)).toEqual([{ dirige: true, opera: false }]); await expect(como(ADM, `update motoristas set dirige = false where nome = 'Antigo'`)).rejects.toThrow()

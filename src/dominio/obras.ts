@@ -41,7 +41,7 @@ export function maquinaDe(d: Pick<Dados, 'obras' | 'obraItens' | 'maquinas'>, pe
   return d.maquinas.find(m => m.id === xs[0]?.i.maquina_id)
 }
 /** Registros que ainda estão só neste aparelho. */
-export const naFila = (d: Pick<Dados, 'lancamentos' | 'obraHoras' | 'obraGastos'>) => [...d.lancamentos, ...d.obraHoras, ...d.obraGastos].filter(x => x.pendente).length
+export const naFila = (d: Pick<Dados, 'lancamentos' | 'obraHoras' | 'obraGastos' | 'movimentos'>) => [...d.lancamentos.filter(l => !l.deposito_id), ...d.obraHoras, ...d.obraGastos.filter(g => !g.deposito_id), ...d.movimentos].filter(x => x.pendente).length
 /** O que a pessoa faz na empresa. Cadastro antigo, sem a informação, é de motorista. */
 export const funcao = (m?: { dirige?: boolean; opera?: boolean } | null) => m?.opera ? m.dirige === false ? 'Operador' : 'Motorista e operador' : 'Motorista'
 

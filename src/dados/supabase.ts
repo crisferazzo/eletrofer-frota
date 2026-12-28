@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Dados, Sessao, Pessoa } from '../dominio/tipos'
+import { comDeposito } from '../dominio/deposito'
 import { hoje, vazio, type Api } from './api'
 import { assinar, estadoPush, pedirPermissao, prepararSemSinal, querAvisos, soltar } from './aparelho'
 import { aplicar, guardar, listar, remover, type Acao, type Item } from './fila'
@@ -21,6 +22,7 @@ const traduz = (m: string) => /duplicate key.*placa/.test(m) ? 'Já existe um ca
   : /duplicate key.*obra_maquinas/.test(m) ? 'A mesma máquina aparece duas vezes nesta obra.'
   : /duplicate key.*obra_dia_aberto/.test(m) ? 'Esta máquina já tem um dia aberto nesta obra.'
   : /duplicate key.*acessos/.test(m) ? 'Esse e-mail já está em uso por outro cadastro.'
+  : /duplicate key.*deposito_nome/.test(m) ? 'Já existe um depósito com esse nome.'
   : /duplicate key.*(prestador|servico|cliente)_nome/.test(m) ? 'Já existe um cadastro com esse nome.'
   : /row-level security/.test(m) ? 'Você não tem permissão para isso.'
   : /Token has expired or is invalid/.test(m) ? 'Código incorreto ou vencido. Peça um novo.'
@@ -54,7 +56,7 @@ async function enviar(a: Acao): Promise<string> {
   if (!navigator.onLine) return 'depois'
   try {
     if (a.tipo === 'lancar') {
-      const { pendente: _, ...l } = a.l
+      const { pendente: _, deposito_id: _d, ...l } = a.l
       l.comprovante = await sobeFoto(l.comprovante, a.foto); if (l.comprovante === 'depois') return 'depois'
       if (a.oficina) {
         const o = a.oficina, x = await sb.rpc('resolver_oficina', { p_prestador: o.prestador.id, p_prestador_nome: o.prestador.nome, p_servico: o.servico.id, p_servico_nome: o.servico.nome })
@@ -81,8 +83,12 @@ async function enviar(a: Acao): Promise<string> {
       if (!f) return 'A selfie não foi aceita. Colha a assinatura de novo.'
       return classifica(await sb.rpc('assinar_dias', { p_dias: a.as.map(y => ({ id: y.dia_id, inicial: y.inicial, final: y.final })), p_traco: x.traco, p_selfie: f, p_em: x.assinado_em }))
     }
+    if (a.tipo === 'abastecer') {
+      const f = await sobeFoto(a.m.foto, a.foto); if (f === 'depois') return f
+      return classifica(await sb.rpc('abastecer_deposito', { p: { ...a.m, foto: f } }))
+    }
     if (a.tipo === 'gasto_obra') {
-      const { pendente: _, ...g } = a.g; g.comprovante = await sobeFoto(g.comprovante, a.foto); if (g.comprovante === 'depois') return 'depois'
+      const { pendente: _, deposito_id: _d, ...g } = a.g; g.comprovante = await sobeFoto(g.comprovante, a.foto); if (g.comprovante === 'depois') return 'depois'
       return classifica(await sb.from('obra_gastos').insert(g))
     }
     return classifica(await sb.rpc(a.tipo + '_viagem', { p_id: a.viagem, p_km: a.km, p_data: a.data }))
@@ -114,11 +120,12 @@ async function lerObras(d: Dados, papel: string) {
 const eu = () => ler<Sessao>(QUEM)!.userId
 /** O atendimento não recebe custos, gastos, recebimentos nem acertos. Nada fica guardado no aparelho. */
 async function carregarAtendimento(d: Dados, desde: string): Promise<Dados> {
-  const [m, c, a, v, cl, ro, fr, dz, av] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('clientes', 'id'),
+  const [dc, pr, se, po, of, tr, ga, ac, de, mo, m, c, a, v, cl, ro, fr, dz, av] = await Promise.all([tudo('documentos', 'caminhao_id'), tudo('prestadores', 'id'), tudo('servicos', 'id'), sb.rpc('postos_da_frota'), sb.rpc('historico_oficina'), sb.rpc('trocas_de_oleo'), sb.rpc('atendimento_gastos'), sb.rpc('acessos_dos_motoristas'), tudo('depositos', 'id'), tudo('deposito_movimentos', 'em'),
+    tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('clientes', 'id'),
     sb.from('viagem_rotas').select('viagem_id,nome,km,minutos,tem_pedagio,linha,postos,viagens!inner(status)').in('viagens.status', ['planejada', 'em_andamento']), sb.rpc('atendimento_fretes'), sb.rpc('preco_diesel'), sb.rpc('meus_avisos')])
   if (fr.error) throw new Error(traduz(fr.error.message))
   await lerObras(d, 'atendimento')
-  Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, clientes: cl, fretes: fr.data, rotas: (ro.data ?? []).map(({ viagens: _, ...r }) => r) })
+  Object.assign(d, { documentos: dc, prestadores: pr, servicos: se, postos: po.data ?? [], oficina: of.data ?? [], trocas: tr.data ?? [], gastosDe: ga.data ?? [], acessos: ac.data ?? [], depositos: de, movimentos: mo, motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, clientes: cl, fretes: fr.data, rotas: (ro.data ?? []).map(({ viagens: _, ...r }) => r) })
   if (dz.data) d.parametros.preco_diesel = Number(dz.data)
   if (av.data) Object.assign(d, { avisos: av.data.avisos, avisosOff: av.data.off ?? [], chavePush: av.data.chave, guiaVisto: av.data.guia !== false })
   return d
@@ -166,16 +173,16 @@ export const api: Api = {
       const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)
       const adm = s.papel === 'admin'
       if (s.papel === 'atendimento') return await carregarAtendimento(d, desde)
-      const [m, c, a, v, l, pr, se, ad, of, av, ro, po] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), tudo('adiantamentos', 'id'), sb.rpc('historico_oficina'), sb.rpc('meus_avisos'), sb.from('viagem_rotas').select('viagem_id,nome,km,minutos,tem_pedagio,linha,postos,viagens!inner(status)').in('viagens.status', ['planejada', 'em_andamento']), sb.rpc('postos_da_frota')])
+      const [mo, de, m, c, a, v, l, pr, se, ad, of, av, ro, po] = await Promise.all([tudo('deposito_movimentos', 'em'), adm ? tudo('depositos', 'id') : sb.rpc('meus_depositos').then(x => x.data ?? []), tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), tudo('adiantamentos', 'id'), sb.rpc('historico_oficina'), sb.rpc('meus_avisos'), sb.from('viagem_rotas').select('viagem_id,nome,km,minutos,tem_pedagio,linha,postos,viagens!inner(status)').in('viagens.status', ['planejada', 'em_andamento']), sb.rpc('postos_da_frota')])
       if (of.error) throw new Error(traduz(of.error.message))
-      Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l, prestadores: pr, servicos: se, adiantamentos: ad, oficina: of.data })
+      Object.assign(d, { movimentos: mo, depositos: de, motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l, prestadores: pr, servicos: se, adiantamentos: ad, oficina: of.data })
       if (av.data) Object.assign(d, { avisos: av.data.avisos, avisosOff: av.data.off ?? [], chavePush: av.data.chave, guiaVisto: av.data.guia !== false }) // sem os avisos, o resto do app funciona igual
       d.postos = po.data ?? []
       d.rotas = (ro.data ?? []).map(({ viagens: _, ...r }) => r) // sem o mapa, o resto do app funciona igual
       const obras = lerObras(d, s.papel); obras.catch(() => { /* tratado no await abaixo */ })
       if (adm) {
-        const [cl, dc, at, mc, cc, fi, f, ac, p] = await Promise.all([tudo('clientes', 'id'), tudo('documentos', 'caminhao_id'), tudo('acertos', 'viagem_id'), tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
-        Object.assign(d, { clientes: cl, documentos: dc, acertos: at, motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
+        const [co, tr, cl, dc, at, mc, cc, fi, f, ac, p] = await Promise.all([tudo('deposito_compras', 'movimento_id'), sb.rpc('trocas_de_oleo'), tudo('clientes', 'id'), tudo('documentos', 'caminhao_id'), tudo('acertos', 'viagem_id'), tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
+        Object.assign(d, { compras: co, trocas: tr.data ?? [], clientes: cl, documentos: dc, acertos: at, motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
       } else {
         const [{ data }, cg, ma] = await Promise.all([sb.rpc('preco_diesel'), sb.rpc('minhas_cargas'), sb.rpc('meus_acertos')])
         if (cg.error) throw new Error(traduz(cg.error.message))
@@ -185,23 +192,24 @@ export const api: Api = {
       }
       await obras
       if (!adm) gravar(CACHE, d) // dados sigilosos do administrador não ficam no aparelho
-      return aplicar(d, fila)
+      return comDeposito(aplicar(d, fila), !adm)
     } catch (e) {
       const c = ler<Dados>(CACHE)
-      if (c) return aplicar({ ...vazio(), ...c }, fila) // cópia de uma versão anterior pode não ter as listas novas
+      if (c) return comDeposito(aplicar({ ...vazio(), ...c }, fila), true) // cópia de uma versão anterior pode não ter as listas novas
       throw e
     }
   },
   async equipe() { const { data } = await sb.rpc('equipe'); return (data ?? []).map((p: Pessoa) => ({ ...p, foto: p.foto?.startsWith('https://lh3.googleusercontent.com/') ? p.foto : null })) },
   async salvarMotorista(m, c, email, entra) {
     await ok(sb.from('motoristas').upsert(m))
+    if (!c) return ok(sb.rpc('acesso_do_motorista', { p_motorista: m.id, p_email: email, p_ativo: entra }))
     await ok(sb.from('motorista_custos').upsert(c))
     const { data: atual } = await sb.from('acessos').select('email').eq('motorista_id', m.id).maybeSingle()
     if (!email) { if (atual) await ok(sb.from('acessos').delete().eq('motorista_id', m.id)) }
     else if (!atual) await ok(sb.from('acessos').insert({ email, papel: 'motorista', motorista_id: m.id, ativo: entra }))
     else await ok(sb.from('acessos').update(atual.email === email ? { ativo: entra } : { email, ativo: entra, user_id: null }).eq('motorista_id', m.id))
   },
-  async salvarMaquina(m, valor_hora, reserva_hora) { await ok(sb.from('maquinas').upsert(m)); await ok(sb.from('maquina_valores').upsert({ maquina_id: m.id, valor_hora })); await ok(sb.from('maquina_custos').upsert({ maquina_id: m.id, reserva_hora })) },
+  async salvarMaquina(m, valor_hora, reserva_hora) { await ok(sb.from('maquinas').upsert(m)); await ok(sb.from('maquina_valores').upsert({ maquina_id: m.id, valor_hora })); if (reserva_hora != null) await ok(sb.from('maquina_custos').upsert({ maquina_id: m.id, reserva_hora })) },
   salvarObra: ({ numero: _, ...o }, itens) => ok(sb.rpc('salvar_obra', { p_obra: o, p_itens: itens })),
   salvarDia: ({ pendente: _, medicao_id: _m, ...h }) => ok(sb.from('obra_horas').upsert(h)),
   excluirDia: id => ok(sb.from('obra_horas').delete().eq('id', id)),
@@ -217,8 +225,9 @@ export const api: Api = {
     if (!data.length) throw new Error('Só dá para apagar nas primeiras 24 horas. Fale com o administrador.')
   },
   async salvarCaminhao(c, k, f, docs) {
-    await ok(sb.from('caminhoes').upsert(c)); await ok(sb.from('caminhao_custos').upsert(k))
-    await ok(f ? sb.from('financiamentos').upsert(f) : sb.from('financiamentos').delete().eq('caminhao_id', c.id))
+    await ok(sb.from('caminhoes').upsert(c))
+    if (k) await ok(sb.from('caminhao_custos').upsert(k))
+    if (k) await ok(f ? sb.from('financiamentos').upsert(f) : sb.from('financiamentos').delete().eq('caminhao_id', c.id))
     if (docs.length) await ok(sb.from('documentos').upsert(docs))
     const sobra = sb.from('documentos').delete().eq('caminhao_id', c.id)
     await ok(docs.length ? sobra.not('tipo', 'in', `(${docs.map(x => x.tipo).join(',')})`) : sobra)
@@ -232,12 +241,22 @@ export const api: Api = {
     }
     await ok(sb.from('viagens').upsert(v))
     // recebido fica de fora: esta tela pode ter sido aberta antes de alguém registrar o pagamento
-    if (fretes.length) await ok(sb.from('viagem_fretes').upsert(fretes.map(({ recebido: _r, recebido_em: _e, ...f }) => f)))
+    if (fretes.length) await ok(sb.from('viagem_fretes').upsert(fretes.map(({ comissao_pct = null, recebido: _r, recebido_em: _e, ...f }) => ({ ...f, comissao_pct }))))
     const sobra = sb.from('viagem_fretes').delete().eq('viagem_id', v.id)
     await ok(fretes.length ? sobra.not('id', 'in', `(${fretes.map(f => f.id).join(',')})`) : sobra)
     if (rota) await api.escolherRota(rota) // por último: mudar o trajeto apaga a rota antiga
   },
   mostrarFrete: (id, visivel_motorista) => ok(sb.from('viagem_fretes').update({ visivel_motorista }).eq('id', id)),
+  salvarOleo: (tipo, id, oleo) => ok(sb.from(tipo === 'caminhao' ? 'caminhoes' : 'maquinas').update({ oleo }).eq('id', id)),
+  salvarDeposito: x => ok(sb.from('depositos').upsert(x)),
+  abastecerDeposito: (m, foto) => agir({ tipo: 'abastecer', id: m.id, user: eu(), m, foto }),
+  async receberDiesel(m, compra) { await ok(sb.rpc('receber_diesel', { p: m })); if (compra) await ok(sb.from('deposito_compras').upsert(compra)) },
+  salvarMovimento: ({ pendente: _, criado_em: _c, criado_por: _p, ...m }) => ok(sb.from('deposito_movimentos').upsert(m)),
+  excluirMovimento: id => ok(sb.from('deposito_movimentos').delete().eq('id', id)),
+  salvarCompra: c => ok(sb.from('deposito_compras').upsert(c)),
+  async auditoria(f) { const { data, error } = await sb.rpc('auditoria_ler', { p_antes: f.antes, p_quem: f.quem || undefined, p_tabela: f.tabela || undefined, p_de: f.de || undefined, p_ate: f.ate || undefined }); if (error) throw new Error(traduz(error.message)); return data },
+  async conferirAuditoria(p_de) { const { data, error } = await sb.rpc('auditoria_conferir', { p_de }); if (error) throw new Error(traduz(error.message)); return data },
+  async seloAuditoria(n) { const { data, error } = await sb.rpc('auditoria_selo', n == null ? {} : { p_n: n }); if (error) throw new Error(traduz(error.message)); return data },
   salvarAdiantamento: a => ok(sb.from('adiantamentos').upsert(a)),
   excluirAdiantamento: id => ok(sb.from('adiantamentos').delete().eq('id', id)),
   salvarCliente: c => ok(sb.from('clientes').upsert({ id: c.id, nome: c.nome, telefone: c.telefone, prazo_dias: c.prazo_dias, ativo: c.ativo, documento: c.documento ?? null, endereco: c.endereco ?? null })),
@@ -247,13 +266,13 @@ export const api: Api = {
   salvarRascunho: ({ id, tipo, dados }) => ok(sb.from('rascunhos').upsert({ id, tipo, dados })),
   excluirRascunho: id => ok(sb.from('rascunhos').delete().eq('id', id)),
   receberFrete: (id, recebido, recebido_em) => ok(sb.from('viagem_fretes').update({ recebido, recebido_em }).eq('id', id)),
-  pagarConta: (id, pago_em) => ok(sb.from('lancamentos').update({ pago_em }).eq('id', id)),
+  pagarConta: (id, pago_em) => id.startsWith('compra:') ? ok(sb.from('deposito_compras').update({ pago_em }).eq('movimento_id', id.slice(7))) : ok(sb.from('lancamentos').update({ pago_em }).eq('id', id)),
   conferirGasto: id => ok(sb.from('lancamentos').update({ conferido: true }).eq('id', id)),
   async corrigirLancamento(l) {
     const i = (await listar(eu())).find(x => x.id === l.id)
     if (i?.tipo === 'lancar') { const { pendente: _, ...n } = l; return void await guardar({ ...i, l: n, erro: undefined }) } // ainda não subiu: troca na fila
     if (!navigator.onLine) throw new Error('Este gasto já foi enviado. Para corrigir, é preciso ter internet.')
-    await ok(sb.rpc('corrigir_lancamento', { p_id: l.id, p_data: l.data, p_valor: l.valor, p_litros: l.litros, p_km: l.km, p_tanque_cheio: l.tanque_cheio, p_descricao: l.descricao, p_pago_por: l.pago_por, p_vencimento: l.vencimento }))
+    await ok(sb.rpc('corrigir_lancamento', { p_id: l.id, p_data: l.data, p_valor: l.valor, p_litros: l.litros, p_km: l.km, p_tanque_cheio: l.tanque_cheio, p_descricao: l.descricao, p_pago_por: l.pago_por, p_vencimento: l.vencimento, p_oleos: l.tipo === 'mecanica' ? l.oleos ?? [] : null }))
   },
   fecharAcerto: ({ respondido_em: _r, concorda: _c, motivo: _m, ...a }) => ok(sb.from('acertos').insert(a)),
   reabrirAcerto: v => ok(sb.from('acertos').delete().eq('viagem_id', v)),

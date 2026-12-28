@@ -45,8 +45,8 @@ it('recebe no máximo o valor; reabre só a última e sem recebimento', async ()
   await como(ADM, `update medicoes set recebido = 0, recebido_em = null where id = '${M2}'`); await expect(como(AT, `select reabrir_medicao('${M2}')`)).rejects.toThrow('Sem acesso'); await como(ADM, `select reabrir_medicao('${M2}')`)
   expect(await como(ADM, `select medicao_id from obra_horas where id = '${D2}'`)).toEqual([{ medicao_id: null }]); await como(ADM, `update obra_horas set final = 115 where id = '${D2}'`)
 })
-it('o cliente assina os dias fechados, inclusive os já medidos; só o operador do dia colhe', async () => {
-  await expect(assina(MOT, [[D1, 100, 108]])).rejects.toThrow('não encontrado'); await expect(assina(AT, [[D1, 100, 108]])).rejects.toThrow('não encontrado'); await expect(como(OP, `insert into obra_assinaturas (dia_id,nome,traco,inicial,final,selfie) values ('${D1}','Fulano','${T}',1,2,'x')`)).rejects.toThrow()
+it('o cliente assina os dias fechados, inclusive os já medidos; só o operador do dia ou o escritório colhe', async () => {
+  await expect(assina(MOT, [[D1, 100, 108]])).rejects.toThrow('não encontrado'); await expect(como(OP, `insert into obra_assinaturas (dia_id,nome,traco,inicial,final,selfie) values ('${D1}','Fulano','${T}',1,2,'x')`)).rejects.toThrow()
   await expect(assina(OP, [])).rejects.toThrow('Confira'); await expect(assina(OP, [[D3, 115, null]])).rejects.toThrow('Encerre'); await expect(assina(OP, [[D1, 100, 109]])).rejects.toThrow('mudaram'); await expect(assina(OP, [[D1, 100, 108]], 'M1 1<script>xxxx')).rejects.toThrow()
   for (const f of ['', P1 + '/selfie-9.jpg', P1 + '/a.jpg', P2 + '/selfie-1.jpg']) await expect(assina(OP, [[D1, 100, 108]], T, f)).rejects.toThrow('Falta a selfie')
   // um dia recusado desfaz todos

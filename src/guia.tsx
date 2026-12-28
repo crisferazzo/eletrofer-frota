@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { TabelaAcerto } from './telas/acerto'
+import { ValorAcerto } from './telas/acerto'
 import { TIPOS } from './telas/gasto'
 import type { Papel } from './dominio/tipos'
 import { Icone, Selo, rs } from './ui'
@@ -19,6 +19,8 @@ const ADMIN: Passo[] = [
     l: [['Calcular rota', 'Compara os caminhos para o seu caminhão, somando diesel e pedágio. O motorista recebe a rota no mapa.'], ['Mais de um frete', 'A mesma viagem pode levar cargas de clientes diferentes.'], ['Repetir', 'Rota de sempre? Abra uma viagem antiga e toque em Repetir viagem. Vem tudo preenchido.'], ['O motorista vê o frete?', 'Só se você liberar, em cada frete. O padrão é oculto.']] },
   { t: 'O motorista faz a parte dele', x: 'Ele entra com o e-mail cadastrado e usa uma tela própria, simples.', arte: <Itens i={[['viagem', 'Inicia com o km', true], ['combustivel', 'Lança os gastos', true], ['ok', 'Conclui na volta', true]]} />,
     l: [['Funciona sem sinal', 'O que ele lançar fica guardado no celular e sobe quando a internet voltar.'], ['Você fica sabendo', 'Saída, chegada e gastos de oficina viram notificações.']] },
+  { t: 'Diesel próprio e troca de óleo', x: 'Em Frota, veja quanto há em cada depósito e quando trocar o óleo de cada veículo.', arte: <Itens i={[['deposito', 'Depósitos', true], ['oleo', 'Troca de óleo', true]]} />,
+    l: [['Saldo', 'O app avisa quando é hora de comprar e quando passa diesel na bomba sem registro.'], ['Óleo', 'Diga de quanto em quanto troca. A contagem recomeça a cada troca lançada.'], ['Auditoria', 'Toque na sua foto para ver quem fez o quê e quando. Ninguém altera esse registro.']] },
   { t: 'Verde, amarelo e vermelho', x: 'Quando a viagem termina, o app dá o resultado em uma palavra.', arte: <div className="g-selos"><Selo v="compensou" /><Selo v="limite" /><Selo v="prejuizo" /></div>,
     l: [['Compensou', 'Pagou tudo e deixou a margem que você deseja.'], ['No limite', 'Pagou os custos, mas sobrou pouco.'], ['Prejuízo', 'O frete não cobriu os custos. O Painel mostra o motivo.']] },
   { t: 'Dinheiro que entra e que sai', x: 'A aba Dinheiro mostra quem deve, o que vence e o que você tem a acertar.', arte: <Itens i={[['dinheiro', 'Receber', true], ['outros', 'Pagar'], ['acerto', 'Acertos'], ['data', 'Previsão']]} />,
@@ -36,7 +38,7 @@ const MOTORISTA: Passo[] = [
   { t: 'Antes de sair, inicie a viagem', x: 'Na tela Viagem, toque em Iniciar e digite o km que está no painel do caminhão.', arte: <Painel />,
     l: [['Só os números', 'Digite o km total, sem o número vermelho do final, se o seu painel tiver.'], ['Não apareceu a viagem?', 'Quem cadastra é o administrador. Fale com ele.']] },
   { t: 'Gastou? Lance na hora', x: 'Toque no tipo do gasto, digite o valor e tire uma foto do comprovante.', arte: <div className="g-lista">{TIPOS.map(([k, n], i) => <span key={k} className={i ? '' : 'on'}><Icone n={k} />{n}</span>)}</div>,
-    l: [['Abastecimento', 'Pede também os litros e o km do painel. É assim que o app calcula a média.'], ['Posto', 'Diga em qual abasteceu. O preço ajuda a frota toda a achar o mais barato.'], ['Mecânica', 'Escolha o serviço e a oficina. Se não estiver na lista, digite o nome e inclua.']] },
+    l: [['Abastecimento', 'Pede também os litros e o km do painel. É assim que o app calcula a média.'], ['Posto', 'Diga em qual abasteceu. O preço ajuda a frota toda a achar o mais barato.'], ['Depósito da empresa', 'Abasteceu no tanque da Eletrofer? Informe os litros, o km e o número embaixo da bomba. Não precisa de valor.'], ['Mecânica', 'Escolha o serviço e a oficina. Na troca de óleo, marque se foi de motor, de caixa ou de diferencial.']] },
   { t: 'Encheu o tanque até o fim?', x: 'Deixe ligada a opção "Completei o tanque". Se colocou só uma parte, desligue.', arte: <div className="g-tanque"><i /><b>Tanque cheio</b></div>,
     l: [['Por que importa', 'De um tanque cheio até o outro, dá para saber quantos km o caminhão fez por litro.']] },
   { t: 'Quem pagou?', x: 'Em todo gasto, diga se o dinheiro saiu de você ou da empresa.', arte: <Itens i={[['dinheiro', 'Eu paguei', true], ['outros', 'A empresa']]} />,
@@ -45,8 +47,8 @@ const MOTORISTA: Passo[] = [
     l: [['Sobe sozinho', 'Quando o sinal voltar, abra o app. Ele envia o que ficou guardado.'], ['Errou o valor?', 'Em Gastos, toque no lançamento para ver a foto, corrigir ou apagar. Vale por 24 horas.']] },
   { t: 'Conclua quando voltar', x: 'De volta à base, toque em Concluir viagem e digite o km do painel.', arte: <Painel k="185.140" />,
     l: [['Espere a volta', 'O trecho sem carga também gasta diesel. Por isso, conclua só ao chegar.']] },
-  { t: 'Confira o seu acerto', x: 'O administrador fecha a conta e você recebe um aviso para conferir.', arte: <TabelaAcerto eu a={{ comissao: 650, diarias: 180, gastos: 142, adiantado: 500, recebido: 0, saldo: 472 }} />,
-    l: [['Está certo?', 'Toque em Confirmar. O recibo em PDF fica com você.'], ['Faltou algo?', 'Toque em Não concordo e escreva o que está errado.']] },
+  { t: 'Confira o seu acerto', x: 'O administrador fecha a conta e você recebe um aviso para conferir.', arte: <ValorAcerto saldo={1472} />,
+    l: [['O que aparece', 'O valor final que você vai receber, já com os gastos que pagou e o adiantamento.'], ['Está certo?', 'Toque em Confirmar. O recibo em PDF fica com você.'], ['Faltou algo?', 'Toque em Não concordo e escreva o que está errado.']] },
   { t: 'Onde abastecer mais barato', x: 'O app calcula quanto diesel você ainda tem e indica o melhor posto do caminho, antes de o tanque baixar demais.', arte: <Itens i={[['combustivel', 'Daqui a 169 km', true], ['rota', 'Ver no mapa']]} />,
     l: [['O mapa', 'Mostra a rota do seu caminhão e o preço de cada posto. Para ver onde você está, deixe a tela ligada.'], ['A conta não bate?', 'Toque em Corrigir o diesel e marque o que o painel mostra.'], ['Siga as placas', 'O mapa pode não conhecer toda ponte baixa ou proibição.']] },
   { t: 'Mais ajuda na estrada', x: 'O app também ajuda a economizar e a não esquecer nada.', arte: <Itens i={[['rota', 'Rota mais barata', true], ['mecanica', 'Compare mecânicos'], ['sino', 'Notificações']]} />,
@@ -61,20 +63,22 @@ const OPERADOR: Passo[] = [
   { t: 'Terminou? Encerre o dia', x: 'Digite o horímetro de novo. O app faz a conta das horas.', arte: <Itens i={[['ok', '8,5 horas trabalhadas', true]]} />,
     l: [['Ficou parado?', 'Diga quantas horas e o motivo: chuva, quebra ou espera do cliente.'], ['O cliente está perto?', 'Ele assina na tela com o dedo e tira uma selfie. Se não der na hora, colha depois em Registros: uma assinatura vale para todos os dias que faltam.'], ['Esqueceu de encerrar?', 'Encerre no dia seguinte, antes de começar outro.']] },
   { t: 'Abasteceu ou gastou?', x: 'Toque no tipo do gasto, digite o valor e tire uma foto do comprovante.', arte: <Itens i={[['combustivel', 'Diesel', true], ['mecanica', 'Mecânica'], ['outros', 'Outro gasto']]} />,
-    l: [['Diesel do tanque da empresa', 'Informe só os litros. O valor pode ficar vazio.'], ['Quem pagou', 'Marque se o dinheiro saiu de você ou da empresa.']] },
+    l: [['Depósito da empresa', 'Informe os litros e o número embaixo da bomba. Não precisa de valor.'], ['Troca de óleo', 'Em Mecânica, marque que foi troca e qual óleo.'], ['Quem pagou', 'Marque se o dinheiro saiu de você ou da empresa.']] },
   { t: 'Sem sinal? Pode registrar', x: 'O app funciona na obra sem internet. Tudo fica guardado no celular.', arte: <div className="g-selos"><span className="selo limite">Aguardando sinal</span><span className="selo compensou"><Icone n="ok" />Enviado</span></div>,
     l: [['Sobe sozinho', 'Quando o sinal voltar, abra o app. Ele envia o que ficou guardado.'], ['Sua foto', 'Abre este guia de novo e o Modo de demonstração, para treinar com dados de exemplo.']] },
 ]
 
 const ATENDIMENTO: Passo[] = [
-  { t: 'Bem-vindo', x: 'Aqui você cadastra os fretes e acompanha os motoristas, da saída até a volta.', arte: <Itens i={[['painel', 'Acompanhar', true], ['servico', 'Serviços', true], ['volante', 'Motoristas', true]]} />,
-    l: [['O que você vê', 'Viagens, fretes, clientes, caminhões e motoristas.'], ['O que não aparece', 'Custos, lucro, pagamentos e acertos ficam com o administrador.']] },
-  { t: 'Cadastre a viagem', x: 'Toque em Nova viagem e escolha caminhão, motorista e cidades. O app calcula os km.', arte: <Itens i={[['mais', 'Nova viagem', true], ['repetir', 'Repetir viagem']]} />,
+  { t: 'Bem-vindo', x: 'Aqui você busca fretes, programa as viagens e acompanha os motoristas, da saída até a volta.', arte: <Itens i={[['alvo', 'Captar', true], ['painel', 'Acompanhar', true], ['viagem', 'Frota', true]]} />,
+    l: [['O que você vê', 'Fretes, obras, clientes, frota, equipe, depósitos e trocas de óleo.'], ['O que não aparece', 'Custos, lucro, comissão, pagamentos e acertos ficam com o administrador.']] },
+  { t: 'Ache carga para quem está sem', x: 'A tela Captar mostra quem volta vazio, quem está parado e quais clientes sumiram.', arte: <Itens i={[['alvo', 'Caminhões sem carga', true], ['clientes', 'Clientes para procurar'], ['enviar', 'Proposta']]} />,
+    l: [['Cotar frete', 'Calcule a rota, confira o piso da ANTT e veja quanto já foi cobrado nesse caminho.'], ['Proposta', 'O texto sai pronto para o WhatsApp do cliente.'], ['Fechou?', 'Toque em Criar viagem. Vem tudo preenchido.']] },
+  { t: 'Cadastre a viagem', x: 'Em Serviços, toque em Novo, em Frete, e escolha caminhão, motorista e cidades. O app calcula os km.', arte: <Itens i={[['mais', 'Nova viagem', true], ['repetir', 'Repetir viagem']]} />,
     l: [['Frete', 'Informe o cliente e o valor, ou o peso e o valor por tonelada. Cliente novo? Digite o nome e inclua.'], ['Rota de sempre?', 'Abra uma viagem antiga e toque em Repetir viagem. Vem tudo preenchido.'], ['O motorista fica sabendo', 'Ele recebe um aviso assim que você salva.']] },
   { t: 'Acompanhe quem está na estrada', x: 'A tela Acompanhar mostra quem está rodando, quem vai sair e quem está livre.', arte: <div className="g-selos"><span className="selo compensou"><Icone n="ok" />No prazo</span><span className="selo prejuizo"><Icone n="relogio" />Atrasada</span></div>,
-    l: [['Falar com o motorista', 'Os botões Ligar e WhatsApp usam o telefone do cadastro.'], ['Saída e chegada', 'Quem registra é o motorista, com o km do painel.']] },
+    l: [['Falar com o motorista', 'Os botões Ligar e WhatsApp usam o telefone do cadastro.'], ['Gastos', 'Se alguém passar dias sem lançar, o app mostra e já deixa o lembrete pronto.'], ['Saída e chegada', 'Quem registra é o motorista, com o km do painel.']] },
   { t: 'Precisa mudar algo?', x: 'Abra a viagem e toque em Editar.', arte: <Itens i={[['data', 'Planejada', true], ['viagem', 'Rodando'], ['ok', 'Concluída']]} />,
-    l: [['Antes da saída', 'Dá para mudar tudo e também cancelar.'], ['Depois da saída', 'Dá para corrigir o trajeto e os fretes. Trocar motorista ou caminhão é com o administrador.'], ['Depois da volta', 'A viagem fica só para consulta.']] },
+    l: [['Antes da saída', 'Dá para mudar tudo e também cancelar.'], ['Depois da saída', 'Também dá para corrigir. O km do painel é sempre do motorista.'], ['Depois da volta', 'Dá para corrigir até o administrador fechar o acerto.']] },
   { t: 'Ficou em dúvida?', x: 'A ajuda está sempre por perto.', arte: <Itens i={[['info', 'Explicação', true], ['sino', 'Notificações'], ['livro', 'Como usar o app']]} />,
     l: [['Sino', 'Mostra saídas, chegadas e atrasos. Ali você liga as notificações deste aparelho.'], ['Sua foto', 'Abre este guia, a escolha dos ícones e a opção de sair.'], ['Quer treinar?', 'Toque na sua foto e ligue o Modo de demonstração. Os dados viram exemplos.']] },
 ]

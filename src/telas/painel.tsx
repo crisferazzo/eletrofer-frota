@@ -3,6 +3,8 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Info, T } from '../ajuda'
 import { hoje } from '../dados/api'
+import { divergencias, nomeDeposito, situacaoDeposito } from '../dominio/deposito'
+import { mapaOleo } from '../dominio/oleo'
 import { GRUPOS, aPagar, consumoReal, fretesDe, situacao, type AnaliseViagem, type Grupo } from '../dominio/custos'
 import { agrupar, altaDiesel, anterior, custoVazio, dieselExtra, faltou, janela, maisDias, noPeriodo, oficina, parados, parteVazia, porque, resumo, rotas, semanas, type Resumo } from '../dominio/analise'
 import { aConferir, contas, revisao, vencimentos } from '../dominio/dinheiro'
@@ -131,6 +133,9 @@ const TELA: Record<PainelId, (p: { m: M; abre: Abre }) => ReactNode> = { saldo: 
 function alertas(d: Dados) {
   const h = hoje(), placa = (id: string) => d.caminhoes.find(c => c.id === id)?.placa ?? '', nome = (l: { id: string; nome: string }[], id: string) => l.find(x => x.id === id)?.nome ?? ''
   return [
+    ...d.depositos.filter(x => x.ativo).flatMap(x => { const q = situacaoDeposito(d, x), dv = divergencias(d, x).filter(l => Date.parse(l.m.em) > Date.now() - 30 * 864e5); return [
+      ...(q.comprar ? [{ k: 'dp' + x.id, i: 'deposito', t: q.baixo ? `Compre diesel para o ${nomeDeposito(x)}` : `Programe a compra do ${nomeDeposito(x)}`, s: `Restam ${nu(q.saldo!)} litros${q.dias != null && !q.baixo ? `, mínimo em ${q.dias} ${q.dias === 1 ? 'dia' : 'dias'}` : ''}`, p: '/depositos' }] : []),
+      ...(dv.length ? [{ k: 'db' + x.id, i: 'deposito', t: `A bomba do ${x.nome} não confere`, s: (n => n > 0 ? `${nu(n, 1)} litros sem registro` : 'Leitura menor que a esperada')(dv.reduce((a, l) => a + Math.max(0, l.falta), 0)), p: `/depositos?m=${dv.at(-1)!.m.id}` }] : [])] }),
     ...(xs => xs.length ? [{ k: 'q', i: 'dinheiro', t: xs.length === 1 ? `${xs[0].cliente?.nome ?? xs[0].nome} não pagou ${rs(xs[0].aberto)}` : `${xs.length} contas atrasadas, ${rs(xs.reduce((a, x) => a + x.aberto, 0))}`, s: xs.length === 1 ? `${xs[0].ref}, venceu em ${dt(xs[0].vence)}` : [...new Set(xs.map(x => x.cliente?.nome ?? 'sem cliente'))].slice(0, 3).join(', '), p: '/dinheiro' }] : [])(contas(d, h).filter(x => x.situacao === 'atrasado')),
     ...contas(d, h).filter(x => x.tipo === 'medir' && x.o!.status === 'concluida').map(x => ({ k: x.id, i: 'obra', t: `Falta medir ${x.nome}`, s: `A obra terminou e ${rs(x.aberto)} ainda não foi cobrado`, p: `/obras?o=${x.o!.id}` })),
     ...d.acertos.filter(a => a.concorda === false && !a.pago_em).map(a => ({ k: 'a' + a.viagem_id, i: 'acerto', t: `${nome(d.motoristas, a.motorista_id)} não concordou com o acerto`, s: a.motivo ?? '', p: `/acertos?v=${a.viagem_id}` })),
@@ -140,7 +145,8 @@ function alertas(d: Dados) {
     ...d.caminhoes.filter(c => c.ativo).flatMap(c => { const x = revisao(d, c); return x && x.faltam <= 1000 ? [{ k: 'w' + c.id, i: 'mecanica', t: x.faltam <= 0 ? `${c.placa} passou da revisão` : `Revisão do ${c.placa} em ${nu(x.faltam)} km`, s: `Prevista para ${nu(x.proxima)} km`, p: '/frota' }] : [] }),
     ...d.caminhoes.filter(c => c.ativo).flatMap(c => { const r = consumoReal(d.lancamentos.filter(l => l.caminhao_id === c.id)); return r && r < c.consumo_kml * .92 ? [{ k: c.id, i: 'combustivel', t: `${c.placa} gasta mais diesel`, s: `${nu(r, 2)} km/l. Esperado ${nu(c.consumo_kml, 2)}`, p: '/frota' }] : [] }),
     ...d.financiamentos.flatMap(f => { const s = situacao(f, h); return s.proximo && s.proximo <= maisDias(h, 5) ? [{ k: 'f' + f.caminhao_id, i: 'barras', t: `Parcela do ${placa(f.caminhao_id)}`, s: `${rs(s.parcela)} em ${dt(s.proximo)}`, p: '/frota' }] : [] }),
-    ...aPagar(d).filter(l => l.vencimento! <= maisDias(h, 5)).map(l => ({ k: 'v' + l.id, i: l.tipo, t: `Conta de ${rs2(l.valor)} ${l.vencimento! < h ? 'venceu' : 'vence'} em ${dt(l.vencimento!)}`, s: `${placa(l.caminhao_id)}${l.descricao ? `, ${l.descricao}` : ''}`, p: '/pagar' })),
+    ...aPagar(d).filter(l => l.vencimento! <= maisDias(h, 5)).map(l => ({ k: 'v' + l.id, i: l.tipo, t: `Conta de ${rs2(l.valor)} ${l.vencimento! < h ? 'venceu' : 'vence'} em ${dt(l.vencimento!)}`, s: [placa(l.caminhao_id), l.descricao].filter(Boolean).join(', '), p: '/pagar' })),
+    ...mapaOleo(d).flatMap(({ v, l }) => l.filter(x => x.situacao === 'passou' || x.situacao === 'perto').map(x => ({ k: 'o' + (v.c ?? v.m)!.id + x.oleo, i: 'oleo', t: `${x.nome} ${v.c ? `do ${v.c.placa}` : `da ${v.m!.modelo}`}`, s: x.situacao === 'passou' ? `Passou ${nu(-x.faltam!)} ${v.c ? 'km' : 'horas'} da troca` : `Trocar em ${nu(x.faltam!)} ${v.c ? 'km' : 'horas'}`, p: '/oleo' }))),
   ]
 }
 

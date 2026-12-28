@@ -13,19 +13,19 @@ const valorDe = (d: Dados, id: string) => Number(d.maquinaValores.find(v => v.ma
 const reservaDe = (d: Dados, id: string) => Number(d.maquinaCustos.find(v => v.maquina_id === id)?.reserva_hora ?? 0)
 
 export function FormMaquina({ m, fechar }: { m?: Maquina; fechar(): void }) {
-  const { d, api, fazer } = useApp(), [ativo, setAtivo] = useState(m?.ativo ?? true)
+  const { d, s, api, fazer } = useApp(), adm = s.papel === 'admin', [ativo, setAtivo] = useState(m?.ativo ?? true)
   const f = useForm({ tipo: m?.tipo ?? 'retroescavadeira', modelo: m?.modelo ?? '', ident: m?.identificacao ?? '', ano: escreve(m?.ano), horimetro: escreve(m?.horimetro ?? 0), consumo: escreve(m?.consumo_lh), valor: escreve(m ? valorDe(d, m.id) : null), reserva: escreve((m && reservaDe(d, m.id)) || null) })
   return <Janela titulo={m ? `Editar ${m.modelo}` : 'Nova máquina'} fechar={fechar} enviar={async () => {
     const id = m?.id ?? crypto.randomUUID()
     const n: Maquina = { id, tipo: f.v.tipo, modelo: f.txt('modelo', 'Marca e modelo').slice(0, 80), identificacao: f.v.ident.trim().slice(0, 40) || null, ano: f.v.ano.trim() ? Math.round(f.num('ano', 'Ano', 1950, 2100)) : null, horimetro: Math.round(f.num('horimetro', 'Horímetro atual', 0, 999999) * 10) / 10, consumo_lh: f.v.consumo.trim() ? f.num('consumo', 'Consumo', .1, 900) : null, ativo, rascunho: false }
-    await fazer(() => api.salvarMaquina(n, f.v.valor.trim() ? f.num('valor', 'Valor da hora', 0, 99999) : 0, f.v.reserva.trim() ? f.num('reserva', 'Reserva por hora', 0, 99999) : 0), 'Máquina salva')
+    await fazer(() => api.salvarMaquina(n, f.v.valor.trim() ? f.num('valor', 'Valor da hora', 0, 99999) : 0, !adm ? null : f.v.reserva.trim() ? f.num('reserva', 'Reserva por hora', 0, 99999) : 0), 'Máquina salva')
   }}>
     {m?.rascunho && <p className="nota">Este é um rascunho. Ao salvar, a máquina passa a aparecer nas obras.</p>}
     <GiraMaquina tipo={f.v.tipo} />
     <Campo r="Tipo de máquina"><select {...f.liga('tipo')}>{Object.entries(MAQUINAS).map(([k, x]) => <option key={k} value={k}>{x.nome}</option>)}</select></Campo>
     <div className="duas"><Campo r="Marca e modelo"><input {...f.liga('modelo')} maxLength={80} placeholder="Ex.: Case 580N" /></Campo><Campo r="Placa, frota ou série (opcional)"><input {...f.liga('ident')} maxLength={40} /></Campo>
       <Campo r="Horímetro atual" i={<Info k="horimetro" />} dica="Depois, segue as leituras do operador."><Num {...f.liga('horimetro')} /></Campo><Campo r="Valor da hora" dica="Já vem preenchido nas obras novas."><Num {...f.liga('valor')} rs /></Campo>
-      <Campo r="Reserva por hora" i={<Info k="reserva_hora" />} dica="Manutenção e desgaste."><Num {...f.liga('reserva')} rs /></Campo><Campo r="Litros por hora"><Num {...f.liga('consumo')} placeholder="Opcional" /></Campo><Campo r="Ano (opcional)"><Num {...f.liga('ano')} /></Campo></div>
+      {adm && <Campo r="Reserva por hora" i={<Info k="reserva_hora" />} dica="Manutenção e desgaste."><Num {...f.liga('reserva')} rs /></Campo>}<Campo r="Litros por hora"><Num {...f.liga('consumo')} placeholder="Opcional" /></Campo><Campo r="Ano (opcional)"><Num {...f.liga('ano')} /></Campo></div>
     <label className="check">Máquina em operação<input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /></label>
   </Janela>
 }

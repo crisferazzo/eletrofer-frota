@@ -43,7 +43,7 @@ it('sem sinal: guarda, mostra como pendente e envia uma vez, na ordem', async ()
   expect(await api.sincronizar()).toBe(0)
   sinal = true
   expect((await Promise.all([api.sincronizar(), api.sincronizar()]))[0]).toBe(3)
-  expect(chegou.filter(x => !x.url.includes('postos_da_frota')).map(x => x.url.split('/').slice(5).join('/').split('?')[0])).toEqual(['rpc/iniciar_viagem', 'object/comprovantes/m1/a.jpg', 'lancamentos', 'rpc/concluir_viagem'].map(x => expect.stringContaining(x.split('/').at(-1)!)))
+  expect(chegou.filter(x => !/postos_da_frota|meus_depositos/.test(x.url)).map(x => x.url.split('/').slice(5).join('/').split('?')[0])).toEqual(['rpc/iniciar_viagem', 'object/comprovantes/m1/a.jpg', 'lancamentos', 'rpc/concluir_viagem'].map(x => expect.stringContaining(x.split('/').at(-1)!)))
   expect(chegou.find(x => x.url.includes('lancamentos'))!.corpo).not.toHaveProperty('pendente')
   expect(await api.sincronizar()).toBe(0)
 })

@@ -1,6 +1,7 @@
 import { agrupar, maisDias, noPeriodo, resumo, parados, type Janela } from './analise'
 import { aPagar, consumoReal, type AnaliseViagem } from './custos'
 import { contas, atrasoMedio, cidade, porCliente, semAcento } from './dinheiro'
+import { TIPOS as NOMES_TIPO } from './gastos'
 import type { Dados, TipoLancamento } from './tipos'
 
 /** Entende perguntas em português e responde com os números do app. Roda no aparelho: não custa nada e nenhum dado sai daqui. */
@@ -33,7 +34,7 @@ export function periodoDe(q: string, hoje: string): Janela & { nome: string } {
   return { de: maisDias(hoje, -89), ate: hoje, nome: 'nos últimos 90 dias' }
 }
 
-const TIPOS: [TipoLancamento, RegExp][] = [['combustivel', /diesel|combustivel|abastec|posto/], ['pedagio', /pedagio/], ['pneus', /pneu/], ['mecanica', /mecanic|oficina|consert|manuten|\breparo/]]
+const TIPOS: [TipoLancamento, RegExp][] = [['combustivel', /diesel|combustivel|abastec|posto/], ['pedagio', /pedagio/], ['pneus', /pneu/], ['arla', /\barla\b/], ['alimentacao', /alimenta|refeic|almoco|comida/], ['estacionamento', /estacionamento/], ['descarga', /descarga|chapa/], ['triagem', /triagem/], ['limpeza', /limpeza|lavagem/], ['mecanica', /mecanic|oficina|consert|manuten|\breparo/]]
 export function entender(texto: string, d: Dados, hoje: string): Pedido | null {
   const q = semAcento(texto).replace(/[?!.,;:]/g, ' ').replace(/\s+/g, ' '), tem = (r: RegExp) => r.test(q)
   if (q.length < 3) return null
@@ -80,7 +81,7 @@ export function entender(texto: string, d: Dados, hoje: string): Pedido | null {
 
 const rs = (n: number) => (Math.round(n) < 0 ? '−' : '') + 'R$ ' + Math.abs(Math.round(n)).toLocaleString('pt-BR'), nu = (n: number, c = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c })
 const NOME: Record<Metrica, string> = { lucro: 'Lucro', frete: 'Frete', custo: 'Custo das viagens', margem: 'Margem', viagens: 'Viagens', km: 'Km rodados', gasto: 'Gastos lançados', consumo: 'Consumo', receber: 'A receber', pagar: 'A pagar', atraso: 'Atraso no pagamento', parado: 'Dias parados' }
-const TIPO: Record<TipoLancamento, string> = { combustivel: 'Diesel', pedagio: 'Pedágio', mecanica: 'Oficina', pneus: 'Pneus', outros: 'Outros gastos' }
+const TIPO: Record<string, string> = { ...Object.fromEntries(NOMES_TIPO), combustivel: 'Diesel', mecanica: 'Oficina', outros: 'Outros gastos' }
 const GR: Record<Grupo, string> = { cliente: 'por cliente', caminhao: 'por caminhão', motorista: 'por motorista', rota: 'por destino', mes: 'por mês', oficina: 'por oficina' }
 
 export function responder(p: Pedido, d: Dados, hoje: string): Resposta {

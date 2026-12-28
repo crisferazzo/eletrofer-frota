@@ -1,11 +1,15 @@
 import { impedeConcluir } from '../dominio/obras'
 import { FORMAS, type Aviso, type Dados, type Frete, type Lancamento, type Papel, type PostoMapa, type RotaViagem, type Sessao, type Viagem } from '../dominio/tipos'
-import { deEvento, doDia, type Evento, type NovoAviso } from '../dominio/avisos'
+import { daTarde, deEvento, doDia, type Evento, type NovoAviso } from '../dominio/avisos'
 import { acertar, valorParcela } from '../dominio/custos'
 import { decodifica, distKm, onde, type Alerta, type Ponto } from '../dominio/rota'
 import { hoje, vazio, type Api } from './api'
 import type { EstadoPush } from './aparelho'
 import { anotar, anotarDia, anotarPosto } from './fila'
+import { comDeposito } from '../dominio/deposito'
+import { ehTrocaDeOleo } from '../dominio/oleo'
+import { TABELAS } from '../dominio/auditoria'
+import type { MovimentoDeposito, Registro, TrocaOleo } from '../dominio/tipos'
 import { comObras } from './obras-demo'
 import { ROTAS } from './rotas-demo'
 
@@ -111,9 +115,54 @@ function criar(): Dados {
   for (const v of d.viagens) if (v.status === 'em_andamento') { const [km, minutos, linha, vias] = ROTAS[v.destino][0]; guardaRota(d, { viagem_id: v.id, nome: `Principal, ${vias}`, km, minutos, tem_pedagio: true, linha }) }
   Object.assign(d.caminhoes[0], { medidor_km: d.caminhoes[0].km_atual, medidor_litros: 260, medidor_em: new Date().toISOString() })
   comObras(d, dia)
+  comDepositos(d)
   return d
 }
-const CH = 'frota-demo15-' + hoje()
+/** Dois tanques próprios. No S500, um abastecimento ficou sem registro: a bomba denuncia. */
+function comDepositos(d: Dados) {
+  const em = (n: number, h: number) => new Date(`${dia(n)}T${String(h).padStart(2, '0')}:20:00`).toISOString(), mov = (o: Partial<MovimentoDeposito>) => d.movimentos.push({ id: 'md' + d.movimentos.length, deposito_id: 'd4', tipo: 'saida', em: '', litros: 0, caminhao_id: null, maquina_id: null, motorista_id: null, km: null, horimetro: null, tanque_cheio: false, bomba: null, foto: null, ...o })
+  d.depositos = [{ id: 'd4', nome: 'Depósito 4', produto: 's10', capacidade: 10000, minimo_litros: 2000, saldo_inicial: 4200, bomba_inicial: 128450, saldo_em: em(-31, 6), ativo: true }, { id: 'd2', nome: 'Depósito 2', produto: 's500', capacidade: 8000, minimo_litros: 1500, saldo_inicial: 5100, bomba_inicial: 96310, saldo_em: em(-31, 6), ativo: true }]
+  const bomba: Record<string, number> = { d4: 128450, d2: 96310 }
+  const sai = (dep: string, n: number, h: number, litros: number, o: Partial<MovimentoDeposito>, some = 0) => { bomba[dep] += litros + some; mov({ deposito_id: dep, em: em(n, h), litros, bomba: bomba[dep], ...o }) }
+  const cam = (i: number, atras: number) => ({ caminhao_id: 'c' + i, motorista_id: 'm' + i, km: d.caminhoes[i].km_atual - atras }), maq = (i: number, item: string, m: string, atras: number) => ({ maquina_id: 'q' + i, obra_maquina_id: item, motorista_id: m, horimetro: d.maquinas[i].horimetro - atras })
+  sai('d4', -28, 7, 310, cam(1, 5200)); sai('d4', -24, 6, 280, cam(3, 4300)); sai('d2', -26, 7, 420, cam(4, 4900)); sai('d2', -21, 8, 380, cam(2, 3600))
+  mov({ deposito_id: 'd4', tipo: 'entrada', em: em(-20, 14), litros: 5000, fornecedor: 'Distribuidora Exemplo', nota: '48213' }); d.compras.push({ movimento_id: d.movimentos.at(-1)!.id, valor: 28950, vencimento: dia(8), pago_em: null })
+  sai('d4', -17, 6, 520, cam(1, 3300)); sai('d4', -12, 7, 610, cam(3, 2500)); sai('d2', -14, 7, 460, cam(4, 2600), 85); sai('d2', -9, 17, 230, maq(1, 'i2', 'm6', 45)); sai('d2', -7, 6, 540, cam(2, 1500)); sai('d2', -6, 17, 260, maq(2, 'i3', 'm7', 17))
+  sai('d4', -5, 6, 480, cam(1, 900)); sai('d4', -2, 7, 390, cam(3, 420)); sai('d2', -3, 6, 510, cam(4, 700)); sai('d2', -1, 17, 210, maq(1, 'i2', 'm6', 4))
+  // Trocas de óleo: intervalo de cada um e a última feita antes do app
+  const km = (i: number) => d.caminhoes[i].km_atual, mil = (n: number) => Math.round(n / 100) * 100
+  d.caminhoes.forEach((c, i) => { c.oleo = { motor: { cada: 25000, ultima: mil(km(i) - [24400, 14000, 26100, 9000, 21000, 12000][i]), em: dia(-90) }, caixa: { cada: 80000, ultima: mil(km(i) - [52000, 79500, 31000, 40000, 66000, 20000][i]), em: dia(-260) }, ...(i < 4 ? { diferencial: { cada: 80000, ultima: mil(km(i) - [52000, 41000, 31000, 40000][i]), em: dia(-260) } } : {}) } })
+  d.maquinas.forEach((m, i) => { if (!m.rascunho && i < 4) m.oleo = { motor: { cada: 250, ultima: Math.round(m.horimetro - [231, 120, 262, 60][i]), em: dia(-60) }, caixa: { cada: 1000, ultima: Math.round(m.horimetro - 400), em: dia(-200) } } })
+  const oleo = d.lancamentos.filter(l => l.tipo === 'mecanica' && ehTrocaDeOleo(d.servicos.find(s => s.id === l.servico_id)?.nome)); oleo.forEach((l, i) => { l.oleos = i % 2 ? ['motor'] : ['motor', 'diferencial'] })
+  const at = d.viagens.find(v => v.status === 'em_andamento')!, junto = { caminhao_id: at.caminhao_id, motorista_id: at.motorista_id, viagem_id: at.id, litros: null, km: null, tanque_cheio: false, comprovante: null, vencimento: null, pago_por: 'motorista' as const, data: at.data_saida }
+  d.lancamentos.push({ ...junto, id: 'lx1', tipo: 'alimentacao', valor: 48.9, descricao: 'Almoço' }, { ...junto, id: 'lx2', tipo: 'arla', valor: 96, descricao: '20 litros' }, { ...junto, id: 'lx3', tipo: 'descarga', valor: 120, descricao: null })
+}
+const trocasDe = (d: Dados): TrocaOleo[] => [...d.lancamentos.filter(l => l.oleos?.length).map(l => ({ id: l.id, caminhao_id: l.caminhao_id, maquina_id: null, oleos: l.oleos!, data: l.data, marca: l.km })), ...d.obraGastos.filter(g => g.oleos?.length).map(g => ({ id: g.id, caminhao_id: null, maquina_id: d.obraItens.find(i => i.id === g.obra_maquina_id)?.maquina_id ?? null, oleos: g.oleos!, data: g.data, marca: g.horimetro }))]
+const gastosDe = (d: Dados) => d.viagens.map(v => { const xs = [...d.lancamentos, ...d.movimentos.map(m => ({ viagem_id: m.viagem_id, data: m.em.slice(0, 10) }))].filter(l => l.viagem_id === v.id).map(l => l.data).sort(); return { viagem_id: v.id, n: xs.length, ultimo: xs.at(-1) ?? null } })
+
+/* Auditoria de exemplo: em vez de um banco, compara os dados antes e depois de cada ação. Vale até fechar a página. */
+const LISTAS: [keyof Dados, string, string[]][] = [['viagens', 'viagens', ['id']], ['fretes', 'viagem_fretes', ['id']], ['lancamentos', 'lancamentos', ['id']], ['adiantamentos', 'adiantamentos', ['id']], ['acertos', 'acertos', ['viagem_id']], ['motoristas', 'motoristas', ['id']], ['motoristaCustos', 'motorista_custos', ['motorista_id']], ['caminhoes', 'caminhoes', ['id']], ['clientes', 'clientes', ['id']], ['acessos', 'acessos', ['email']], ['obras', 'obras', ['id']], ['obraHoras', 'obra_horas', ['id']], ['obraGastos', 'obra_gastos', ['id']], ['maquinas', 'maquinas', ['id']], ['medicoes', 'medicoes', ['id']], ['depositos', 'depositos', ['id']], ['movimentos', 'deposito_movimentos', ['id']], ['compras', 'deposito_compras', ['movimento_id']], ['documentos', 'documentos', ['caminhao_id', 'tipo']], ['postos', 'postos', ['id']], ['prestadores', 'prestadores', ['id']]]
+const registros: Registro[] = []
+const quemE = () => sessao?.nome ?? dados.motoristas.find(m => m.id === sessao?.motorista_id)?.nome ?? null
+function registrar(tabela: string, operacao: Registro['operacao'], chave: string | null, antes: Registro['antes'], depois: Registro['depois'], o: Partial<Registro> = {}) {
+  const n = registros.length + 1; registros.push({ id: n, n, em: new Date().toISOString(), quem: sessao?.userId ?? null, nome: quemE(), papel: sessao?.papel ?? null, origem: 'app', tabela, operacao, chave, antes, depois, ...o })
+}
+function historico() {
+  if (registros.length) return
+  const ha = (h: number) => new Date(Date.now() - h * 36e5).toISOString(), at = dados.viagens.find(v => v.status === 'em_andamento'), l = dados.lancamentos.find(x => x.viagem_id === at?.id), f = dados.fretes.find(x => x.viagem_id === at?.id), m0 = dados.motoristas[0]?.nome ?? null
+  for (const t of Object.keys(TABELAS).slice(0, 3)) registrar(t, 'incluiu', null, null, { linhas: 120 }, { em: ha(80), quem: null, nome: null, papel: null, origem: 'instalação' })
+  const paula = { quem: 'atendimento', nome: 'Paula Nogueira', papel: 'atendimento' }, marina = { quem: 'admin', nome: 'Marina Duarte', papel: 'admin' }
+  if (at && l && f) { registrar('viagens', 'incluiu', at.id, null, { destino: at.destino, motorista_id: at.motorista_id, caminhao_id: at.caminhao_id, data_saida: at.data_saida }, { em: ha(52), ...paula }); registrar('viagem_fretes', 'alterou', f.id, { comissao_pct: null }, { comissao_pct: 3.5 }, { em: ha(50), ...marina }); registrar('viagens', 'alterou', at.id, { status: 'planejada', km_inicial: null }, { status: 'em_andamento', km_inicial: at.km_inicial }, { em: ha(26), quem: 'motorista', nome: m0, papel: 'motorista' }); registrar('lancamentos', 'incluiu', l.id, null, { tipo: l.tipo, valor: l.valor, data: l.data, caminhao_id: l.caminhao_id }, { em: ha(20), quem: 'motorista', nome: m0, papel: 'motorista' }) }
+  registrar('acessos', 'entrou', 'admin@exemplo.com', null, null, { em: ha(1), ...marina })
+}
+function comparar(a: Dados, b: Dados) {
+  for (const [lista, tabela, chaves] of LISTAS) {
+    const k = (x: any) => chaves.map(c => x[c]).join(','), x = new Map((a[lista] as any[]).map(y => [k(y), y])), y = new Map((b[lista] as any[]).map(z => [k(z), z]))
+    for (const [id, v] of y) { const w = x.get(id); if (!w) registrar(tabela, 'incluiu', id, null, v); else { const muda = Object.keys({ ...w, ...v }).filter(c => JSON.stringify(w[c]) !== JSON.stringify(v[c])); if (muda.length) registrar(tabela, 'alterou', id, Object.fromEntries(muda.map(c => [c, w[c] ?? null])), Object.fromEntries(muda.map(c => [c, v[c] ?? null]))) } }
+    for (const [id, v] of x) if (!y.has(id)) registrar(tabela, 'apagou', id, v, null)
+  }
+}
+const CH = 'frota-demo16-' + hoje()
 let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
 let sessao: Sessao | null = null
 // Avisos de cada pessoa, com as mesmas regras do servidor
@@ -123,12 +172,13 @@ let push: EstadoPush = 'desligado'
 function avisosDe(q: Sessao): Aviso[] {
   if (caixa.has(q.userId)) return caixa.get(q.userId)!
   if (!dados.viagens.length) return []
+  const dia_ = { ...comDeposito(dados), trocas: trocasDe(dados), gastosDe: gastosDe(dados) }
   const at = dados.viagens.find(v => v.status === 'em_andamento')!, ult = dados.viagens.filter(v => v.status === 'concluida').sort((a, b) => b.data_chegada!.localeCompare(a.data_chegada!)), pior = dados.lancamentos.filter(l => l.tipo === 'mecanica').sort((a, b) => b.data.localeCompare(a.data))
   const ev = (tipo: Evento['tipo'], ref: string): Evento => ({ id: 0, tipo, ref, motorista_id: 'm0', autor: null })
   const xs: NovoAviso[] = q.papel === 'admin'
-    ? [ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id), ev('gasto', pior[0].id)].flatMap(e => deEvento(e, dados)).concat(doDia(dados, hoje())).filter(a => a.para === 'admins')
-    : q.papel === 'atendimento' ? [ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id)].flatMap(e => deEvento(e, dados)).concat(doDia(dados, hoje())).filter(a => a.para === 'atendimento')
-    : [ev('acerto', dados.acertos.find(a => a.motorista_id === 'm0' && a.concorda == null)?.viagem_id ?? ''), ev('frete_liberado', dados.fretes.find(f => f.visivel_motorista)!.id), ev('adiantamento', 'ad1'), ev('viagem_nova', dados.viagens.find(v => v.status === 'planejada')!.id)].flatMap(e => deEvento(e, dados)).concat(doDia(dados, hoje())).filter(a => a.para === q.motorista_id)
+    ? [ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id), ev('gasto', pior[0].id)].flatMap(e => deEvento(e, dia_)).concat(doDia(dia_, hoje())).filter(a => a.para === 'admins')
+    : q.papel === 'atendimento' ? [ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id)].flatMap(e => deEvento(e, dia_)).concat(doDia(dia_, hoje()), daTarde(dia_, hoje())).filter(a => a.para === 'atendimento')
+    : [ev('acerto', dados.acertos.find(a => a.motorista_id === 'm0' && a.concorda == null)?.viagem_id ?? ''), ev('frete_liberado', dados.fretes.find(f => f.visivel_motorista)!.id), ev('adiantamento', 'ad1'), ev('viagem_nova', dados.viagens.find(v => v.status === 'planejada')!.id)].flatMap(e => deEvento(e, dia_)).concat(doDia(dia_, hoje()), daTarde(dia_, hoje())).filter(a => a.para === q.motorista_id)
   const r = xs.map((a, i) => ({ id: 'av' + i, chave: a.chave, titulo: a.titulo, corpo: a.corpo, link: a.link, criado_em: new Date(Date.now() - (i * 47 + 3) * 6e4 * (1 + i / 3)).toISOString(), lido_em: i < 3 ? null : hoje() }))
   caixa.set(q.userId, r)
   return r
@@ -140,7 +190,7 @@ export async function comecar(papel: Papel, novos: boolean) {
   if (novos) { s = 7; dados = criar(); caixa.clear(); calados.clear(); await muda(() => {}) }
   await api.entrarDemo!(papel)
 }
-const muda = async (f: () => void) => { f(); try { sessionStorage.setItem(CH, JSON.stringify(dados)) } catch { /* segue em memória */ } }
+const muda = async (f: () => void) => { historico(); const antes = structuredClone(dados); f(); comparar(antes, dados); try { sessionStorage.setItem(CH, JSON.stringify(dados)) } catch { /* segue em memória */ } }
 const por = <T,>(a: T[], x: T, igual: (y: T) => boolean) => { const i = a.findIndex(igual); if (i < 0) a.unshift(x); else a[i] = x }
 const fotos = new Map<string, string>()
 
@@ -160,22 +210,22 @@ export const api: Api = {
   },
   async sair() { sessao = null; ouvintes.forEach(f => f()) },
   async carregar(q) {
-    const d = structuredClone(dados)
+    const d = structuredClone(dados); d.trocas = trocasDe(d)
     Object.assign(d, { avisos: structuredClone(avisosDe(q)), avisosOff: calados.get(q.userId) ?? [], guiaVisto: guias.has(q.userId) })
-    if (q.papel === 'admin') return d
+    if (q.papel === 'admin') return comDeposito(d)
     // Mesmo recorte que as regras do banco aplicam ao atendimento e ao motorista
-    if (q.papel === 'atendimento') return { ...vazio(), avisos: d.avisos, avisosOff: d.avisosOff, guiaVisto: d.guiaVisto, maquinas: d.maquinas, maquinaValores: d.maquinaValores, obras: d.obras, obraItens: d.obraItens, obraHoras: d.obraHoras, obraAssinaturas: d.obraAssinaturas, rascunhos: d.rascunhos, motoristas: d.motoristas, caminhoes: d.caminhoes, atribuicoes: d.atribuicoes, viagens: d.viagens, clientes: d.clientes, fretes: d.fretes.map(({ recebido: _r, recebido_em: _e, ...f }) => f), rotas: d.rotas, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel } }
+    if (q.papel === 'atendimento') return { ...vazio(), documentos: d.documentos, prestadores: d.prestadores, servicos: d.servicos, postos: d.postos, oficina: d.oficina, trocas: d.trocas, gastosDe: gastosDe(d), acessos: d.acessos.filter(a => a.papel === 'motorista'), depositos: d.depositos, movimentos: d.movimentos, avisos: d.avisos, avisosOff: d.avisosOff, guiaVisto: d.guiaVisto, maquinas: d.maquinas, maquinaValores: d.maquinaValores, obras: d.obras, obraItens: d.obraItens, obraHoras: d.obraHoras, obraAssinaturas: d.obraAssinaturas, rascunhos: d.rascunhos, motoristas: d.motoristas, caminhoes: d.caminhoes, atribuicoes: d.atribuicoes, viagens: d.viagens, clientes: d.clientes, fretes: d.fretes.map(({ recebido: _r, recebido_em: _e, comissao_pct: _c, ...f }) => f), rotas: d.rotas, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel } }
     const m = q.motorista_id, vs = d.viagens.filter(v => v.motorista_id === m), at = d.atribuicoes.filter(a => a.motorista_id === m)
     const meus = new Set(vs.map(v => v.id)), cargas = d.fretes.filter(f => meus.has(f.viagem_id)).map(({ id, viagem_id, trecho, peso_t, visivel_motorista: ve, ...f }) => ({ id, viagem_id, trecho, peso_t, valor: ve ? f.valor : null, valor_t: ve ? f.valor_t : null, forma_pagamento: ve ? f.forma_pagamento : null, vale_pedagio: ve ? f.vale_pedagio : null }))
     const itens = d.obraItens.filter(i => i.motorista_id === m).map(({ valores: _v, ...i }) => i), obras = d.obras.filter(o => o.status !== 'cancelada' && itens.some(i => i.obra_id === o.id))
-    return { ...vazio(), maquinas: d.maquinas.filter(x => itens.some(i => i.maquina_id === x.id)), obras, obraItens: itens, obraHoras: d.obraHoras.filter(h => h.motorista_id === m), obraGastos: d.obraGastos.filter(g => g.motorista_id === m), clientes: d.clientes.filter(c => d.obras.some(o => o.cliente_id === c.id && d.obraItens.some(i => i.obra_id === o.id && i.motorista_id === m))).map(c => ({ ...c, prazo_dias: null })), obraAssinaturas: d.obraAssinaturas.filter(a => d.obraHoras.some(h => h.id === a.dia_id && h.motorista_id === m)), postos: d.postos, rotas: d.rotas.filter(r => vs.some(v => v.id === r.viagem_id && (v.status === 'planejada' || v.status === 'em_andamento'))), avisos: d.avisos, avisosOff: d.avisosOff, cargas, guiaVisto: d.guiaVisto, acertos: d.acertos.filter(a => a.motorista_id === m).map(({ frete: _f, comissao_pct: _c, ...a }) => a), adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }
+    return comDeposito({ ...vazio(), depositos: d.depositos.filter(x => x.ativo).map(x => ({ ...x, capacidade: null, minimo_litros: 0, saldo_inicial: null, bomba_inicial: null, saldo_em: null })), movimentos: d.movimentos.filter(x => x.motorista_id === m), maquinas: d.maquinas.filter(x => itens.some(i => i.maquina_id === x.id)), obras, obraItens: itens, obraHoras: d.obraHoras.filter(h => h.motorista_id === m), obraGastos: d.obraGastos.filter(g => g.motorista_id === m), clientes: d.clientes.filter(c => d.obras.some(o => o.cliente_id === c.id && d.obraItens.some(i => i.obra_id === o.id && i.motorista_id === m))).map(c => ({ ...c, prazo_dias: null })), obraAssinaturas: d.obraAssinaturas.filter(a => d.obraHoras.some(h => h.id === a.dia_id && h.motorista_id === m)), postos: d.postos, rotas: d.rotas.filter(r => vs.some(v => v.id === r.viagem_id && (v.status === 'planejada' || v.status === 'em_andamento'))), avisos: d.avisos, avisosOff: d.avisosOff, cargas, guiaVisto: d.guiaVisto, acertos: d.acertos.filter(a => a.motorista_id === m).map(({ frete: _f, comissao_pct: _c, ...a }) => ({ ...a, comissao: 0, diarias: 0, gastos: 0, adiantado: 0, recebido: 0 })), adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }, true)
   },
   async equipe() { return dados.acessos.filter(a => a.papel !== 'motorista').map(a => ({ email: a.email, nome: { 'admin@exemplo.com': 'Marina Duarte', 'socio@exemplo.com': 'Roberto Duarte', 'atendimento@exemplo.com': 'Paula Nogueira' }[a.email] ?? null, foto: null, entrou: a.email in { 'admin@exemplo.com': 1, 'socio@exemplo.com': 1, 'atendimento@exemplo.com': 1 } })) },
   salvarMotorista: (m, c, email, entra) => muda(() => {
-    por(dados.motoristas, m, x => x.id === m.id); por(dados.motoristaCustos, c, x => x.motorista_id === m.id)
+    por(dados.motoristas, m, x => x.id === m.id); if (c) por(dados.motoristaCustos, c, x => x.motorista_id === m.id)
     dados.acessos = dados.acessos.filter(a => a.motorista_id !== m.id); if (email) dados.acessos.push({ email, papel: 'motorista', motorista_id: m.id, ativo: entra })
   }),
-  salvarMaquina: (m, valor_hora, reserva_hora) => muda(() => { por(dados.maquinaCustos, { maquina_id: m.id, reserva_hora }, x => x.maquina_id === m.id); por(dados.maquinas, m, x => x.id === m.id); por(dados.maquinaValores, { maquina_id: m.id, valor_hora }, x => x.maquina_id === m.id) }),
+  salvarMaquina: (m, valor_hora, reserva_hora) => muda(() => { if (reserva_hora != null) por(dados.maquinaCustos, { maquina_id: m.id, reserva_hora }, x => x.maquina_id === m.id); por(dados.maquinas, { ...dados.maquinas.find(x => x.id === m.id), ...m }, x => x.id === m.id); por(dados.maquinaValores, { maquina_id: m.id, valor_hora }, x => x.maquina_id === m.id) }),
   async salvarObra(o, itens) {
     const usada = (i: string) => dados.obraHoras.some(h => h.obra_maquina_id === i) || dados.obraGastos.some(g => g.obra_maquina_id === i), antes = dados.obraItens.filter(i => i.obra_id === o.id)
     if (antes.some(a => usada(a.id) && !itens.some(i => i.id === a.id && i.maquina_id === a.maquina_id))) throw new Error('Uma das máquinas já tem horas ou gastos nesta obra e não pode sair.')
@@ -195,8 +245,8 @@ export const api: Api = {
   excluirGastoObra: id => muda(() => { dados.obraGastos = dados.obraGastos.filter(g => g.id !== id) }),
   async salvarCaminhao(c, k, f, docs) {
     if (dados.caminhoes.some(x => x.placa === c.placa && x.id !== c.id)) throw new Error('Já existe um caminhão com essa placa.')
-    await muda(() => { por(dados.caminhoes, { ...dados.caminhoes.find(x => x.id === c.id), ...c }, x => x.id === c.id); por(dados.caminhaoCustos, k, x => x.caminhao_id === c.id)
-      dados.financiamentos = dados.financiamentos.filter(x => x.caminhao_id !== c.id); if (f) dados.financiamentos.push(f); dados.documentos = dados.documentos.filter(x => x.caminhao_id !== c.id).concat(docs) })
+    await muda(() => { por(dados.caminhoes, { ...dados.caminhoes.find(x => x.id === c.id), ...c }, x => x.id === c.id); if (k) { por(dados.caminhaoCustos, k, x => x.caminhao_id === c.id); dados.financiamentos = dados.financiamentos.filter(x => x.caminhao_id !== c.id); if (f) dados.financiamentos.push(f) }
+      dados.documentos = dados.documentos.filter(x => x.caminhao_id !== c.id).concat(docs) })
   },
   atribuir: (c, m) => muda(() => {
     if (dados.atribuicoes.some(a => a.caminhao_id === c && a.motorista_id === m && !a.fim)) return
@@ -209,9 +259,27 @@ export const api: Api = {
     if (!v.numero) v = { ...v, numero: Math.max(0, ...dados.viagens.map(x => x.numero)) + 1 }
     const antes = new Map(dados.fretes.map(f => [f.id, f]))
     por(dados.viagens, v, x => x.id === v.id); dados.fretes = dados.fretes.filter(f => f.viagem_id !== v.id)
-    dados.fretes.push(...fretes.map(f => ({ ...f, recebido: antes.get(f.id)?.recebido ?? 0, recebido_em: antes.get(f.id)?.recebido_em ?? null })))
+    dados.fretes.push(...fretes.map(f => ({ ...f, comissao_pct: sessao?.papel === 'admin' ? f.comissao_pct ?? null : antes.get(f.id)?.comissao_pct ?? null, recebido: antes.get(f.id)?.recebido ?? 0, recebido_em: antes.get(f.id)?.recebido_em ?? null })))
   }),
   mostrarFrete: (id, visivel_motorista) => muda(() => { Object.assign(dados.fretes.find(f => f.id === id)!, { visivel_motorista }) }),
+  salvarOleo: (tipo, id, oleo) => muda(() => { Object.assign((tipo === 'caminhao' ? dados.caminhoes : dados.maquinas).find(x => x.id === id)!, { oleo }) }),
+  salvarDeposito: x => muda(() => por(dados.depositos, x, y => y.id === x.id)),
+  abastecerDeposito: (m, foto) => muda(() => {
+    dados.movimentos.push(m); if (foto && m.foto) fotos.set(m.foto, URL.createObjectURL(foto))
+    const c = dados.caminhoes.find(x => x.id === m.caminhao_id), q = dados.maquinas.find(x => x.id === m.maquina_id)
+    if (c && m.km && m.km > c.km_atual && m.km - c.km_atual < 10000) c.km_atual = m.km
+    if (q && m.horimetro && m.horimetro > q.horimetro) q.horimetro = m.horimetro
+  }),
+  receberDiesel: (m, compra) => muda(() => { dados.movimentos.push(m); if (compra) dados.compras.push(compra) }),
+  salvarMovimento: m => muda(() => por(dados.movimentos, m, x => x.id === m.id)),
+  excluirMovimento: id => muda(() => { dados.movimentos = dados.movimentos.filter(x => x.id !== id); dados.compras = dados.compras.filter(x => x.movimento_id !== id) }),
+  salvarCompra: c => muda(() => por(dados.compras, c, x => x.movimento_id === c.movimento_id)),
+  async auditoria(f) {
+    historico(); const dia_ = (s: string) => new Date(s).toLocaleDateString('sv-SE')
+    return registros.filter(r => (!f.antes || r.id < f.antes) && (!f.quem || r.quem === f.quem) && (!f.tabela || r.tabela === f.tabela) && (!f.de || dia_(r.em) >= f.de) && (!f.ate || dia_(r.em) <= f.ate)).reverse().slice(0, 60)
+  },
+  async conferirAuditoria() { historico(); return { ate: registros.length, selo: 'demonstração', total: registros.length, quebra: null, soltos: 0, desligadas: [] } },
+  async seloAuditoria() { return null },
   salvarAdiantamento: a => muda(() => por(dados.adiantamentos, a, x => x.id === a.id)),
   excluirAdiantamento: id => muda(() => { dados.adiantamentos = dados.adiantamentos.filter(a => a.id !== id) }),
   async salvarCliente(c) { if (dados.clientes.some(x => x.id !== c.id && x.nome.toLowerCase() === c.nome.toLowerCase())) throw new Error('Já existe um cadastro com esse nome.'); await muda(() => por(dados.clientes, c, x => x.id === c.id)) },
@@ -229,7 +297,7 @@ export const api: Api = {
   salvarRascunho: r => muda(() => por(dados.rascunhos, r, x => x.id === r.id)),
   excluirRascunho: id => muda(() => { dados.rascunhos = dados.rascunhos.filter(r => r.id !== id) }),
   receberFrete: (id, recebido, recebido_em) => muda(() => { Object.assign(dados.fretes.find(f => f.id === id)!, { recebido, recebido_em }) }),
-  pagarConta: (id, pago_em) => muda(() => { Object.assign(dados.lancamentos.find(l => l.id === id)!, { pago_em }) }),
+  pagarConta: (id, pago_em) => muda(() => { if (id.startsWith('compra:')) return void Object.assign(dados.compras.find(c => 'compra:' + c.movimento_id === id)!, { pago_em }); Object.assign(dados.lancamentos.find(l => l.id === id)!, { pago_em }) }),
   conferirGasto: id => muda(() => { Object.assign(dados.lancamentos.find(l => l.id === id)!, { conferido: true }) }),
   corrigirLancamento: l => muda(() => { Object.assign(dados.lancamentos.find(x => x.id === l.id)!, l) }),
   fecharAcerto: a => muda(() => { dados.acertos.push(a) }),

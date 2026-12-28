@@ -38,22 +38,23 @@ afterEach(() => db.close())
 it('entra como atendimento e vê só o que precisa', async () => {
   expect(await como(AT, 'select * from meu_acesso()')).toEqual([{ papel: 'atendimento', motorista_id: null }])
   for (const [t, n] of [['motoristas', 2], ['caminhoes', 2], ['atribuicoes', 1], ['viagens', 3], ['clientes', 1]] as const) expect(await como(AT, `select * from ${t}`), t).toHaveLength(n)
-  for (const t of ['motorista_custos', 'caminhao_custos', 'financiamentos', 'viagem_fretes', 'lancamentos', 'adiantamentos', 'acertos', 'parametros', 'acessos', 'documentos', 'storage.objects']) { expect(await como(AT, `select * from ${t}`), t).toHaveLength(0); expect(await como(ADM, `select * from ${t}`), t).not.toHaveLength(0) }
+  for (const t of ['motorista_custos', 'caminhao_custos', 'financiamentos', 'viagem_fretes', 'lancamentos', 'adiantamentos', 'acertos', 'parametros', 'acessos', 'storage.objects']) { expect(await como(AT, `select * from ${t}`), t).toHaveLength(0); expect(await como(ADM, `select * from ${t}`), t).not.toHaveLength(0) }
 })
 it('nenhuma tabela nova fica aberta ao atendimento sem alguém decidir', async () => {
   const r = await db.query<{ t: string }>(`select distinct tablename t from pg_policies where schemaname='public' and coalesce(qual,'')||coalesce(with_check,'') like '%eh_atendimento%' order by 1`)
-  expect(r.rows.map(x => x.t)).toEqual(['atribuicoes', 'caminhoes', 'clientes', 'maquina_valores', 'maquinas', 'motoristas', 'obra_assinaturas', 'obra_horas', 'obra_maquinas', 'obra_valores', 'obras', 'rascunhos', 'viagem_rotas', 'viagens'])
+  expect(r.rows.map(x => x.t)).toEqual(['atribuicoes', 'caminhoes', 'clientes', 'deposito_movimentos', 'depositos', 'documentos', 'maquina_valores', 'maquinas', 'motoristas', 'obra_assinaturas', 'obra_horas', 'obra_maquinas', 'obra_valores', 'obras', 'postos', 'prestadores', 'rascunhos', 'servicos', 'viagem_rotas', 'viagens'])
 })
 it('vê o valor do frete, mas não o que já foi recebido', async () => {
   const [{ r }] = await como(AT, 'select atendimento_fretes() r'); expect(r).toHaveLength(3); expect(r.find((x: any) => x.id === FA).valor).toBe(3000)
   expect(Object.keys(r[0]).filter(k => /^recebido(_em)?$/.test(k))).toEqual([])
   for (const u of [MOT, ADM]) expect((await como(u, 'select atendimento_fretes() r'))[0].r).toEqual([])
 })
-it('não grava direto em tabela nenhuma', async () => {
-  for (const q of [`update viagens set km_final=9`, `delete from viagens`, `update caminhoes set km_atual=1`, `update motoristas set nome='x'`, `delete from atribuicoes`, `update viagem_fretes set recebido=9`, `delete from viagem_fretes`, `update acessos set papel='admin'`, `update parametros set preco_diesel=1`, `delete from acertos`, `update clientes set prazo_dias=9`, `delete from clientes`]) expect(await como(AT, q), q).toHaveLength(0)
+it('não grava onde há dinheiro, nem apaga cadastro', async () => {
+  for (const q of [`update viagens set km_final=9`, `delete from viagens`, `delete from caminhoes`, `delete from motoristas`, `delete from maquinas`, `delete from postos`, `update caminhao_custos set ipva_anual=1`, `update motorista_custos set salario_mensal=1`, `delete from atribuicoes`, `update viagem_fretes set recebido=9`, `delete from viagem_fretes`, `update acessos set papel='admin'`, `update parametros set preco_diesel=1`, `delete from acertos`, `delete from clientes`]) expect(await como(AT, q), q).toHaveLength(0)
   for (const q of [`insert into acessos (email,papel) values ('eu@x.com','admin')`, `insert into adiantamentos (viagem_id,valor) values ('${VA}',9)`, `insert into viagem_fretes (viagem_id,valor) values ('${VA}',9)`, `insert into lancamentos (caminhao_id,tipo,valor) values ('${C1}','outros',9)`, `insert into clientes (nome,prazo_dias) values ('Novo',90)`]) await expect(como(AT, q), q).rejects.toThrow('row-level security')
-  await expect(como(AT, `select iniciar_viagem('${VP}',2000)`)).rejects.toThrow('não encontrada'); await expect(como(AT, `select concluir_viagem('${VA}',2000)`)).rejects.toThrow('não encontrada'); await expect(como(AT, `select atribuir_caminhao('${C1}','${M2}')`)).rejects.toThrow('administradores')
-  expect(await como(AT, 'select historico_oficina() r')).toEqual([{ r: [] }])
+  await expect(como(AT, `select iniciar_viagem('${VP}',2000)`)).rejects.toThrow('não encontrada'); await expect(como(AT, `select concluir_viagem('${VA}',2000)`)).rejects.toThrow('não encontrada')
+  await expect(como(AT, `update clientes set prazo_dias=9`)).rejects.toThrow('prazo de pagamento')
+  await expect(como(MOT, `select atribuir_caminhao('${C1}','${M1}')`)).rejects.toThrow('escritório')
 })
 it('cria viagem com frete e cliente novo', async () => {
   const N = id(70), F = id(71), K2 = id(72)
@@ -69,17 +70,44 @@ it('altera a planejada, cancela, e troca os fretes', async () => {
   await salva(via({ motorista_id: M2, caminhao_id: C2 }), [fre(), fre({ id: id(71), ordem: 1, valor: 10 })])
   expect(await um(`select motorista_id, caminhao_id from viagens where id='${VP}'`)).toEqual({ motorista_id: M2, caminhao_id: C2 }); expect(await um(`select valor::int, visivel_motorista from viagem_fretes where id='${FP}'`)).toEqual({ valor: 5000, visivel_motorista: true })
   await salva(via({ status: 'cancelada' }), [fre()]); expect((await um(`select status from viagens where id='${VP}'`)).status).toBe('cancelada'); expect((await um(`select count(*)::int n from viagem_fretes where viagem_id='${VP}'`)).n).toBe(1)
-  await expect(salva(via(), [fre()])).rejects.toThrow('já terminou')
+  await expect(salva(via(), [fre()])).rejects.toThrow('foi cancelada')
 })
-it('viagem iniciada: muda trajeto, não troca motorista, data nem cancela', async () => {
+it('viagem iniciada: muda trajeto e motorista; formulário aberto antes da saída não troca nem cancela', async () => {
   const a = via({ id: VA }), f = fre({ id: FA, viagem_id: VA, valor: 3000 }), antes = await um(`select data_saida, km_inicial from viagens where id='${VA}'`)
   await salva({ ...a, status: 'concluida', km_inicial: 1, km_final: 9999 }, [f]) // formulário aberto antes da saída, ou adulterado
   expect(await um(`select data_saida, km_inicial from viagens where id='${VA}'`)).toEqual(antes); expect(await um(`select status, km_final, destino from viagens where id='${VA}'`)).toEqual({ status: 'em_andamento', km_final: null, destino: 'Santos, SP' })
   await expect(salva({ ...a, motorista_id: M2 }, [f])).rejects.toThrow('já iniciou'); await expect(salva({ ...a, status: 'cancelada' }, [f])).rejects.toThrow('já iniciou')
   await expect(salva(a, [{ ...f, valor: 1 }])).rejects.toThrow('pagamento registrado'); await expect(salva(a, [])).rejects.toThrow('pagamento registrado')
+  await salva({ ...a, km_inicial: 1000, motorista_id: M2 }, [f]); expect(await um(`select motorista_id, status from viagens where id='${VA}'`)).toEqual({ motorista_id: M2, status: 'em_andamento' })
+  await salva({ ...a, km_inicial: 1000, motorista_id: M2, status: 'cancelada' }, [f]); expect((await um(`select status from viagens where id='${VA}'`)).status).toBe('cancelada')
+})
+it('corrige a concluída até o acerto fechar', async () => {
+  const c = via({ id: VF, status: 'concluida', km_inicial: 800, data_saida: '2026-12-01' }); await expect(salva(c, [])).rejects.toThrow('acerto')
+  await db.exec(`delete from acertos; update viagens set data_saida='2026-12-02', data_chegada='2026-12-04' where id='${VF}'`)
+  await salva(c, [fre({ id: FF, viagem_id: VF, valor: 2500 })]); expect(await um(`select status, destino, km_final, data_saida::text from viagens where id='${VF}'`)).toEqual({ status: 'concluida', destino: 'Santos, SP', km_final: 1000, data_saida: '2026-12-01' })
+  await expect(salva({ ...c, status: 'cancelada' }, [])).rejects.toThrow('não pode ser cancelada')
+})
+it('cadastra caminhão, máquina, motorista, oficina e posto, e diz quem dirige', async () => {
+  await como(AT, `insert into caminhoes (id,placa,modelo,consumo_kml) values ('${id(80)}','NOV1A23','Z',3)`); await como(AT, `update caminhoes set modelo='W', oleo='{"motor":{"cada":20000}}' where id='${id(80)}'`); await como(AT, `select atribuir_caminhao('${id(80)}','${M2}')`)
+  await como(AT, `insert into documentos values ('${id(80)}','seguro',current_date)`); expect(await como(AT, `delete from documentos where caminhao_id='${id(80)}'`)).toHaveLength(1)
+  await como(AT, `insert into maquinas (id,tipo,modelo) values ('${id(81)}','retroescavadeira','R')`); await como(AT, `insert into maquina_valores values ('${id(81)}',190)`); await como(AT, `insert into motoristas (id,nome) values ('${id(82)}','Novo')`)
+  await como(AT, `insert into prestadores (nome) values ('Oficina X')`); await como(AT, `insert into postos (nome) values ('Posto X')`); await como(AT, `update clientes set telefone='1' where id='${K}'`)
+  expect(await um(`select c.modelo, a.motorista_id from caminhoes c join atribuicoes a on a.caminhao_id=c.id where c.id='${id(80)}'`)).toEqual({ modelo: 'W', motorista_id: M2 })
+})
+it('libera o primeiro acesso do motorista, mas não troca o e-mail nem cria administrador', async () => {
+  const ac = (m: string, e: string, a = true, u = AT) => como(u, 'select acesso_do_motorista($1,$2,$3)', [m, e, a])
+  await ac(M2, ' Novo@X.com '); expect(await um(`select papel, ativo from acessos where email='novo@x.com'`)).toEqual({ papel: 'motorista', ativo: true }); expect((await um(`select count(*)::int n from eventos where tipo='acesso_novo'`)).n).toBe(1)
+  await ac(M1, 'm@x.com', false); expect((await um(`select ativo from acessos where email='m@x.com'`)).ativo).toBe(false)
+  await expect(ac(M1, 'outro@x.com')).rejects.toThrow('Só o administrador'); await expect(ac(M1, '')).rejects.toThrow('Só o administrador'); await expect(ac(id(83), 'chefe@x.com')).rejects.toThrow('em uso'); for (const u of [ADM, MOT]) await expect(ac(M2, 'z@x.com', true, u)).rejects.toThrow('Sem acesso')
+  const [{ r }] = await como(AT, 'select acessos_dos_motoristas() r'); expect(r.map((x: any) => x.papel)).toEqual(['motorista', 'motorista'])
+})
+it('sabe quem não lançou gastos, sem ver valores; a comissão do frete não sai do administrador', async () => {
+  const [{ r }] = await como(AT, 'select atendimento_gastos() r'); expect(Object.keys(r[0]).sort()).toEqual(['n', 'ultimo', 'viagem_id']); expect(r.find((x: any) => x.viagem_id === VA).n).toBe(1)
+  await como(ADM, `update viagem_fretes set comissao_pct=8, visivel_motorista=true`); const [{ r: f }] = await como(AT, 'select atendimento_fretes() r'), [{ r: c }] = await como(MOT, 'select minhas_cargas() r')
+  expect(JSON.stringify([f, c])).not.toContain('comissao'); await salva(via(), [fre({ comissao_pct: 50 })]); expect(Number((await um(`select comissao_pct p from viagem_fretes where id='${FP}'`)).p)).toBe(8)
 })
 it('viagem concluída, frete de outra viagem e valores impossíveis são recusados', async () => {
-  await expect(salva(via({ id: VF }), [])).rejects.toThrow('já terminou')
+  await expect(salva(via({ id: VF }), [])).rejects.toThrow('acerto')
   await expect(salva(via(), [fre({ id: FF })])).rejects.toThrow('Frete não encontrado')
   for (const o of [{ valor: 'NaN' }, { valor: -1 }, { valor: 'Infinity' }, { vale_pedagio: 'NaN' }, { peso_t: 'NaN' }, { vencimento: 'infinity' }]) await expect(salva(via(), [fre(o)]), JSON.stringify(o)).rejects.toThrow()
   await expect(salva(via({ pedagio_previsto: 'NaN' }), [fre()])).rejects.toThrow('Confira'); await expect(salva(via({ destino: 'x'.repeat(30000) }), [])).rejects.toThrow('Confira')

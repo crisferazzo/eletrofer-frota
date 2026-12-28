@@ -1,4 +1,5 @@
 import { arredonda, mensalDe, semCustoMotorista } from './custos'
+import { DESPESAS } from './gastos'
 import { contaItem, itensDe, trabalhadas } from './obras'
 import type { Dados, ItemMedicao, Medicao, Obra } from './tipos'
 
@@ -48,7 +49,7 @@ export function resultadoObra(d: Dados, o: Obra): ResultadoObra {
     if (tanque.length) custos.diesel += soma(tanque, g => Number(g.valor) || Number(g.litros ?? 0) * d.parametros.preco_diesel)
     else if (h && !i.valores?.diesel_cliente && m?.consumo_lh) { custos.diesel += h * m.consumo_lh * d.parametros.preco_diesel; dieselEstimado = true }
     const reserva = Number(d.maquinaCustos.find(x => x.maquina_id === i.maquina_id)?.reserva_hora ?? 0)
-    custos.desgaste += reserva ? reserva * h : de('mecanica', 'pneus'); custos.outros += de('outros')
+    custos.desgaste += reserva ? reserva * h : de('mecanica', 'pneus'); custos.outros += de(...DESPESAS)
     if (!reserva && h && m) semReserva.add(m.modelo)
   }
   for (const quem of new Set(hs.map(h => h.motorista_id))) {

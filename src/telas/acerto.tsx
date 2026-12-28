@@ -12,23 +12,24 @@ const dia = (s: string) => new Date(s).toLocaleDateString('sv-SE')
 const inteira = (s: string) => new Date(s.length > 10 ? s : s + 'T12:00').toLocaleDateString('pt-BR')
 type Conta = Pick<AcertoFechado, 'comissao' | 'diarias' | 'gastos' | 'adiantado' | 'recebido' | 'saldo'>
 
-const linhas = (a: Conta, eu: boolean): [string, number][] => [['Diárias', a.diarias], [eu ? 'Gastos que você pagou' : 'Gastos que ele pagou', a.gastos], ['Adiantamentos', -a.adiantado], [eu ? 'Fretes que você recebeu' : 'Fretes que ele recebeu', -a.recebido]]
+const linhas = (a: Conta): [string, number][] => [['Diárias', a.diarias], ['Gastos que ele pagou', a.gastos], ['Adiantamentos', -a.adiantado], ['Fretes que ele recebeu', -a.recebido]]
 const fecho = (s: number, eu: boolean) => s > 0 ? eu ? 'Você recebe' : 'Pagar ao motorista' : s < 0 ? eu ? 'Você devolve' : 'Motorista devolve' : 'Nada a acertar'
-export function TabelaAcerto({ a, eu = false, comissao = 'Comissão' }: { a: Conta; eu?: boolean; comissao?: string }) {
-  return <table><tbody>{[[comissao, a.comissao] as [string, number], ...linhas(a, eu)].filter(l => Math.abs(l[1]) >= .005).map(([n, v]) => <tr key={n}><td>{n}</td><td className="dir num">{v < 0 ? '−' : ''}{rs2(Math.abs(v))}</td></tr>)}
-    <tr className="total"><td>{fecho(a.saldo, eu)}</td><td className="dir num" style={{ fontSize: 19 }}>{rs2(Math.abs(a.saldo))}</td></tr></tbody></table>
+/** Do motorista: só o valor final. A comissão é combinada frete a frete e não aparece para ele, nem as parcelas de onde ela sairia por diferença. */
+export const ValorAcerto = ({ saldo }: { saldo: number }) => <div className="valor-acerto"><p className="suave">{fecho(saldo, true)}</p><b className="num">{rs2(Math.abs(saldo))}</b></div>
+function TabelaAcerto({ a, comissao }: { a: Conta; comissao: string }) {
+  return <table><tbody>{[[comissao, a.comissao] as [string, number], ...linhas(a)].filter(l => Math.abs(l[1]) >= .005).map(([n, v]) => <tr key={n}><td>{n}</td><td className="dir num">{v < 0 ? '−' : ''}{rs2(Math.abs(v))}</td></tr>)}
+    <tr className="total"><td>{fecho(a.saldo, false)}</td><td className="dir num" style={{ fontSize: 19 }}>{rs2(Math.abs(a.saldo))}</td></tr></tbody></table>
 }
 export const SeloAcerto = ({ a }: { a: AcertoFechado }) => a.concorda === false ? <span className="selo prejuizo">Não concordou</span> : a.pago_em ? <span className="selo compensou"><Icone n="ok" />{a.saldo < 0 ? 'Quitado' : 'Pago'}</span> : a.concorda ? <span className="selo compensou">Confirmado</span> : <span className="selo limite">Falta confirmar</span>
 
-/** Recibo de uma página. Sem frete nem percentual: o motorista recebe uma cópia. */
+/** Recibo de uma página, só com o valor final: o motorista recebe uma cópia. */
 function useRecibo() {
   const { d } = useApp()
   return (a: AcertoFechado, v: Viagem) => {
-    const m = d.motoristas.find(x => x.id === a.motorista_id)?.nome ?? '', placa = d.caminhoes.find(c => c.id === v.caminhao_id)?.placa ?? '', valor = (n: number) => (n < 0 ? '- ' : '') + rs2(Math.abs(n))
+    const m = d.motoristas.find(x => x.id === a.motorista_id)?.nome ?? '', placa = d.caminhoes.find(c => c.id === v.caminhao_id)?.placa ?? '', valor = rs2(Math.abs(a.saldo))
     const l: Linha[] = [{ t: 'titulo', e: `Acerto da viagem ${v.numero}` }, { t: 'sub', e: `Fechado em ${inteira(a.fechado_em)}` }, { t: 'espaco', n: 12 },
       { t: 'texto', e: 'Motorista', d: m }, { t: 'texto', e: 'Caminhão', d: placa }, { t: 'texto', e: 'Trajeto', d: `${v.origem} a ${v.destino}` }, { t: 'texto', e: 'Período', d: `${inteira(v.data_saida)} a ${inteira(v.data_chegada ?? v.data_saida)}` },
-      { t: 'espaco', n: 8 }, { t: 'risco' }, { t: 'espaco', n: 6 }, ...([['Comissão', a.comissao] as [string, number], ['Diárias', a.diarias], ['Gastos pagos pelo motorista', a.gastos], ['Adiantamentos', -a.adiantado], ['Fretes recebidos pelo motorista', -a.recebido]] as [string, number][]).filter(x => Math.abs(x[1]) >= .005).map(([e, n]): Linha => ({ t: 'texto', e, d: valor(n) })),
-      { t: 'espaco', n: 4 }, { t: 'risco' }, { t: 'espaco', n: 8 }, { t: 'total', e: a.saldo < 0 ? 'Motorista devolve' : a.saldo > 0 ? 'Motorista recebe' : 'Nada a acertar', d: rs2(Math.abs(a.saldo)) }, { t: 'espaco', n: 14 },
+      { t: 'espaco', n: 8 }, { t: 'risco' }, { t: 'espaco', n: 8 }, { t: 'total', e: a.saldo < 0 ? 'Motorista devolve' : a.saldo > 0 ? 'Motorista recebe' : 'Nada a acertar', d: valor }, { t: 'espaco', n: 14 },
       { t: 'texto', e: a.pago_em ? `${a.saldo < 0 ? 'Quitado' : 'Pago'} em ${inteira(a.pago_em)}${a.forma_pagamento ? `, ${nomeForma(a.forma_pagamento)!.toLowerCase()}` : ''}.` : 'Pagamento ainda não registrado.' },
       ...(a.concorda && a.respondido_em ? [{ t: 'texto', e: `Conferido e confirmado por ${m} no aplicativo, em ${new Date(a.respondido_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.` } as Linha] : [{ t: 'espaco', n: 20 }, { t: 'assina', e: m }] as Linha[])]
     return entregar(pdf('ELETROFER', l), `acerto-viagem-${v.numero}.pdf`)
@@ -43,7 +44,7 @@ export function Acertar({ v }: { v: Viagem }) {
   const vai = async (g: () => Promise<void>, m: string) => { if (indo) return; setErro(''); setIndo(true); try { await fazer(g, m); setPaga(false); setCerteza(false) } catch (e) { setErro((e as Error).message) } finally { setIndo(false) } }
   const { comissaoPct, ...conta } = a, dias = analisarViagem(v, d).dias, muda = x && Math.abs(x.saldo - a.saldo) >= .01
   return <section className="pilha" style={{ gap: 12 }}><div className="linha entre"><T h={3} k="acerto" t={`Acerto do motorista${v.status === 'em_andamento' ? ', até agora' : ''}`} />{x && <SeloAcerto a={x} />}</div>
-    <TabelaAcerto a={x ?? a} comissao={x?.frete != null && !muda ? `Comissão, ${nu(x.comissao_pct!, x.comissao_pct! % 1 ? 1 : 0)}% de ${rs2(x.frete)}` : x ? 'Comissão' : `Comissão, ${nu(comissaoPct, comissaoPct % 1 ? 1 : 0)}% de ${rs2(a.frete)}`} />
+    <TabelaAcerto a={x ?? a} comissao={x?.frete != null && !muda ? `Comissão, ${nu(x.comissao_pct!, x.comissao_pct! % 1 ? 2 : 0)}% de ${rs2(x.frete)}` : x ? 'Comissão' : `Comissão, ${nu(comissaoPct, comissaoPct % 1 ? 2 : 0)}% de ${rs2(a.frete)}`} />
     {x?.concorda === false && <p className="nota forte"><b>O motorista não concordou.</b>{x.motivo && ` "${x.motivo}"`} Reabra, corrija e feche de novo.</p>}
     {x && muda && <p className="nota">Algo mudou depois do fechamento. Hoje a conta daria <b>{rs2(Math.abs(a.saldo))}</b> ({fecho(a.saldo, false).toLowerCase()}). Reabra se quiser usar o valor novo.</p>}
     {x && <p className="suave p">Fechado em {dt(dia(x.fechado_em))}.{x.concorda && ` Confirmado por ele em ${dt(dia(x.respondido_em!))}.`}{x.pago_em && ` ${x.saldo < 0 ? 'Quitado' : 'Pago'} em ${dt(x.pago_em)}${x.forma_pagamento ? `, ${nomeForma(x.forma_pagamento)!.toLowerCase()}` : ''}.`}</p>}
@@ -63,7 +64,7 @@ export function MeuAcerto({ a, fechar }: { a: AcertoFechado; fechar(): void }) {
   if (!v) return null
   const responde = async (ok: boolean) => { setErro(''); setIndo(true); try { if (!ok && !motivo.trim()) throw new Error('Escreva o que está errado, para o administrador corrigir.'); await fazer(() => api.responderAcerto(a.viagem_id, ok, motivo.trim()), ok ? 'Acerto confirmado' : 'Resposta enviada'); fechar() } catch (e) { setErro((e as Error).message); setIndo(false) } }
   return <Janela titulo={`Acerto: ${v.destino}`} fechar={fechar}><div className="linha entre"><p className="suave">Viagem {v.numero}, {dt(v.data_saida)}{v.data_chegada && ` a ${dt(v.data_chegada)}`}</p><SeloAcerto a={a} /></div>
-    <TabelaAcerto a={a} eu /><div className="linha" style={{ gap: 2 }}><p className="suave p">Como essa conta é feita</p><Info k="acerto" /></div>
+    <ValorAcerto saldo={a.saldo} /><div className="linha" style={{ gap: 2 }}><p className="suave p">O que entra neste valor</p><Info k="meu_acerto" /></div>
     {a.pago_em && <p>{a.saldo < 0 ? 'Quitado' : 'Pago'} em {dt(a.pago_em)}{a.forma_pagamento && `, ${nomeForma(a.forma_pagamento)!.toLowerCase()}`}.</p>}
     {a.concorda === false && <p className="nota">Você não concordou{a.motivo && <>: "{a.motivo}"</>}. O administrador foi avisado.</p>}
     {erro && <p className="erro" role="alert">{erro}</p>}

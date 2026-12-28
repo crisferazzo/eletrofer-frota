@@ -72,7 +72,7 @@ export function Seg<T extends string | number>({ itens, v, muda, rotulo }: { ite
   useLayoutEffect(() => {
     const e = r.current!, mede = () => {
       for (const [f, p] of [[14, 14], [14, 11], [14, 8], [14, 6], [13.5, 6], [13, 6], [12.5, 5], [12, 5], [11.5, 4], [11, 4], [10, 3]]) { e.style.setProperty('--f', f + 'px'); e.style.setProperty('--p', p + 'px'); const u = e.lastElementChild as HTMLElement; if (u.offsetLeft + u.offsetWidth <= e.clientWidth - 4) break }
-      const b = e.querySelector<HTMLElement>('[aria-pressed=true]') ?? e.querySelector('button'); if (b) { e.style.setProperty('--x', b.offsetLeft + 'px'); e.style.setProperty('--w', b.offsetWidth + 'px') }
+      const b = e.querySelector<HTMLElement>('[aria-pressed=true]') ; if (!b) e.style.setProperty('--w', '0px'); else { e.style.setProperty('--x', b.offsetLeft + 'px'); e.style.setProperty('--w', b.offsetWidth + 'px') }
     }
     mede(); const o = new ResizeObserver(mede); o.observe(e); void document.fonts?.ready.then(() => { if (r.current) mede() }); const t = requestAnimationFrame(() => { e.dataset.ok = '' })
     return () => { o.disconnect(); cancelAnimationFrame(t) }

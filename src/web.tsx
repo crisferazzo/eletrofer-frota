@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNod
 import { Link, useLocation } from 'react-router-dom'
 import { hoje } from './dados/api'
 import { aPagar } from './dominio/custos'
+import { situacaoDeposito } from './dominio/deposito'
 import { contas } from './dominio/dinheiro'
 import { IconeMenu } from './icones3d'
 import { Icone, useApp } from './ui'
@@ -12,12 +13,12 @@ const ouve = (f: () => void) => { mq.addEventListener('change', f); return () =>
 export const useLargo = () => useSyncExternalStore(ouve, () => mq.matches)
 
 const MENU: [string, [string, string, string][]][] = [
-  ['', [['/', 'Painel', 'painel'], ['/simular', 'Simular frete', 'simular']]],
+  ['', [['/', 'Painel', 'painel'], ['/simular', 'Simular', 'simular']]],
   ['Serviços', [['/viagens', 'Fretes', 'rota'], ['/obras', 'Obras', 'obra']]],
   ['Dinheiro', [['/dinheiro', 'A receber', 'dinheiro'], ['/pagar', 'A pagar', 'outros'], ['/acertos', 'Acertos', 'acerto'], ['/previsao', 'Previsão', 'data'], ['/clientes', 'Clientes', 'clientes']]],
-  ['Frota', [['/frota', 'Caminhões', 'viagem'], ['/maquinas', 'Máquinas', 'maquina'], ['/motoristas', 'Equipe', 'volante'], ['/oficinas', 'Oficinas', 'mecanica'], ['/postos', 'Postos', 'combustivel']]],
+  ['Frota', [['/frota', 'Caminhões', 'viagem'], ['/maquinas', 'Máquinas', 'maquina'], ['/motoristas', 'Equipe', 'volante'], ['/depositos', 'Depósitos', 'deposito'], ['/oleo', 'Troca de óleo', 'oleo'], ['/oficinas', 'Oficinas', 'mecanica'], ['/postos', 'Postos', 'combustivel']]],
 ]
-const MENU_ATENDE: typeof MENU = [['', [['/', 'Acompanhar', 'painel'], ['/motoristas', 'Equipe', 'volante']]], ['Serviços', [['/viagens', 'Fretes', 'rota'], ['/obras', 'Obras', 'obra']]]]
+const MENU_ATENDE: typeof MENU = [['', [['/', 'Captar fretes', 'alvo'], ['/acompanhar', 'Acompanhar', 'painel'], ['/clientes', 'Clientes', 'clientes']]], MENU[1], MENU[3]]
 // Sem escolha guardada, janela estreita começa com o menu recolhido
 const CH = 'frota:menu-curto', lembra = () => { let x: string | null = null; try { x = localStorage.getItem(CH) } catch { /* sem armazenamento */ } return x ? x === '1' : innerWidth < 1180 }
 
@@ -25,12 +26,12 @@ const CH = 'frota:menu-curto', lembra = () => { let x: string | null = null; try
 export function Lateral() {
   const { d, s } = useApp(), adm = s.papel === 'admin', { pathname } = useLocation(), [curta, setCurta] = useState(lembra)
   useLayoutEffect(() => { scrollTo(0, 0); document.querySelector('.lateral nav [aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [pathname]) // cada tela começa do topo, com o item dela à vista no menu; com chaves, porque scrollTo devolve uma promessa
-  const n = useMemo<Record<string, number>>(() => { if (!adm) return {} as Record<string, number>; const h = hoje(); return { '/dinheiro': contas(d, h).filter(x => x.situacao === 'atrasado').length, '/pagar': aPagar(d).filter(l => l.vencimento! < h).length } }, [d, adm])
+  const n = useMemo<Record<string, number>>(() => { if (!adm) return {} as Record<string, number>; const h = hoje(); return { '/depositos': d.depositos.filter(x => x.ativo && situacaoDeposito(d, x).baixo).length, '/dinheiro': contas(d, h).filter(x => x.situacao === 'atrasado').length, '/pagar': aPagar(d).filter(l => l.vencimento! < h).length } }, [d, adm])
   const troca = () => { try { localStorage.setItem(CH, curta ? '0' : '1') } catch { /* vale só até fechar */ } setCurta(!curta) }
-  const item = ([p, nome, ic]: [string, string, string]) => <Link key={p} to={p} title={curta ? nome : undefined} aria-label={n[p] ? `${nome}, ${n[p]} em atraso` : nome} aria-current={p === pathname ? 'page' : undefined}><IconeMenu n={ic} /><span>{nome}</span>{n[p] > 0 && <b title={`${n[p]} em atraso`}>{n[p]}</b>}</Link>
+  const item = ([p, nome, ic]: [string, string, string]) => <Link key={p} to={p} title={curta ? nome : undefined} aria-label={n[p] ? `${nome}, ${n[p]} ${p === '/depositos' ? 'para comprar' : 'em atraso'}` : nome} aria-current={p === pathname ? 'page' : undefined}><IconeMenu n={ic} /><span>{nome}</span>{n[p] > 0 && <b title={`${n[p]} ${p === '/depositos' ? 'para comprar' : 'em atraso'}`}>{n[p]}</b>}</Link>
   return <aside className={'lateral' + (curta ? ' curta' : '')}><img className="marca" src={curta ? './simbolo-claro.svg' : './logo-clara.svg'} alt="Eletrofer" />
     <nav aria-label="Menu">{(adm ? MENU : MENU_ATENDE).map(([g, l]) => <div key={g}>{g && <p>{g}</p>}{l.map(item)}</div>)}</nav>
-    <div>{adm && item(['/ajustes', 'Ajustes', 'ajustes'])}<button type="button" onClick={troca} aria-expanded={!curta} title={curta ? 'Abrir menu' : undefined}><IconeMenu n={curta ? 'abre' : 'recolhe'} /><span>Recolher menu</span></button></div></aside>
+    <div>{adm && item(['/auditoria', 'Auditoria', 'escudo'])}{adm && item(['/ajustes', 'Ajustes', 'ajustes'])}<button type="button" onClick={troca} aria-expanded={!curta} title={curta ? 'Abrir menu' : undefined}><IconeMenu n={curta ? 'abre' : 'recolhe'} /><span>Recolher menu</span></button></div></aside>
 }
 
 export interface Indicador { n: ReactNode; v: ReactNode; s?: ReactNode; ruim?: boolean; bom?: boolean; ir?: () => void }

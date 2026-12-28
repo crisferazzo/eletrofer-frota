@@ -1,5 +1,7 @@
 import { aReceber, revisao } from './dinheiro'
 import { fretesDe } from './custos'
+import { saldoDe } from './deposito'
+import { oleosDe } from './oleo'
 import type { Dados, Papel } from './tipos'
 
 /** O que falta fazer. link: tela que já abre no ponto certo. falar: motorista a chamar no WhatsApp. */
@@ -34,7 +36,7 @@ export function sinalDe(a: { chave?: string; titulo: string }, d: Dados, papel: 
     }
     case 'diesel': return s('combustivel', x3 === '1' ? 'ruim' : 'atencao', v?.status === 'em_andamento' || v?.status === 'planejada' ? faz('Ver postos', '/rota') : {})
     case 'caro': case 'consumo': return s('combustivel', 'atencao')
-    case 'gasto': return s(l?.tipo === 'pneus' ? 'pneus' : l?.tipo === 'outros' ? 'outros' : 'mecanica', 'neutro')
+    case 'gasto': return s(!l || l.tipo === 'mecanica' ? 'mecanica' : l.tipo === 'pneus' ? 'pneus' : 'outros', 'neutro')
     case 'estranho': return s('alerta', 'atencao', !l ? {} : l.conferido ? feito('Conferido') : faz('Conferir gasto', `/pagar?g=${id}`))
     case 'prejuizo': return s('ruim', 'ruim')
     case 'conta': return s('conta', etapa(x3), !l ? {} : l.pago_em ? feito('Conta paga') : faz('Marcar como paga', `/pagar?p=${id}`))
@@ -49,6 +51,16 @@ export function sinalDe(a: { chave?: string; titulo: string }, d: Dados, papel: 
     case 'naosaiu': return s('relogio', 'atencao', mot ? iniciar() : !v ? {} : v.status !== 'planejada' ? feito(v.status === 'cancelada' ? 'Viagem cancelada' : 'Viagem iniciada') : v.data_saida > x2 ? feito('Viagem remarcada') : faz('Remarcar viagem', `/viagens?v=${id}&editar=1`))
     case 'prazo': return s('relogio', 'ruim', !v ? {} : v.status === 'concluida' ? feito('Viagem concluída') : mot ? faz('Concluir viagem', `/?km=${id}`) : d.motoristas.find(m => m.id === v.motorista_id)?.telefone ? { acao: { rotulo: 'Falar com motorista', link: `/viagens?v=${id}`, falar: v.motorista_id } } : {})
     case 'lancar': return s('outros', 'atencao', v?.status === 'em_andamento' ? faz('Lançar gasto', '/?gasto=1') : {})
+    case 'tarde': return s('outros', 'atencao', v?.status === 'em_andamento' ? faz('Lançar gasto', '/?gasto=1') : {})
+    case 'confira': return s('outros', /Faltou/.test(a.titulo) ? 'atencao' : 'neutro', d.acertos.some(x => x.viagem_id === id) ? feito('Acerto fechado') : v ? faz('Lançar gasto', '/?gasto=1') : {})
+    case 'dia': { const h = d.obraHoras.find(x => x.id === id); return s('relogio', 'atencao', !h ? {} : h.final != null ? feito('Dia encerrado') : faz('Encerrar o dia', d.motoristas.find(m => m.id === h.motorista_id)?.dirige === false ? '/' : '/obra')) }
+    case 'semgasto': return s('outros', 'atencao', !v || v.status !== 'em_andamento' ? {} : d.motoristas.find(m => m.id === v.motorista_id)?.telefone ? { acao: { rotulo: 'Falar com motorista', link: `/viagens?v=${id}`, falar: v.motorista_id } } : {})
+    case 'retorno': case 'parado': { const c = tipo === 'parado' ? id : v?.caminhao_id; return s('viagem', 'atencao', !c ? {} : d.viagens.some(x => x.caminhao_id === c && (x.status === 'planejada' || (tipo === 'parado' && x.status === 'em_andamento'))) ? feito('Já tem próxima viagem') : faz('Captar frete', '/captar')) }
+    case 'tanque': { const x = d.depositos.find(y => y.id === id), n = x && saldoDe(d, x); return s('combustivel', /^Compre/.test(a.titulo) ? 'ruim' : 'atencao', !x || n == null ? {} : n > x.minimo_litros * 1.5 ? feito('Tanque reabastecido') : faz('Ver depósitos', '/depositos')) }
+    case 'entrada': return s('combustivel', 'atencao', d.compras.some(c => c.movimento_id === id) ? feito('Valor informado') : d.movimentos.some(m => m.id === id) ? faz('Informar valor', `/depositos?m=${id}`) : {})
+    case 'bomba': case 'excesso': return s('alerta', 'ruim', d.movimentos.some(m => m.id === id) ? faz('Conferir', `/depositos?m=${id}`) : {})
+    case 'oleo': { const c = d.caminhoes.find(x => x.id === id), m = d.maquinas.find(x => x.id === id), o = c ? oleosDe(d, { c }) : m ? oleosDe(d, { m }) : [], x = o.find(y => y.oleo === x2); return s('mecanica', a.chave!.endsWith(':0') ? 'ruim' : 'atencao', !x ? {} : (x.proxima ?? 0) > Number(x3) ? feito('Troca registrada') : faz('Ver óleo da frota', '/oleo')) }
+    case 'acesso': return s('volante', 'neutro', faz('Ver cadastro', `/motoristas`))
     case 'semana': return s('barras', 'neutro')
   }
   // Documento do caminhão: licenciamento, seguro, IPVA, tacógrafo

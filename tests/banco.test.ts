@@ -150,10 +150,10 @@ it('corrige o próprio gasto em 24 horas, e o km errado sai do caminhão', async
   await db.exec(`update lancamentos set criado_em = now() - interval '2 days' where id='${L1}'`); await expect(cor(A, antes + 95)).rejects.toThrow('24 horas'); await cor(ADM, antes + 95, 33)
   expect(await como(A, `update lancamentos set valor=1`)).toHaveLength(0)
 })
-it('acerto: o motorista vê o dele sem frete nem percentual, e só ele confirma', async () => {
+it('acerto: o motorista vê só o que vai receber, e só ele confirma', async () => {
   const meus = async (u: string) => (await como(u, 'select meus_acertos() a'))[0].a
   const fecha = () => como(ADM, `insert into acertos (viagem_id,motorista_id,frete,comissao_pct,comissao,diarias,gastos,adiantado,recebido,saldo,concorda,respondido_em) values ('${VA}','${MA}',98765,7.77,500,60,100,300,0,360,true,now())`)
-  await fecha(); let a = await meus(A); expect(a).toHaveLength(1); expect(a[0]).toMatchObject({ saldo: 360, comissao: 500, concorda: null }); for (const x of ['98765', '7.77', 'frete', 'pct']) expect(JSON.stringify(a)).not.toContain(x)
+  await fecha(); let a = await meus(A); expect(a).toHaveLength(1); expect(a[0]).toMatchObject({ saldo: 360, concorda: null }); for (const x of ['98765', '7.77', 'frete', 'pct', 'comissao', 'diarias', 'gastos', 'adiantado']) expect(JSON.stringify(a)).not.toContain(x)
   expect(await meus(B)).toEqual([]); await expect(como(B, `select responder_acerto('${VA}',true)`)).rejects.toThrow('reaberto'); await expect(como(ADM, `select responder_acerto('${VA}',true)`)).rejects.toThrow()
   await expect(como(ADM, `update acertos set concorda=true, respondido_em=now()`)).rejects.toThrow('Só o motorista'); await expect(como(ADM, `update acertos set saldo=1`)).rejects.toThrow()
   await como(A, `select responder_acerto('${VA}',false,'Faltou o pedágio')`); expect((await meus(A))[0]).toMatchObject({ concorda: false, motivo: 'Faltou o pedágio' })

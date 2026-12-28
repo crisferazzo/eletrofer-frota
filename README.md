@@ -3,10 +3,11 @@
 PWA de gestão de frota. Responde a uma pergunta: **o frete pagou a viagem?**
 
 - **Administrador:** painel, viagens, dinheiro (receber, pagar, acertos, previsão, clientes), simulador que vira proposta, caminhões, motoristas, oficinas, postos e ajustes. Cada um escolhe seus painéis em Ajustes (padrão: Saldo e Decisões).
-- **Atendimento:** cadastra viagens, fretes e clientes e acompanha os motoristas (na estrada, para sair, livres), com botões para ligar e abrir o WhatsApp. Vê o valor dos fretes, mas não custos, lucro, recebimentos, gastos, adiantamentos nem acertos. O administrador inclui em Ajustes. Regras no banco (migração 14, `tests/atendimento.test.ts`): lê fretes por `atendimento_fretes()`, sem o que já foi recebido, e grava por `atendimento_salvar_viagem()`, que não aceita mudar viagem concluída, trocar motorista depois da saída nem alterar frete com pagamento.
+- **Atendimento:** capta fretes (abre em Captar: caminhões voltando vazios ou parados, clientes para procurar, cotação com o piso da ANTT) e tem tudo do administrador que não é financeiro: viagens, obras, clientes, caminhões, máquinas, equipe, depósitos, troca de óleo, oficinas e postos. Vê o valor dos fretes, mas não custos, lucro, comissão, recebimentos, gastos, adiantamentos, acertos, ajustes nem auditoria. O administrador inclui em Ajustes. Regras no banco (migrações 14 e 19, `tests/atendimento.test.ts`): lê fretes por `atendimento_fretes()`, sem o que já foi recebido, e grava por `atendimento_salvar_viagem()`, que não aceita mudar viagem concluída, trocar motorista depois da saída nem alterar frete com pagamento.
 - **Motorista (celular):** iniciar e concluir viagem, ver as cargas e os adiantamentos, lançar gastos com foto (funciona sem sinal) e corrigi-los em até 24 horas, conferir o acerto, ver a rota no mapa e onde abastecer mais barato.
 - No computador (janela de 960 px ou mais), o administrador usa a versão web: menu lateral com todas as telas, busca com Ctrl K, indicadores, tabelas que ordenam e filtram, e formulários em uma gaveta à direita. O código fica em `src/web.tsx` e `src/web.css`, que só vale a partir dessa largura. No celular e para o motorista nada muda.
 - Janelas: cada uma nasce do item tocado e volta para ele (`src/movimento.ts`). Toda animação dura menos de 1/3 de segundo; quem desativa animações no aparelho não as vê.
+- Mensagens flutuantes (`src/flutuante.tsx`): verde salta e brilha (feito), amarela balança (falta algo, como enviar quando houver sinal), vermelha treme (não foi feito). Aparecem por cima das janelas.
 - Modo de demonstração: no menu do avatar, troca a tela inteira por dados fictícios (`src/dados/demo.ts`), que não falam com o Supabase. Fica ligado ao reabrir o app, com uma faixa laranja no topo, até a pessoa desligar.
 - Nova viagem: as cidades são sugeridas ao digitar (`src/dados/cidades.ts`, IBGE). Com saída e destino, o app copia km, pedágio e dias da última viagem igual ou calcula pela rota mais barata.
 - No primeiro acesso, um guia explica o app. Depois ele fica no menu do avatar, em Como usar o app. Os ícones (i) explicam os termos (`src/ajuda.tsx`).
@@ -16,12 +17,12 @@ React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos, no
 ## Rodar
 
     npm install
-    npm run dev:demo   # demonstração, sem servidor
+    npm run dev:demo   # demonstração, sem servidor (precisa de VITE_DEMO=1 em .env.demo.local)
     npm test           # cálculo, permissões do banco (Postgres local) e fila offline
 
 ## Colocar no ar
 
-1. **Banco: feito em 25/12/2026.** Para recriar em outro projeto, rode `supabase/instalar.sql` no SQL Editor (não rode de novo neste). Atualizações: rode só o arquivo novo de `supabase/migrations`.
+1. **Banco: feito em 25/12/2026.** Para recriar em outro projeto, rode `supabase/instalar.sql` no SQL Editor (não rode de novo neste). Atualizações: rode só o arquivo novo de `supabase/migrations`. O teste `tests/instalar.test.ts` confere que o arquivo tem todas as migrações.
 2. **Administradores: feito.** Os demais são cadastrados pelo app.
 3. **GitHub: feito.** Cada envio para `main` testa e publica em https://crisferazzo.github.io/eletrofer-frota/.
 4. **Endereço do app: feito.** Está em *Authentication > URL Configuration > Site URL* do Supabase.
@@ -105,8 +106,9 @@ Regras e textos ficam em `src/dominio/avisos.ts`; o ícone e o botão de ação 
 
 | Quando | Administradores | Motorista |
 |---|---|---|
-| Na hora | viagem iniciada; viagem concluída, dizendo se o frete pagou os custos; gasto que levou a viagem ao prejuízo; conserto, pneus e outros gastos; mesmo serviço de novo antes do prazo; tanque com consumo 20% pior que o esperado; gasto fora do padrão; motorista confirmou ou não concordou com o acerto | nova viagem; viagem alterada, cancelada ou passada a outro; troca de caminhão; adiantamento; valor de frete liberado; acerto fechado e acerto pago |
-| Às 8h | conta a prazo e parcela (3 dias antes e no dia); conta vencida; frete não recebido (1, 7, 15 e 30 dias); licenciamento, seguro, IPVA e tacógrafo; exame toxicológico; revisão por km; CNH (30 e 7 dias antes e vencida); viagem que não saiu, passou do prazo ou está sem frete; resumo da semana, às segundas | viagem amanhã e hoje; iniciar ou concluir viagem esquecida; 2 dias sem lançar gastos; a própria CNH |
+| Na hora | viagem iniciada; viagem concluída, dizendo se o frete pagou os custos; gasto que levou a viagem ao prejuízo; conserto, pneus e outros gastos; mesmo serviço de novo antes do prazo; tanque com consumo 20% pior que o esperado; gasto fora do padrão; motorista confirmou ou não concordou com o acerto; bomba do depósito não confere; depósito no mínimo | nova viagem; viagem alterada, cancelada ou passada a outro; troca de caminhão; adiantamento; valor de frete liberado; acerto fechado e acerto pago |
+| Às 8h | conta a prazo e parcela (3 dias antes e no dia); conta vencida; frete não recebido (1, 7, 15 e 30 dias); licenciamento, seguro, IPVA e tacógrafo; exame toxicológico; revisão por km; CNH (30 e 7 dias antes e vencida); viagem que não saiu, passou do prazo ou está sem frete; comprar diesel para o depósito; troca de óleo; resumo da semana, às segundas | viagem amanhã e hoje; iniciar ou concluir viagem esquecida; 2 dias sem lançar gastos; a própria CNH |
+| À tarde | | viagem em andamento sem gasto lançado no dia; dia de máquina sem encerrar |
 
 - Diesel: ao iniciar a viagem, ao abastecer e às 8h da véspera e do dia, o motorista sabe em qual posto parar, se o tanque não der para a viagem.
 - Diesel e pedágio normais não avisam o administrador. Quem fez a alteração não recebe o aviso dela.
@@ -131,6 +133,23 @@ As contas estão em `src/dominio/diesel.ts`.
 ## Desenho dos caminhões
 
 `src/caminhao3d.ts` monta cada caminhão em 3D (three.js) a partir de cor, carroceria, eixos e cabine. A cabine sai do nome do modelo (`src/dominio/veiculo.ts`) e pode ser trocada no cadastro. Lembra o modelo, sem logotipo de montadora. A foto é feita uma vez por aparelho e guardada; ao mudar o desenho, troque o número de `COFRE` em `src/veiculo.tsx`.
+
+## Depósitos de diesel
+
+Tabelas na migração 20, contas em `src/dominio/deposito.ts`.
+
+- **Saldo:** o que havia na medição inicial, mais entradas, menos abastecimentos, mais acertos de saldo (só administrador).
+- **Bomba:** o número embaixo da bomba só cresce. Se ele andou mais que os litros registrados, a diferença aparece no depósito e avisa os administradores. O motorista não vê saldo, diferença nem a leitura anterior.
+- **Compra:** avisa quando chega ao mínimo ou quando faltam até 5 dias, pelo consumo recente.
+- **Custo:** o litro vale a média do que está no tanque. O abastecimento entra no custo da viagem ou da obra; a compra do diesel entra em A pagar, sem contar duas vezes.
+
+## Troca de óleo
+
+`src/dominio/oleo.ts`: motor, caixa e diferencial, por km no caminhão e por hora na máquina. Vale a troca mais nova, do cadastro ou lançada como mecânica.
+
+## Auditoria
+
+Migração 21, `tests/auditoria.test.ts`. Gatilhos no banco gravam quem, quando, o antes e o depois de cada mudança, mesmo as feitas fora do app. O registro não aceita alteração nem exclusão, e cada linha leva um resumo criptográfico da anterior: mexer em uma quebra as seguintes. O aparelho do administrador guarda o último selo e acusa registro reescrito ou encurtado. **Limite:** quem é dono do projeto no Supabase consegue desligar proteções do próprio banco; a conferência mostra que isso aconteceu, mas não impede.
 
 ## Decisões
 

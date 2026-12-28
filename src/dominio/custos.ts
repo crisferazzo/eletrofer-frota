@@ -1,3 +1,5 @@
+import { comprasAPagar } from './deposito'
+import { DESPESAS } from './gastos'
 import type { Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, MotoristaCustos, OpcaoRota, Parametros, Viagem } from './tipos'
 
 /** Grupos de custo, na ordem fixa em que aparecem em todas as telas. */
@@ -96,7 +98,7 @@ export function consumoReal(ls: Lancamento[]): number | null {
 
 /** Preço médio pago nos últimos 5 abastecimentos do caminhão até a data. */
 export function precoDiesel(ls: Lancamento[], padrao: number, ate = '9999'): number {
-  const a = ls.filter(l => l.tipo === 'combustivel' && l.litros && l.data <= ate).sort((x, y) => y.data.localeCompare(x.data)).slice(0, 5)
+  const a = ls.filter(l => l.tipo === 'combustivel' && l.litros && l.valor > 0 && l.data <= ate).sort((x, y) => y.data.localeCompare(x.data)).slice(0, 5)
   const lit = a.reduce((s, l) => s + l.litros!, 0)
   return lit ? a.reduce((s, l) => s + l.valor, 0) / lit : padrao
 }
@@ -110,13 +112,18 @@ const some = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x),
 export const fretesDe = (d: Dados, viagem: string) => d.fretes.filter(f => f.viagem_id === viagem)
 export const arredonda = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
+/** Cada frete pode ter a sua comissão; sem ela, vale a do cadastro. pct: a média, pelo peso de cada frete. */
+export function comissaoDe(fs: Pick<Frete, 'valor' | 'comissao_pct'>[], padrao: number) {
+  const frete = some(fs, f => f.valor), valor = some(fs, f => f.valor * (f.comissao_pct ?? padrao)) / 100
+  return { valor, pct: frete ? valor / frete * 100 : padrao }
+}
 export function analisarViagem(v: Viagem, d: Dados): AnaliseViagem {
   const doCam = d.lancamentos.filter(l => l.caminhao_id === v.caminhao_id)
   const cam = d.caminhoes.find(c => c.id === v.caminhao_id)!
   const daViagem = doCam.filter(l => l.viagem_id === v.id)
   const soma = (t: string) => daViagem.filter(l => l.tipo === t).reduce((s, l) => s + l.valor, 0)
   const pedagioReal = soma('pedagio')
-  const fretes = fretesDe(d, v.id), fim = v.status === 'concluida'
+  const fretes = fretesDe(d, v.id), fim = v.status === 'concluida', cm = d.motoristaCustos.find(m => m.motorista_id === v.motorista_id) ?? semCustoMotorista()
   const dias = fim && v.data_chegada ? diasEntre(v.data_saida, v.data_chegada) : v.dias_previstos
   // Em andamento ainda falta pedágio; concluída sem nenhum lançado usa o previsto e avisa.
   const pedagioEstimado = fim ? pedagioReal === 0 && v.pedagio_previsto > 0 : pedagioReal < v.pedagio_previsto
@@ -129,11 +136,11 @@ export function analisarViagem(v: Viagem, d: Dados): AnaliseViagem {
       km: rodado ?? v.km_previsto, kmVazio: rodado == null ? v.km_vazio : 0,
       dias,
       // o vale-pedágio é pago pelo contratante, à parte do frete: abate só o pedágio
-      pedagioDespesas: Math.max(0, pedagio - some(fretes, f => f.vale_pedagio)) + soma('outros'),
+      pedagioDespesas: Math.max(0, pedagio - some(fretes, f => f.vale_pedagio)) + some(DESPESAS, soma),
       frete: fretes.length ? some(fretes, f => f.valor) : null,
       consumo: consumoDe(cam, doCam), precoDiesel: precoDiesel(doCam, d.parametros.preco_diesel, v.data_chegada ?? undefined),
       caminhao: d.caminhaoCustos.find(c => c.caminhao_id === cam.id) ?? semCustoCaminhao(),
-      motorista: d.motoristaCustos.find(m => m.motorista_id === v.motorista_id) ?? semCustoMotorista(),
+      motorista: { ...cm, comissao_pct: comissaoDe(fretes, cm.comissao_pct).pct },
       parametros: d.parametros,
       parcelaMes: parcelaNoMes(d.financiamentos.find(f => f.caminhao_id === cam.id), v.data_saida),
     }),
@@ -142,19 +149,20 @@ export function analisarViagem(v: Viagem, d: Dados): AnaliseViagem {
 
 export interface Acerto { frete: number; comissaoPct: number; comissao: number; diarias: number; gastos: number; adiantado: number; recebido: number; saldo: number }
 /**
- * Acerto do motorista em uma viagem. Comissão sobre o frete bruto (soma dos fretes, sem vale-pedágio e sem descontar gastos).
+ * Acerto do motorista em uma viagem. Comissão de cada frete sobre o valor bruto (soma dos fretes, sem vale-pedágio e sem descontar gastos).
  * saldo positivo: a empresa paga ao motorista. Negativo: ele devolve.
  */
 export function acertar(v: Viagem, d: Dados): Acerto {
   const m = d.motoristaCustos.find(x => x.motorista_id === v.motorista_id) ?? semCustoMotorista(), fs: Frete[] = fretesDe(d, v.id)
-  const frete = arredonda(some(fs, f => f.valor)), comissao = arredonda(frete * m.comissao_pct / 100), diarias = m.diaria * analisarViagem(v, d).dias
+  const frete = arredonda(some(fs, f => f.valor)), k = comissaoDe(fs, m.comissao_pct), comissao = arredonda(k.valor), diarias = m.diaria * analisarViagem(v, d).dias
   const gastos = some(d.lancamentos.filter(l => l.viagem_id === v.id && l.pago_por === 'motorista'), l => l.valor)
   const adiantado = some(d.adiantamentos.filter(a => a.viagem_id === v.id), a => a.valor), recebido = some(fs.filter(f => f.recebido_por === 'motorista'), f => f.valor)
-  return { frete, comissaoPct: m.comissao_pct, comissao, diarias, gastos, adiantado, recebido, saldo: arredonda(comissao + diarias + gastos - adiantado - recebido) }
+  return { frete, comissaoPct: Math.round(k.pct * 100) / 100, comissao, diarias, gastos, adiantado, recebido, saldo: arredonda(comissao + diarias + gastos - adiantado - recebido) }
 }
 
 /** Compras a prazo ainda não pagas, da que venceu há mais tempo para a mais distante. */
-export const aPagar = (d: Dados) => d.lancamentos.filter(l => l.vencimento && l.pago_por === 'empresa' && !l.pago_em).sort((a, b) => a.vencimento!.localeCompare(b.vencimento!))
+/** Contas a prazo em aberto: gastos dos veículos e diesel comprado para os depósitos. */
+export const aPagar = (d: Dados) => [...d.lancamentos.filter(l => l.vencimento && l.pago_por === 'empresa' && !l.pago_em), ...comprasAPagar(d)].sort((a, b) => a.vencimento!.localeCompare(b.vencimento!))
 
 /** Km por litro do último tanque: entre este abastecimento completo e o completo anterior. */
 export function ultimoTanque(l: Lancamento, d: Pick<Dados, 'lancamentos'>): number | null {
