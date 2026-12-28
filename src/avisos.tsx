@@ -50,7 +50,7 @@ function Lista() {
       : ap.e === 'bloqueado' ? <p className="nota">As notificações estão bloqueadas {ONDE()}. Libere este app nas configurações de notificação e volte aqui.</p>
       : ap.e === 'sem' ? <p className="nota">Este navegador não recebe notificações. Os avisos continuam nesta lista.</p> : null}
     {ap.erro && <p className="erro" role="alert">{ap.erro}</p>}
-    <div>{d.avisos.length ? d.avisos.map(a => <button type="button" className={'fila recado' + (novos.has(a.id) ? ' novo' : '')} key={a.id} onClick={() => ir(a.link, { replace: true })}><h3>{a.titulo}</h3><span className="suave p">{haPouco(a.criado_em)}</span><p className="suave p">{a.corpo}</p></button>) : <p className="suave">Nenhum aviso ainda. {s.papel === 'admin' ? 'Saídas, chegadas, contas a vencer e gastos de oficina aparecem aqui.' : 'Novas viagens, mudanças e adiantamentos aparecem aqui.'}</p>}</div>
+    <div>{d.avisos.length ? d.avisos.map(a => <button type="button" className={'fila recado' + (novos.has(a.id) ? ' novo' : '')} key={a.id} onClick={() => ir(a.link, { replace: true })}><h3>{a.titulo}</h3><span className="suave p">{haPouco(a.criado_em)}</span><p className="suave p">{a.corpo}</p></button>) : <p className="suave">Nenhum aviso ainda. {{ admin: 'Saídas, chegadas, contas a vencer e gastos de oficina aparecem aqui.', atendimento: 'Saídas, chegadas e atrasos das viagens aparecem aqui.', motorista: 'Novas viagens, mudanças e adiantamentos aparecem aqui.' }[s.papel]}</p>}</div>
     <section><h3>O que toca o celular</h3><p className="suave p" style={{ margin: '2px 0 6px' }}>Vale só para você. O que estiver desligado continua nesta lista.</p>{GRUPOS_AVISO[s.papel].map(([k, n, t]) => <label className="check opc" key={k}><span><b>{n}</b><small className="suave">{t}</small></span><input type="checkbox" checked={!off.includes(k)} onChange={() => troca(k)} /></label>)}{erro && <p className="erro" role="alert">{erro}</p>}</section>
   </Janela>
 }
@@ -61,7 +61,7 @@ const adiado = () => { try { return Date.now() - Number(localStorage.getItem(CH)
 export function ConviteAvisos() {
   const { s, api, modo } = useApp(), ap = useAparelho(), [fora, setFora] = useState(adiado)
   if (fora || modo?.ligado || ap.e !== 'desligado' || (!api.demo && !instalado() && modoDe(navigator.userAgent, navigator.maxTouchPoints))) return ap.erro ? <p className="erro" role="alert">{ap.erro}</p> : null
-  return <section className="papel convite"><Icone n="sino" /><div><h3>Receba avisos {ONDE()}</h3><p className="suave p">{s.papel === 'admin' ? 'Saída e chegada das viagens, contas a vencer e gastos de oficina.' : 'Nova viagem, mudanças, adiantamentos e lembretes.'} Mesmo com o app fechado.</p></div>
+  return <section className="papel convite"><Icone n="sino" /><div><h3>Receba avisos {ONDE()}</h3><p className="suave p">{{ admin: 'Saída e chegada das viagens, contas a vencer e gastos de oficina.', atendimento: 'Saída, chegada e atraso das viagens.', motorista: 'Nova viagem, mudanças, adiantamentos e lembretes.' }[s.papel]} Mesmo com o app fechado.</p></div>
     {ap.erro && <p className="erro" role="alert">{ap.erro}</p>}
     <div className="acoes"><button className="bt forte" disabled={ap.indo} onClick={() => ap.muda(true)}>{ap.indo && <span className="gira" />}Ligar avisos</button><button className="bt" onClick={() => { try { localStorage.setItem(CH, String(Date.now())) } catch { /* pergunta de novo */ } setFora(true) }}>Agora não</button></div></section>
 }

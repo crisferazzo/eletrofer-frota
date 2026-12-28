@@ -84,6 +84,16 @@ async function agir(a: Acao) {
   void navigator.serviceWorker?.getRegistration().then(x => (x as { sync?: { register(t: string): Promise<void> } } | undefined)?.sync?.register('enviar-fila')).catch(() => {})
 }
 const eu = () => ler<Sessao>(QUEM)!.userId
+/** O atendimento não recebe custos, gastos, recebimentos nem acertos. Nada fica guardado no aparelho. */
+async function carregarAtendimento(d: Dados, desde: string): Promise<Dados> {
+  const [m, c, a, v, cl, ro, fr, dz, av] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('clientes', 'id'),
+    sb.from('viagem_rotas').select('viagem_id,nome,km,minutos,tem_pedagio,linha,postos,viagens!inner(status)').in('viagens.status', ['planejada', 'em_andamento']), sb.rpc('atendimento_fretes'), sb.rpc('preco_diesel'), sb.rpc('meus_avisos')])
+  if (fr.error) throw new Error(traduz(fr.error.message))
+  Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, clientes: cl, fretes: fr.data, rotas: (ro.data ?? []).map(({ viagens: _, ...r }) => r) })
+  if (dz.data) d.parametros.preco_diesel = Number(dz.data)
+  if (av.data) Object.assign(d, { avisos: av.data.avisos, avisosOff: av.data.off ?? [], chavePush: av.data.chave, guiaVisto: av.data.guia !== false })
+  return d
+}
 let enviando: Promise<number> | null = null
 
 export const api: Api = {
@@ -97,7 +107,7 @@ export const api: Api = {
     if (!a?.length) { localStorage.removeItem(CACHE); localStorage.removeItem(QUEM); return 'sem_acesso' }
     const g = data.session.user.user_metadata ?? {}, foto = String(g.avatar_url ?? g.picture ?? '')
     const s: Sessao = { papel: a[0].papel, motorista_id: a[0].motorista_id, email: data.session.user.email!, userId: data.session.user.id, nome: g.full_name ?? g.name, foto: foto.startsWith('https://') ? foto : undefined }
-    if (antiga && antiga.userId !== s.userId) localStorage.removeItem(CACHE)
+    if (antiga && (antiga.userId !== s.userId || antiga.papel !== s.papel)) localStorage.removeItem(CACHE)
     gravar(QUEM, s)
     return s
   },
@@ -126,6 +136,7 @@ export const api: Api = {
       const d: Dados = vazio()
       const desde = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10)
       const adm = s.papel === 'admin'
+      if (s.papel === 'atendimento') return await carregarAtendimento(d, desde)
       const [m, c, a, v, l, pr, se, ad, of, av, ro, po] = await Promise.all([tudo('motoristas', 'id'), tudo('caminhoes', 'id'), tudo('atribuicoes', 'id'), tudo('viagens', 'data_saida', ['data_saida', desde]), tudo('lancamentos', 'data', ['data', desde]), tudo('prestadores', 'id'), tudo('servicos', 'id'), tudo('adiantamentos', 'id'), sb.rpc('historico_oficina'), sb.rpc('meus_avisos'), sb.from('viagem_rotas').select('viagem_id,nome,km,minutos,tem_pedagio,linha,postos,viagens!inner(status)').in('viagens.status', ['planejada', 'em_andamento']), sb.rpc('postos_da_frota')])
       if (of.error) throw new Error(traduz(of.error.message))
       Object.assign(d, { motoristas: m, caminhoes: c, atribuicoes: a, viagens: v, lancamentos: l, prestadores: pr, servicos: se, adiantamentos: ad, oficina: of.data })
@@ -167,6 +178,11 @@ export const api: Api = {
   },
   atribuir: (c, m) => ok(sb.rpc('atribuir_caminhao', { p_caminhao: c, p_motorista: m })),
   async salvarViagem({ numero: _, ...v }, fretes, rota) {
+    if (ler<Sessao>(QUEM)?.papel === 'atendimento') { // viagem e fretes em uma função só, que confere o que este perfil pode mudar
+      await ok(sb.rpc('atendimento_salvar_viagem', { p_viagem: v, p_fretes: fretes }))
+      if (rota) await api.escolherRota(rota)
+      return
+    }
     await ok(sb.from('viagens').upsert(v))
     // recebido fica de fora: esta tela pode ter sido aberta antes de alguém registrar o pagamento
     if (fretes.length) await ok(sb.from('viagem_fretes').upsert(fretes.map(({ recebido: _r, recebido_em: _e, ...f }) => f)))

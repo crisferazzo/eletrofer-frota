@@ -17,6 +17,7 @@ export const AJUDA = {
   ritmo: ['Cada viagem contra o mínimo', 'Cada bolinha é uma viagem. À esquerda da linha "mínimo", o frete não pagou os custos. À direita da linha "meta", deixou a margem desejada.'],
   faltou: ['Faltou cobrar', 'Quanto a mais os fretes precisavam ter custado para todos chegarem à margem desejada.'],
   parado: ['Parado custou', 'Salário, IPVA, seguro e parcela continuam correndo com o caminhão parado. Este é o valor dos dias em que ele deveria ter rodado e não rodou.'],
+  pedagio_previsto: ['Pedágio previsto', 'Serve para estimar o custo antes da viagem. O app preenche com o valor da última viagem no mesmo caminho, ajustado aos eixos do caminhão. Se for a primeira vez, fica zero e você pode deixar assim. Quando o motorista lança os pedágios, a conta passa a usar o valor de verdade.'],
   km_ida: ['Ida com carga', 'São os km que o caminhão roda carregado, da cidade de saída até a entrega. De Curitiba a São Paulo, por exemplo, são uns 400 km. Se ele voltar com outra carga, some aqui também os km da volta.'],
   km_volta: ['Volta sem carga', 'São os km que ele roda vazio, quase sempre para voltar à base. Gastam diesel, pneu e oficina e nenhum cliente paga por eles. Por isso entram no custo da viagem. O app repete os km da ida. Se ele voltar carregado, ponha 0.'],
   vazio: ['Volta vazia', 'Diesel, pneus e oficina dos km rodados sem carga. Uma carga de retorno ajuda a pagar essa parte.'],

@@ -31,7 +31,7 @@ function criar(): Dados {
     d.motoristaCustos.push({ motorista_id: 'm' + i, salario_mensal: i < 2 ? 3650 : 2900, encargos_pct: 68, comissao_pct: i < 2 ? 4 : 2, diaria: 70 })
     d.acessos.push({ email: `motorista${i + 1}@exemplo.com`, papel: 'motorista', motorista_id: 'm' + i, ativo: true })
   })
-  d.acessos.push({ email: 'admin@exemplo.com', papel: 'admin', motorista_id: null, ativo: true })
+  d.acessos.push({ email: 'admin@exemplo.com', papel: 'admin', motorista_id: null, ativo: true }, { email: 'atendimento@exemplo.com', papel: 'atendimento', motorista_id: null, ativo: true })
   frota.forEach(([placa, modelo, ano, eixos, kml, ipva, seguro, pneus, man], i) => {
     d.caminhoes.push({ id: 'c' + i, placa, modelo, ano, eixos, km_atual: 0, consumo_kml: kml, altura_m: i < 2 ? 4.2 : 3.6, largura_m: 2.6, comprimento_m: i < 2 ? 18.6 : 10.5, peso_kg: [41500, 41500, 23000, 23000, 23000, 10700][i], ativo: true, cor: ['#c3161c', '#14284f', '#f4f5f6', '#b9bdc2', '#f2b705', '#1c5fc4'][i], carroceria: (['prancha', 'sider', 'guindaste', 'carga_seca', 'basculante', 'bau'] as const)[i], cabine: null, tanque_litros: [900, 900, 720, 720, 720, 400][i], revisao_cada_km: 40000, revisao_ultima_km: null })
     ;([['licenciamento', 40 + i * 47], ['seguro', [96, 21, 200, 140, 5, 260][i]], ['tacografo', 90 + i * 60]] as const).forEach(([tipo, n]) => d.documentos.push({ caminhao_id: 'c' + i, tipo, validade: dia(n) }))
@@ -110,7 +110,7 @@ function criar(): Dados {
   Object.assign(d.caminhoes[0], { medidor_km: d.caminhoes[0].km_atual, medidor_litros: 260, medidor_em: new Date().toISOString() })
   return d
 }
-const CH = 'frota-demo11-' + hoje()
+const CH = 'frota-demo12-' + hoje()
 let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
 let sessao: Sessao | null = null
 // Avisos de cada pessoa, com as mesmas regras do servidor
@@ -124,6 +124,7 @@ function avisosDe(q: Sessao): Aviso[] {
   const ev = (tipo: Evento['tipo'], ref: string): Evento => ({ id: 0, tipo, ref, motorista_id: 'm0', autor: null })
   const xs: NovoAviso[] = q.papel === 'admin'
     ? [ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id), ev('gasto', pior[0].id)].flatMap(e => deEvento(e, dados)).concat(doDia(dados, hoje())).filter(a => a.para === 'admins')
+    : q.papel === 'atendimento' ? [ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id)].flatMap(e => deEvento(e, dados)).concat(doDia(dados, hoje())).filter(a => a.para === 'atendimento')
     : [ev('frete_liberado', dados.fretes.find(f => f.visivel_motorista)!.id), ev('adiantamento', 'ad1'), ev('viagem_nova', dados.viagens.find(v => v.status === 'planejada')!.id)].flatMap(e => deEvento(e, dados)).concat(doDia(dados, hoje())).filter(a => a.para === q.motorista_id)
   const r = xs.map((a, i) => ({ id: 'av' + i, titulo: a.titulo, corpo: a.corpo, link: a.link, criado_em: new Date(Date.now() - (i * 47 + 3) * 6e4 * (1 + i / 3)).toISOString(), lido_em: i < 3 ? null : hoje() }))
   caixa.set(q.userId, r)
@@ -132,7 +133,7 @@ function avisosDe(q: Sessao): Aviso[] {
 const ouvintes = new Set<() => void>()
 /** Modo de demonstração dentro do app: entra direto, sem o guia. Ao ligar, os exemplos voltam ao começo. */
 export async function comecar(papel: Papel, novos: boolean) {
-  guias.add('admin').add('motorista')
+  guias.add('admin').add('atendimento').add('motorista')
   if (novos) { s = 7; dados = criar(); caixa.clear(); calados.clear(); await muda(() => {}) }
   await api.entrarDemo!(papel)
 }
@@ -148,7 +149,7 @@ export const api: Api = {
   async enviarCodigo() { /* nenhum e-mail é enviado na demonstração */ },
   async validarCodigo() { await api.entrarDemo!('motorista') },
   async entrarDemo(papel: Papel) {
-    sessao = { papel, motorista_id: papel === 'admin' ? null : 'm0', email: papel === 'admin' ? 'admin@exemplo.com' : 'motorista1@exemplo.com', userId: papel, nome: papel === 'admin' ? 'Marina Duarte' : undefined }
+    sessao = { papel, motorista_id: papel === 'motorista' ? 'm0' : null, email: papel === 'motorista' ? 'motorista1@exemplo.com' : papel + '@exemplo.com', userId: papel, nome: { admin: 'Marina Duarte', atendimento: 'Paula Nogueira', motorista: undefined }[papel] }
     ouvintes.forEach(f => f())
   },
   async sair() { sessao = null; ouvintes.forEach(f => f()) },
@@ -156,7 +157,8 @@ export const api: Api = {
     const d = structuredClone(dados)
     Object.assign(d, { avisos: structuredClone(avisosDe(q)), avisosOff: calados.get(q.userId) ?? [], guiaVisto: guias.has(q.userId) })
     if (q.papel === 'admin') return d
-    // Mesmo recorte que as regras do banco aplicam ao motorista
+    // Mesmo recorte que as regras do banco aplicam ao atendimento e ao motorista
+    if (q.papel === 'atendimento') return { ...vazio(), avisos: d.avisos, avisosOff: d.avisosOff, guiaVisto: d.guiaVisto, motoristas: d.motoristas, caminhoes: d.caminhoes, atribuicoes: d.atribuicoes, viagens: d.viagens, clientes: d.clientes, fretes: d.fretes.map(({ recebido: _r, recebido_em: _e, ...f }) => f), rotas: d.rotas, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel } }
     const m = q.motorista_id, vs = d.viagens.filter(v => v.motorista_id === m), at = d.atribuicoes.filter(a => a.motorista_id === m)
     const meus = new Set(vs.map(v => v.id)), cargas = d.fretes.filter(f => meus.has(f.viagem_id)).map(({ id, viagem_id, trecho, peso_t, visivel_motorista: ve, ...f }) => ({ id, viagem_id, trecho, peso_t, valor: ve ? f.valor : null, valor_t: ve ? f.valor_t : null, forma_pagamento: ve ? f.forma_pagamento : null, vale_pedagio: ve ? f.vale_pedagio : null }))
     return { ...vazio(), postos: d.postos, rotas: d.rotas.filter(r => vs.some(v => v.id === r.viagem_id && (v.status === 'planejada' || v.status === 'em_andamento'))), avisos: d.avisos, avisosOff: d.avisosOff, cargas, guiaVisto: d.guiaVisto, acertos: d.acertos.filter(a => a.motorista_id === m).map(({ frete: _f, comissao_pct: _c, ...a }) => a), adiantamentos: d.adiantamentos.filter(a => meus.has(a.viagem_id)), prestadores: d.prestadores, servicos: d.servicos, oficina: d.oficina, parametros: { ...vazio().parametros, preco_diesel: d.parametros.preco_diesel }, motoristas: d.motoristas.filter(x => x.id === m), atribuicoes: at, viagens: vs, lancamentos: d.lancamentos.filter(l => l.motorista_id === m), caminhoes: d.caminhoes.filter(c => vs.some(v => v.caminhao_id === c.id) || at.some(a => a.caminhao_id === c.id && !a.fim)) }

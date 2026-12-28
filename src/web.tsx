@@ -16,19 +16,20 @@ const MENU: [string, [string, string, string][]][] = [
   ['Dinheiro', [['/dinheiro', 'A receber', 'dinheiro'], ['/pagar', 'A pagar', 'outros'], ['/acertos', 'Acertos', 'acerto'], ['/previsao', 'Previsão', 'data'], ['/clientes', 'Clientes', 'clientes']]],
   ['Frota', [['/frota', 'Caminhões', 'viagem'], ['/motoristas', 'Motoristas', 'volante'], ['/oficinas', 'Oficinas', 'mecanica'], ['/postos', 'Postos', 'combustivel']]],
 ]
+const MENU_ATENDE: typeof MENU = [['', [['/', 'Acompanhar', 'painel'], ['/viagens', 'Viagens', 'rota'], ['/motoristas', 'Motoristas', 'volante']]]]
 // Sem escolha guardada, janela estreita começa com o menu recolhido
 const CH = 'frota:menu-curto', lembra = () => { let x: string | null = null; try { x = localStorage.getItem(CH) } catch { /* sem armazenamento */ } return x ? x === '1' : innerWidth < 1180 }
 
 /** Menu lateral com todas as telas. Recolhido, mostra só os ícones. */
 export function Lateral() {
-  const { d } = useApp(), { pathname } = useLocation(), [curta, setCurta] = useState(lembra)
+  const { d, s } = useApp(), adm = s.papel === 'admin', { pathname } = useLocation(), [curta, setCurta] = useState(lembra)
   useLayoutEffect(() => { scrollTo(0, 0); document.querySelector('.lateral nav [aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [pathname]) // cada tela começa do topo, com o item dela à vista no menu; com chaves, porque scrollTo devolve uma promessa
-  const n = useMemo<Record<string, number>>(() => { const h = hoje(); return { '/dinheiro': aReceber(d, h).filter(x => x.situacao === 'atrasado').length, '/pagar': aPagar(d).filter(l => l.vencimento! < h).length } }, [d])
+  const n = useMemo<Record<string, number>>(() => { if (!adm) return {} as Record<string, number>; const h = hoje(); return { '/dinheiro': aReceber(d, h).filter(x => x.situacao === 'atrasado').length, '/pagar': aPagar(d).filter(l => l.vencimento! < h).length } }, [d, adm])
   const troca = () => { try { localStorage.setItem(CH, curta ? '0' : '1') } catch { /* vale só até fechar */ } setCurta(!curta) }
   const item = ([p, nome, ic]: [string, string, string]) => <Link key={p} to={p} title={curta ? nome : undefined} aria-label={n[p] ? `${nome}, ${n[p]} em atraso` : nome} aria-current={p === pathname ? 'page' : undefined}><IconeMenu n={ic} /><span>{nome}</span>{n[p] > 0 && <b title={`${n[p]} em atraso`}>{n[p]}</b>}</Link>
   return <aside className={'lateral' + (curta ? ' curta' : '')}><img className="marca" src={curta ? './simbolo-claro.svg' : './logo-clara.svg'} alt="Eletrofer" />
-    <nav aria-label="Menu">{MENU.map(([g, l]) => <div key={g}>{g && <p>{g}</p>}{l.map(item)}</div>)}</nav>
-    <div>{item(['/ajustes', 'Ajustes', 'ajustes'])}<button type="button" onClick={troca} aria-expanded={!curta} title={curta ? 'Abrir menu' : undefined}><IconeMenu n={curta ? 'abre' : 'recolhe'} /><span>Recolher menu</span></button></div></aside>
+    <nav aria-label="Menu">{(adm ? MENU : MENU_ATENDE).map(([g, l]) => <div key={g}>{g && <p>{g}</p>}{l.map(item)}</div>)}</nav>
+    <div>{adm && item(['/ajustes', 'Ajustes', 'ajustes'])}<button type="button" onClick={troca} aria-expanded={!curta} title={curta ? 'Abrir menu' : undefined}><IconeMenu n={curta ? 'abre' : 'recolhe'} /><span>Recolher menu</span></button></div></aside>
 }
 
 export interface Indicador { n: ReactNode; v: ReactNode; s?: ReactNode; ruim?: boolean; bom?: boolean; ir?: () => void }

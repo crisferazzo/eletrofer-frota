@@ -32,7 +32,7 @@ export function lerFretes(xs: LinhaFrete[], viagem_id: string, origem: string, d
 }
 
 export function EditorFretes({ xs, muda, origem, destino }: { xs: LinhaFrete[]; origem: string; destino: string; muda(f: (a: LinhaFrete[]) => LinhaFrete[]): void }) {
-  const { d } = useApp(), [aberto, setAberto] = useState(xs.length === 1 ? xs[0].id : ''), soma = xs.reduce((s, x) => s + (total(x) ?? (ler(x.valor) || 0)), 0), ts = trechos(xs.map(x => x.trecho), origem, destino)
+  const { d, s } = useApp(), [aberto, setAberto] = useState(xs.length === 1 ? xs[0].id : ''), soma = xs.reduce((s, x) => s + (total(x) ?? (ler(x.valor) || 0)), 0), ts = trechos(xs.map(x => x.trecho), origem, destino)
   const inclui = () => { const n = linhaFrete(); muda(a => [...a, n]); setAberto(n.id) }
   return <section className="fretes"><div className="linha entre"><h3>Fretes da viagem</h3>{xs.length > 1 && <b className="num">{rs2(soma)}</b>}</div>
     {xs.map((x, i) => {
@@ -49,7 +49,7 @@ export function EditorFretes({ xs, muda, origem, destino }: { xs: LinhaFrete[]; 
             <Campo r="Vale-pedágio" i={<Info k="vale_pedagio" />}><Num {...liga('vale')} rs /></Campo></div>
           <div className="duas"><Campo r="Forma de pagamento"><select {...liga('forma')}><Formas /></select></Campo>{x.recebido === 'empresa' && <Campo r="Vencimento" dica={(n => n != null ? `Vazio: ${n ? `${n} dias depois da chegada` : 'na chegada'}.` : 'Vazio: no dia da chegada.')(d.clientes.find(c => c.id === x.cliente?.id)?.prazo_dias)}><input type="date" {...liga('vence')} /></Campo>}</div>
           <div className="pilha" style={{ gap: 6 }}><span className="rot">Quem recebe do contratante</span><Seg<Pagador> rotulo="Quem recebe do contratante" v={x.recebido} muda={recebido => por({ recebido })} itens={[['empresa', 'Empresa'], ['motorista', 'Motorista']]} /></div>
-          <label className="check"><span>Motorista vê o valor<small className="suave">Desligado, ele vê só o trecho e o peso.</small></span><input type="checkbox" checked={x.visivel} onChange={e => por({ visivel: e.target.checked })} /></label>
+          {s.papel === 'admin' && <label className="check"><span>Motorista vê o valor<small className="suave">Desligado, ele vê só o trecho e o peso.</small></span><input type="checkbox" checked={x.visivel} onChange={e => por({ visivel: e.target.checked })} /></label>}
           {xs.length > 1 && <div><button type="button" className="bt" onClick={() => muda(a => a.filter(y => y.id !== x.id))}>Remover este frete</button></div>}
         </div></div></div>
     })}

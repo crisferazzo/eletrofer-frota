@@ -24,7 +24,7 @@ export function Login({ api, semAcesso }: { api: Api; semAcesso: boolean }) {
           <div className="cod"><input id="codigo" aria-label="Código de 6 números" inputMode="numeric" autoComplete="one-time-code" autoFocus value={codigo} onChange={e => digita(e.target.value)} />{[0, 1, 2, 3, 4, 5].map(i => <span key={i} aria-hidden className={codigo[i] ? 'cheio' : i === codigo.length ? 'vez' : ''}>{codigo[i]}</span>)}</div>
           <div className="linha entre"><button type="button" className="bt txt" onClick={() => volta('email')}>Trocar e-mail</button><button type="button" className="bt txt" onClick={() => enviar()}>Enviar outro</button></div></form>}
       {erro && <p className="erro" role="alert">{erro}</p>}
-      {api.demo && passo === 'portas' && <div className="proto">Protótipo:<button className="bt txt" onClick={() => api.entrarDemo!('admin')}>Administrador</button><button className="bt txt" onClick={() => api.entrarDemo!('motorista')}>Motorista</button></div>}
+      {api.demo && passo === 'portas' && <div className="proto">Protótipo:<button className="bt txt" onClick={() => api.entrarDemo!('admin')}>Administrador</button><button className="bt txt" onClick={() => api.entrarDemo!('atendimento')}>Atendimento</button><button className="bt txt" onClick={() => api.entrarDemo!('motorista')}>Motorista</button></div>}
     </div>
   </main>
 }

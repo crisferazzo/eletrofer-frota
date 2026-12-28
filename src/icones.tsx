@@ -29,6 +29,7 @@ export const I: Record<string, string> = {
   repetir: 'M4 11a7 7 0 0112-4.500L19 9M19 4v5h-5M20 13a7 7 0 01-12 4.500L5 15M5 20v-5h5',
   baixar: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   enviar: 'M4 12l16-8-6 16-3-7zM11 13l9-9',
+  fone: 'M5 4h4l2 5-2.5 1.500a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A15 15 0 013 6a2 2 0 012-2z',
   copiar: 'M9 9h11v11H9zM5 15H4V4h11v1',
   lupa: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4.500 4.500',
   livro: 'M4 5h6a2 2 0 012 2v13a2 2 0 00-2-2H4zM20 5h-6a2 2 0 00-2 2v13a2 2 0 012-2h6z',

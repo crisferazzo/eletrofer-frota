@@ -3,9 +3,10 @@ import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, t
 import { createRoot } from 'react-dom/client'
 import { HashRouter, MemoryRouter } from 'react-router-dom'
 import { DEMO, type Api } from './dados/api'
-import type { Dados, Papel, Sessao } from './dominio/tipos'
+import { PAPEIS, type Dados, type Papel, type Sessao } from './dominio/tipos'
 import { Admin } from './telas/admin'
 import { Login } from './telas/login'
+import { AppAtendimento } from './telas/atendimento'
 import { AppMotorista } from './telas/motorista'
 import { Guia } from './guia'
 import { lerEstilo } from './icones3d'
@@ -58,12 +59,11 @@ function App({ api, modo, recado = '', sairDaqui }: { api: Api; modo?: Modo; rec
   const fazer = async (f: () => Promise<void>, m?: string) => { await f(); navigator.vibrate?.(12); setD(await api.carregar(s)); if (m) avisar(modo?.ligado ? `${m} na demonstração` : navigator.onLine || api.demo ? m : 'Guardado no celular. Será enviado quando houver sinal.') }
   const primeira = !d.guiaVisto
   const fechaGuia = () => { setGuia(false); if (primeira) { setD({ ...d, guiaVisto: true }); void api.marcarGuia().catch(() => { /* sem sinal: o guia volta na próxima abertura */ }) } }
-  const outro = s.papel === 'admin' ? 'motorista' : 'admin'
   const R = DEMO ? MemoryRouter : HashRouter
   return <Ctx.Provider value={{ d, s, api, fazer, sair: sairDaqui ?? (() => void api.sair()), verGuia: () => setGuia(true), modo }}>
-    {api.demo && !modo && <div className="demo"><span>Protótipo, dados fictícios</span><button onClick={() => api.entrarDemo!(outro)}>Ver como {outro === 'admin' ? 'administrador' : 'motorista'}</button></div>}
-    {modo?.ligado && <div className="demo fixa" role="status"><span><b>Modo de demonstração. </b>Dados fictícios</span>{sairDaqui && <VerComo papel={s.papel} api={api} />}<button onClick={() => modo.muda(false)}>Desligar</button></div>}
-    <R key={s.papel}>{s.papel === 'admin' ? <Admin /> : <AppMotorista />}</R>
+    {api.demo && !modo && <div className="demo"><span>Dados fictícios</span><VerComo papel={s.papel} api={api} /></div>}
+    {modo?.ligado && <div className="demo fixa" role="status"><span><b>Modo de demonstração. </b>Dados fictícios</span>{sairDaqui && <VerComo papel={s.papel} api={api} so />}<button onClick={() => modo.muda(false)}>Desligar</button></div>}
+    <R key={s.papel}>{s.papel === 'admin' ? <Admin /> : s.papel === 'atendimento' ? <AppAtendimento /> : <AppMotorista />}</R>
     {(guia || primeira) && <Guia papel={s.papel} nome={d.motoristas.find(m => m.id === s.motorista_id)?.nome ?? s.nome ?? ''} fechar={fechaGuia} />}
     {explica && modo?.ligado && <Janela titulo="Modo de demonstração ligado" classe="busca" fechar={() => setExplica(false)} enviar={async () => {}} acao="Entendi">
       <p>A partir de agora, <b>todos os dados na tela são fictícios</b>. Eles servem só para mostrar como o app funciona.</p>
@@ -73,8 +73,8 @@ function App({ api, modo, recado = '', sairDaqui }: { api: Api; modo?: Modo; rec
   </Ctx.Provider>
 }
 
-/** O administrador pode ver o que o motorista vê. O motorista fica só na tela dele. */
-const VerComo = ({ papel, api }: { papel: Papel; api: Api }) => { const [adm] = useState(papel === 'admin'); if (!adm) return null; const outro = papel === 'admin' ? 'motorista' : 'admin'; return <button onClick={() => { location.hash = '#/'; void api.entrarDemo!(outro) }}>Ver como {outro === 'admin' ? 'administrador' : 'motorista'}</button> }
+/** Troca de perfil nos dados fictícios. so: no app real, apenas o administrador pode ver o que os outros veem. */
+const VerComo = ({ papel, api, so }: { papel: Papel; api: Api; so?: boolean }) => { const [adm] = useState(papel === 'admin'); return so && !adm ? null : <label className="ver-como">Ver como <select value={papel} onChange={e => { if (so) location.hash = '#/'; void api.entrarDemo!(e.target.value as Papel) }}>{Object.entries(PAPEIS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label> }
 
 const CH = 'frota:demonstracao'
 const lembrar = (v: boolean) => { try { if (v) localStorage.setItem(CH, '1'); else localStorage.removeItem(CH) } catch { /* vale até fechar o app */ } }

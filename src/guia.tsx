@@ -53,9 +53,22 @@ const MOTORISTA: Passo[] = [
     l: [['Rota', 'Compara diesel e pedágio de cada caminho.'], ['Ícone (i)', <>Toque em <I n="info" /> para ver uma explicação simples.</>], ['Sua foto', 'Abre este guia de novo e o Modo de demonstração, para treinar com dados de exemplo.']] },
 ]
 
+const ATENDIMENTO: Passo[] = [
+  { t: 'Bem-vindo', x: 'Aqui você cadastra os fretes e acompanha os motoristas, da saída até a volta.', arte: <Itens i={[['painel', 'Acompanhar', true], ['rota', 'Viagens', true], ['volante', 'Motoristas', true]]} />,
+    l: [['O que você vê', 'Viagens, fretes, clientes, caminhões e motoristas.'], ['O que não aparece', 'Custos, lucro, pagamentos e acertos ficam com o administrador.']] },
+  { t: 'Cadastre a viagem', x: 'Toque em Nova viagem e escolha caminhão, motorista e cidades. O app calcula os km.', arte: <Itens i={[['mais', 'Nova viagem', true], ['repetir', 'Repetir viagem']]} />,
+    l: [['Frete', 'Informe o cliente e o valor, ou o peso e o valor por tonelada. Cliente novo? Digite o nome e inclua.'], ['Rota de sempre?', 'Abra uma viagem antiga e toque em Repetir viagem. Vem tudo preenchido.'], ['O motorista fica sabendo', 'Ele recebe um aviso assim que você salva.']] },
+  { t: 'Acompanhe quem está na estrada', x: 'A tela Acompanhar mostra quem está rodando, quem vai sair e quem está livre.', arte: <div className="g-selos"><span className="selo compensou"><Icone n="ok" />No prazo</span><span className="selo prejuizo"><Icone n="relogio" />Atrasada</span></div>,
+    l: [['Falar com o motorista', 'Os botões Ligar e WhatsApp usam o telefone do cadastro.'], ['Saída e chegada', 'Quem registra é o motorista, com o km do painel.']] },
+  { t: 'Precisa mudar algo?', x: 'Abra a viagem e toque em Editar.', arte: <Itens i={[['data', 'Planejada', true], ['viagem', 'Rodando'], ['ok', 'Concluída']]} />,
+    l: [['Antes da saída', 'Dá para mudar tudo e também cancelar.'], ['Depois da saída', 'Dá para corrigir o trajeto e os fretes. Trocar motorista ou caminhão é com o administrador.'], ['Depois da volta', 'A viagem fica só para consulta.']] },
+  { t: 'Ficou em dúvida?', x: 'A ajuda está sempre por perto.', arte: <Itens i={[['info', 'Explicação', true], ['sino', 'Avisos'], ['livro', 'Como usar o app']]} />,
+    l: [['Sino', 'Mostra saídas, chegadas e atrasos. Ali você liga as notificações deste aparelho.'], ['Sua foto', 'Abre este guia, a escolha dos ícones e a opção de sair.'], ['Quer treinar?', 'Toque na sua foto e ligue o Modo de demonstração. Os dados viram exemplos.']] },
+]
+
 /** Passo a passo do primeiro acesso, em tela cheia. Arraste para o lado ou use os botões. */
 export function Guia({ papel, nome, fechar }: { papel: Papel; nome: string; fechar(): void }) {
-  const ps = papel === 'admin' ? ADMIN : MOTORISTA, r = useRef<HTMLDialogElement>(null), faixa = useRef<HTMLDivElement>(null), [on, setOn] = useState(0), fim = on === ps.length - 1
+  const ps = { admin: ADMIN, atendimento: ATENDIMENTO, motorista: MOTORISTA }[papel], r = useRef<HTMLDialogElement>(null), faixa = useRef<HTMLDivElement>(null), [on, setOn] = useState(0), fim = on === ps.length - 1
   useEffect(() => { r.current?.showModal(); r.current?.querySelector<HTMLElement>('footer .forte')?.focus(); document.documentElement.style.overflow = 'hidden'; return () => { if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' } }, [])
   // alvo: página pedida por botão. Enquanto a faixa desliza até ela, a posição no meio do caminho não conta.
   const alvo = useRef<number | null>(null), rolou = useRef(0)
@@ -65,6 +78,6 @@ export function Guia({ papel, nome, fechar }: { papel: Papel; nome: string; fech
   return <dialog ref={r} className="guia" aria-label="Como usar o app" onCancel={e => { e.preventDefault(); fechar() }} onKeyDown={e => { if (e.key === 'ArrowRight' && !fim) vai(on + 1); if (e.key === 'ArrowLeft' && on) vai(on - 1) }}>
     <header><div className="g-tracos" role="img" aria-label={`Passo ${on + 1} de ${ps.length}`}>{ps.map((_, i) => <i key={i} className={i <= on ? 'on' : ''} />)}</div><button type="button" className="bt txt" onClick={fechar}>{fim ? 'Fechar' : 'Pular'}</button></header>
     <div className="g-faixa" ref={faixa} onScroll={() => espera(120)} onPointerDown={() => { alvo.current = null }}>
-      {ps.map((p, i) => <section key={p.t} inert={i !== on} className={i === on ? 'on' : ''}><div className="g-arte" aria-hidden>{p.arte}</div><h2>{i === 0 && papel === 'motorista' && nome ? `Bem-vindo, ${nome.split(' ')[0]}` : p.t}</h2><p className="g-x">{p.x}</p><dl>{p.l.map(([t, x]) => <div key={t}><dt>{t}</dt><dd>{x}</dd></div>)}</dl></section>)}</div>
+      {ps.map((p, i) => <section key={p.t} inert={i !== on} className={i === on ? 'on' : ''}><div className="g-arte" aria-hidden>{p.arte}</div><h2>{i === 0 && papel !== 'admin' && nome ? `Bem-vindo, ${nome.split(' ')[0]}` : p.t}</h2><p className="g-x">{p.x}</p><dl>{p.l.map(([t, x]) => <div key={t}><dt>{t}</dt><dd>{x}</dd></div>)}</dl></section>)}</div>
     <footer>{on > 0 && <button type="button" className="bt g" onClick={() => vai(on - 1)}>Voltar</button>}<button type="button" className="bt forte g" onClick={() => fim ? fechar() : vai(on + 1)}>{fim ? 'Começar a usar' : 'Continuar'}</button></footer></dialog>
 }

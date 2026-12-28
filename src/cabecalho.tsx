@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Sino } from './avisos'
 import { Perguntar } from './telas/perguntar'
+import { PAPEIS } from './dominio/tipos'
 import { EscolheIcones } from './icones3d'
 import { Icone, Janela, useApp } from './ui'
 
@@ -17,7 +18,7 @@ function Eu() {
   const { s, d, sair, verGuia, modo } = useApp(), id = useId(), ir = useNavigate(), [certeza, setCerteza] = useState(false), [icones, setIcones] = useState(false)
   const nome = d.motoristas.find(m => m.id === s.motorista_id)?.nome ?? s.nome ?? s.email, faltam = d.lancamentos.filter(l => l.pendente).length
   const fecha = () => document.getElementById(id)?.hidePopover(), vai = (f: () => void) => () => { fecha(); f() }
-  return <><div className="eu"><b title={nome}>{nome.includes('@') ? nome.split('@')[0] : nome}</b><span>{s.papel === 'admin' ? 'Administrador' : 'Motorista'}</span></div><Sino />
+  return <><div className="eu"><b title={nome}>{nome.includes('@') ? nome.split('@')[0] : nome}</b><span>{PAPEIS[s.papel]}</span></div><Sino />
     <button type="button" className="foto-menu" popoverTarget={id} aria-label="Abrir menu"><Avatar nome={nome} foto={s.foto} /></button>
     <div id={id} popover="auto" className="menu" onToggle={e => { if ((e as { newState?: string }).newState === 'closed') setCerteza(false) }}><div><b>{nome}</b><p className="suave p">{s.email}</p></div>
       {s.papel === 'admin' && <button type="button" onClick={vai(() => ir('/ajustes'))}><Icone n="ajustes" />Ajustes</button>}
@@ -32,11 +33,12 @@ function Eu() {
 export const Cabecalho = () => <header className="cab"><img className="simbolo" src="./simbolo-claro.svg" alt="Eletrofer" width="40" height="36" /><Eu /></header>
 /** Barra do topo no computador: busca (Ctrl K), avisos e conta. */
 export function TopoWeb() {
-  const [ab, setAb] = useState(false)
+  const adm = useApp().s.papel === 'admin', [ab, setAb] = useState(false) // a busca responde sobre dinheiro: só o administrador tem
   useEffect(() => {
+    if (!adm) return
     const t = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) setAb(true) } }
     addEventListener('keydown', t); return () => removeEventListener('keydown', t)
-  }, [])
+  }, [adm])
   useEffect(() => { if (ab) document.querySelector<HTMLInputElement>('dialog.busca input')?.focus() }, [ab])
-  return <header className="topo-web"><button type="button" className="busca-web" onClick={() => setAb(true)}><Icone n="lupa" />Pergunte: quem está me devendo?<kbd>Ctrl K</kbd></button><div className="conta"><Eu /></div>{ab && <Perguntar fechar={() => setAb(false)} />}</header>
+  return <header className="topo-web">{adm && <button type="button" className="busca-web" onClick={() => setAb(true)}><Icone n="lupa" />Pergunte: quem está me devendo?<kbd>Ctrl K</kbd></button>}<div className="conta"><Eu /></div>{ab && <Perguntar fechar={() => setAb(false)} />}</header>
 }
