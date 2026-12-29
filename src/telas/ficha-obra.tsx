@@ -7,7 +7,7 @@ import type { Assinatura, Dados, HorasMaquina } from '../dominio/tipos'
 import { reduzir } from '../foto'
 import { entregar, pdf, type Linha } from '../pdf'
 import { VerFoto } from './obras'
-import { ErroDe, Falta, Icone, Janela, dt, dtAno, nu, useApp } from '../ui'
+import { ErroDe, Falta, Icone, Janela, junta, dt, dtAno, nu, useApp } from '../ui'
 
 export const Traco = ({ t }: { t: string }) => <svg className="traco" viewBox="0 0 600 220" role="img" aria-label="Assinatura"><path d={t} /></svg>
 /** Celular em pé: o conteúdo deita, com a linha no comprimento do aparelho. Já deitado, fica como está. */
@@ -49,8 +49,8 @@ export function Assinar({ h, fechar }: { h: HorasMaquina; fechar(): void }) {
   useEffect(() => () => { if (u) URL.revokeObjectURL(u) }, [u])
   return <Janela titulo="Assinatura do cliente" acao="Confirmar assinatura" fechar={fechar} alterado={t + (foto ? `${foto.name}${foto.lastModified}` : '')} enviar={async () => {
     if (!c) throw new Error('Esta obra está sem cliente. Peça ao escritório para completar o cadastro.')
-    if (!t) throw new Falta('f-traco', 'Falta a assinatura.')
-    if (!foto) throw new Falta('f-selfie', 'Falta a selfie de quem assinou.')
+    junta({ traco: () => { if (!t) throw new Falta('f-traco', 'Falta a assinatura.') }, selfie: () => { if (!foto) throw new Falta('f-selfie', 'Falta a selfie de quem assinou.') } })
+    if (!foto) return // a falta acima já parou; isto só avisa o TypeScript
     const b = await reduzir(foto), selfie = `${h.motorista_id}/selfie-${crypto.randomUUID()}.jpg`, assinado_em = new Date().toISOString()
     await fazer(() => api.assinarDias(dias.map(x => ({ dia_id: x.id, nome: c.nome, documento: c.documento ?? null, traco: t, inicial: x.inicial, final: x.final!, selfie, termo: 1, assinado_em })), b), dias.length > 1 ? 'Fichas assinadas' : 'Ficha assinada')
   }}>

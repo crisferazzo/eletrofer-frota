@@ -11,7 +11,7 @@ import type { Dados, GastoObra, HorasMaquina, Obra, ObraItem, Rascunho } from '.
 import { Maq, rotuloMaq } from '../maquina'
 import { zap } from '../pdf'
 import { branda, horimetro, jornada } from '../dominio/plausivel'
-import { Campo, Icone, Janela, Num, Seg, dt, dtAno, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
+import { Campo, Icone, Janela, junta, Falta, Num, Seg, dt, dtAno, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Rascunhos, useRascunho } from '../rascunho'
 import { Tabela, useLargo } from '../web'
 import { docValido, formataDoc, limpaDoc } from '../dominio/ficha'
@@ -41,32 +41,47 @@ export function FormObra({ o, r, base, fechar }: { o?: Obra; r?: Rascunho; base?
   const nova = (usadas: string[]): Linha => { const m = livre(usadas)?.id ?? ''; return { id: crypto.randomUUID(), maquina: m, operador: operadores.filter(x => x.ativo).length === 1 ? operadores.find(x => x.ativo)!.id : '', valor: padrao(m), minimo: '', transporte: '', diesel: false, espera: false } }
   const [xs, setXs] = useState<Linha[]>(() => o ? itensDe(d, o.id).map(i => ({ id: i.id, maquina: i.maquina_id, operador: i.motorista_id, valor: escreve(i.valores?.valor_hora), minimo: escreve(i.valores?.minimo_horas || null), transporte: escreve(i.valores?.transporte || null), diesel: !!i.valores?.diesel_cliente, espera: !!i.valores?.cobra_espera })) : r?.dados.xs ?? [{ ...nova([]), ...base }]), rasc = useRascunho('obra', !o, r, { f: f.v, cliente, xs })
   const por = (id: string, x: Partial<Linha>) => setXs(a => a.map(l => l.id === id ? { ...l, ...x } : l)), usada = (id: string) => d.obraHoras.some(h => h.obra_maquina_id === id) || d.obraGastos.some(g => g.obra_maquina_id === id)
-  const num = (t: string, nome: string, max: number) => { if (!t.trim()) return 0; const n = ler(t); if (!(n >= 0 && n <= max)) throw new Error(`Confira o campo "${nome}".`); return n }
+  const num = (t: string, nome: string, max: number, id: string) => { if (!t.trim()) return 0; const n = ler(t); if (!(n >= 0 && n <= max)) throw new Falta(id, `Confira o campo "${nome}".`); return n }
   const prontas = d.maquinas.filter(m => !m.rascunho).length
   if (!prontas || !operadores.length) return <Janela titulo="Nova obra" fechar={fechar}><p>Para criar uma obra, é preciso ter {[!prontas && 'uma máquina', !operadores.length && 'um operador'].filter(Boolean).join(' e ')} no cadastro.{!prontas && d.maquinas.length > 0 && ' As máquinas que estão como rascunho precisam ser completadas antes.'}</p><p className="suave p">Máquinas ficam em Frota. Para o operador, abra Equipe e marque o que a pessoa faz.</p></Janela>
   return <Janela titulo={o ? `Editar obra ${o.numero}` : 'Nova obra'} acao={o ? 'Salvar' : 'Criar obra'} fechar={fechar} rascunho={!o} enviar={async confira => {
-    const n: Obra = { id: o?.id ?? crypto.randomUUID(), numero: o?.numero ?? 0, cliente_id: cliente?.id ?? null, nome: f.txt('nome', 'Nome da obra').slice(0, 120), local: f.txt('local', 'Local').slice(0, 160), status: f.v.status as Obra['status'], inicio: f.txt('inicio', 'Início'), fim_previsto: f.v.fim || null, encerrada_em: o?.encerrada_em ?? null, obs: f.v.obs.trim().slice(0, 600) || null }
-    if (!cliente) throw new Error('Informe o cliente que pediu o serviço.')
     const doc = cad?.documento ?? limpaDoc(f.v.doc), fone = f.v.fone.trim().slice(0, 40) || null
-    if (!doc) throw new Error('Informe o CPF ou CNPJ do cliente.')
-    if (!cad?.documento && !docValido(doc)) throw new Error('Confira o CPF ou CNPJ do cliente.')
-    const trava = o && n.status === 'concluida' && o.status !== 'concluida' && impedeConcluir(d, o.id); if (trava) throw new Error(trava)
-    if (n.fim_previsto && n.fim_previsto < n.inicio) throw new Error('O término não pode ser antes do início.')
-    if (!xs.length) throw new Error('Inclua pelo menos uma máquina.')
-    if (xs.some(l => !l.maquina || !l.operador)) throw new Error('Escolha a máquina e o operador.')
-    if (new Set(xs.map(l => l.maquina)).size < xs.length) throw new Error('A mesma máquina aparece duas vezes nesta obra.')
-    const itens: ObraItem[] = xs.map(l => ({ id: l.id, obra_id: n.id, maquina_id: l.maquina, motorista_id: l.operador, valores: { valor_hora: num(l.valor, 'Valor da hora', 99999), minimo_horas: num(l.minimo, 'Mínimo de horas', 9999), transporte: num(l.transporte, 'Transporte da máquina', 999999), diesel_cliente: l.diesel, cobra_espera: l.espera } }))
+    // as linhas de máquina: o mesmo leitor confere aqui e monta os itens depois
+    const valores = (l: Linha) => ({ valor_hora: () => num(l.valor, 'Valor da hora', 99999, 'v' + l.id), minimo_horas: () => num(l.minimo, 'Mínimo de horas', 9999, 'm' + l.id), transporte: () => num(l.transporte, 'Transporte da máquina', 999999, 't' + l.id) })
+    const v = junta({
+      cliente: () => { if (!cliente) throw new Falta('f-cliente', 'Informe o cliente que pediu o serviço.') },
+      doc: () => {
+        if (!cliente) return
+        if (!doc) throw new Falta('f-doc', 'Informe o CPF ou CNPJ do cliente.')
+        if (!cad?.documento && !docValido(doc)) throw new Falta('f-doc', 'Confira o CPF ou CNPJ do cliente.')
+      },
+      nome: () => f.txt('nome', 'Nome da obra'), local: () => f.txt('local', 'Local'), inicio: () => f.txt('inicio', 'Início'),
+      fim: () => { if (f.v.fim && f.v.inicio && f.v.fim < f.v.inicio) throw new Falta('f-fim', 'O término não pode ser antes do início.') },
+      situacao: () => { const trava = o && f.v.status === 'concluida' && o.status !== 'concluida' && impedeConcluir(d, o.id); if (trava) throw new Falta('f-status', trava) },
+      maquinas: () => { if (!xs.length) throw new Falta('f-maquinas', 'Inclua pelo menos uma máquina.') },
+      ...Object.fromEntries(xs.flatMap((l, k): [string, () => unknown][] => [
+        ['q' + l.id, () => {
+          if (!l.maquina) throw new Falta('q' + l.id, 'Escolha a máquina.')
+          if (xs.findIndex(x => x.maquina === l.maquina) < k) throw new Falta('q' + l.id, 'A mesma máquina aparece duas vezes nesta obra.')
+        }],
+        ['o' + l.id, () => { if (!l.operador) throw new Falta('o' + l.id, 'Escolha o operador.') }],
+        ...Object.entries(valores(l)).map(([campo, ler]): [string, () => unknown] => [campo + l.id, ler]),
+      ])),
+    })
+    if (!cliente) return // a falta acima já parou; isto só avisa o TypeScript
+    const n: Obra = { id: o?.id ?? crypto.randomUUID(), numero: o?.numero ?? 0, cliente_id: cliente.id ?? null, nome: v.nome.slice(0, 120), local: v.local.slice(0, 160), status: f.v.status as Obra['status'], inicio: v.inicio, fim_previsto: f.v.fim || null, encerrada_em: o?.encerrada_em ?? null, obs: f.v.obs.trim().slice(0, 600) || null }
+    const itens: ObraItem[] = xs.map(l => { const x = valores(l); return { id: l.id, obra_id: n.id, maquina_id: l.maquina, motorista_id: l.operador, valores: { valor_hora: x.valor_hora(), minimo_horas: x.minimo_horas(), transporte: x.transporte(), diesel_cliente: l.diesel, cobra_espera: l.espera } } })
     if (n.status === 'cancelada' && o && o.status !== 'cancelada') confira([`A obra ${o.numero}, ${n.nome}, será cancelada e sai das listas do escritório e do operador.`])
     await fazer(async () => { if (!cad) await api.salvarCliente({ id: cliente.id, nome: cliente.nome, telefone: fone, prazo_dias: null, ativo: true, documento: doc }); else if (!cad.documento) await api.completarCliente(cad.id, doc, fone); await api.salvarObra(n, itens); await rasc.concluir() }, o ? 'Obra salva' : 'Obra criada')
   }}>
-    <Escolha r="Cliente" dica="Buscar ou incluir" itens={ordena(d.clientes)} todos={d.clientes} v={cliente} muda={x => { setCliente(x); f.setV(v => ({ ...v, doc: '', fone: '' })) }} incluir="s" />
+    <Escolha id="f-cliente" r="Cliente" dica="Buscar ou incluir" itens={ordena(d.clientes)} todos={d.clientes} v={cliente} muda={x => { setCliente(x); f.setV(v => ({ ...v, doc: '', fone: '' })) }} incluir="s" />
     {cad?.documento ? <p className="suave p">{cad.documento.length === 11 ? 'CPF' : 'CNPJ'} {formataDoc(cad.documento)}{cad.telefone && `, ${cad.telefone}`}</p> : cliente && <div className="duas"><Campo r="CPF ou CNPJ do cliente"><input {...f.liga('doc')} maxLength={20} autoComplete="off" /></Campo>{!cad?.telefone && <Campo r="Telefone (opcional)"><input type="tel" {...f.liga('fone')} maxLength={40} autoComplete="off" /></Campo>}</div>}
     <div className="duas"><Campo r="Nome da obra"><input {...f.liga('nome')} maxLength={120} placeholder="Ex.: Terraplanagem do galpão" /></Campo><Campo r="Local" dica="O operador abre este endereço no mapa."><input {...f.liga('local')} maxLength={160} /></Campo><Campo r="Início"><input type="date" {...f.liga('inicio')} /></Campo><Campo r="Término (opcional)"><input type="date" {...f.liga('fim')} /></Campo></div>
     <h3>Máquinas</h3>
     <div className="fretes">{xs.map((l, k) => { const oc = ocupados(d, { obra: o?.id ?? '', maquina: l.maquina, operador: l.operador }), m = maqDe(d, l.maquina)
       return <div className="frete pilha" key={l.id}><div className="linha entre" style={{ flexWrap: 'nowrap' }}>{m ? <Maq m={m} /> : <b>Máquina {k + 1}</b>}{xs.length > 1 && !usada(l.id) && <button type="button" className="bt txt" onClick={() => setXs(xs.filter(x => x.id !== l.id))}>Tirar</button>}</div>
-        <div className="duas"><Campo r="Máquina" dica={usada(l.id) ? 'Já tem registros nesta obra.' : null}><select value={l.maquina} disabled={usada(l.id)} onChange={e => por(l.id, { maquina: e.target.value, ...((!l.valor || l.valor === padrao(l.maquina)) && { valor: padrao(e.target.value) }) })}><option value="">Escolha</option>{d.maquinas.filter(x => (x.ativo && !x.rascunho) || x.id === l.maquina).map(x => <option key={x.id} value={x.id}>{rotuloMaq(x)}</option>)}</select></Campo>
-          <Campo r="Operador"><select value={l.operador} disabled={!!diaAberto(d, l.id)} onChange={e => por(l.id, { operador: e.target.value })}><option value="">Escolha</option>{operadores.filter(x => x.ativo || x.id === l.operador).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></Campo>
+        <div className="duas"><Campo r="Máquina" dica={usada(l.id) ? 'Já tem registros nesta obra.' : null}><select id={'q' + l.id} value={l.maquina} disabled={usada(l.id)} onChange={e => por(l.id, { maquina: e.target.value, ...((!l.valor || l.valor === padrao(l.maquina)) && { valor: padrao(e.target.value) }) })}><option value="">Escolha</option>{d.maquinas.filter(x => (x.ativo && !x.rascunho) || x.id === l.maquina).map(x => <option key={x.id} value={x.id}>{rotuloMaq(x)}</option>)}</select></Campo>
+          <Campo r="Operador"><select id={'o' + l.id} value={l.operador} disabled={!!diaAberto(d, l.id)} onChange={e => por(l.id, { operador: e.target.value })}><option value="">Escolha</option>{operadores.filter(x => x.ativo || x.id === l.operador).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></Campo>
           <Campo r="Valor da hora"><Num id={'v' + l.id} value={l.valor} onChange={e => por(l.id, { valor: e.target.value })} rs /></Campo><Campo r="Mínimo de horas" i={<Info k="minimo_horas" />}><Num id={'m' + l.id} value={l.minimo} onChange={e => por(l.id, { minimo: e.target.value })} /></Campo>
           <Campo r="Transporte da máquina" dica="Cobrado do cliente, uma vez."><Num id={'t' + l.id} value={l.transporte} onChange={e => por(l.id, { transporte: e.target.value })} rs /></Campo></div>
         <div><label className="check">O cliente fornece o diesel<input type="checkbox" checked={l.diesel} onChange={e => por(l.id, { diesel: e.target.checked })} /></label><label className="check">Cobrar espera causada pelo cliente<input type="checkbox" checked={l.espera} onChange={e => por(l.id, { espera: e.target.checked })} /></label></div>
@@ -83,10 +98,13 @@ function FormDia({ h, itens, fechar }: { h?: HorasMaquina; itens: ObraItem[]; fe
   const { d, api, fazer } = useApp(), [certeza, setCerteza] = useState(false), [erro, setErro] = useState('')
   const f = useForm({ item: h?.obra_maquina_id ?? itens[0].id, data: h?.data ?? hoje(), inicial: escreve(h?.inicial ?? maqDe(d, itens[0].maquina_id)?.horimetro), final: escreve(h?.final), parada: escreve(h?.parada_horas || null), motivo: h?.parada_motivo ?? 'chuva', obs: h?.obs ?? '' })
   return <Janela titulo={h ? 'Corrigir dia' : 'Incluir dia'} fechar={fechar} enviar={async confira => {
-    const i = itens.find(x => x.id === f.v.item)!, ini = Math.round(f.num('inicial', 'Horímetro no começo', 0, 999999) * 10) / 10, fim = f.v.final.trim() || !h ? Math.round(f.num('final', 'Horímetro no fim', 0, 999999) * 10) / 10 : null
-    if (!f.v.data || f.v.data > hoje()) throw new Error('Confira a data.')
-    if (fim != null && (fim < ini || fim - ini > 24)) throw new Error(fim < ini ? 'O horímetro do fim não pode ser menor que o do começo.' : 'São mais de 24 horas em um dia. Confira o horímetro.')
-    const parada = f.v.parada.trim() ? f.num('parada', 'Horas paradas', 0, 24) : 0
+    const i = itens.find(x => x.id === f.v.item)!, { ini, fim, parada } = junta({
+      ini: () => Math.round(f.num('inicial', 'Horímetro no começo', 0, 999999) * 10) / 10,
+      fim: () => f.v.final.trim() || !h ? Math.round(f.num('final', 'Horímetro no fim', 0, 999999) * 10) / 10 : null,
+      data: () => { if (!f.v.data || f.v.data > hoje()) throw new Falta('f-data', 'Confira a data.') },
+      parada: () => f.v.parada.trim() ? f.num('parada', 'Horas paradas', 0, 24) : 0,
+    })
+    if (fim != null && (fim < ini || fim - ini > 24)) throw new Falta('f-final', fim < ini ? 'O horímetro do fim não pode ser menor que o do começo.' : 'São mais de 24 horas em um dia. Confira o horímetro.')
     confira([...(ini !== Number(h?.inicial) ? branda(() => horimetro(ini, Number(maqDe(d, i.maquina_id)?.horimetro ?? 0))) : []), ...(fim != null ? jornada(Math.round((fim - ini) * 10) / 10) : [])])
     await fazer(() => api.salvarDia({ foto_inicial: null, foto_final: null, ...h, id: h?.id ?? crypto.randomUUID(), obra_maquina_id: i.id, motorista_id: h?.motorista_id ?? i.motorista_id, data: f.v.data, inicial: ini, final: fim, parada_horas: parada, parada_motivo: parada ? f.v.motivo : null, obs: f.v.obs.trim() || null }), h ? 'Dia corrigido' : 'Dia incluído')
   }}>
@@ -146,5 +164,5 @@ export function Obras() {
 /** Na tela Acompanhar do atendimento: máquinas que estão em obra. */
 export function EmObra() {
   const { d } = useApp(), ir = useNavigate(), os = d.obras.filter(o => o.status === 'em_andamento')
-  return os.length ? <section className="papel entra"><h2>Em obra</h2>{os.flatMap(o => itensDe(d, o.id).map(i => <button type="button" className="fila cam" key={i.id} onClick={() => ir('/obras?o=' + o.id)}><Maq m={maqDe(d, i.maquina_id)} /><div className="meio"><h3>{o.nome}</h3><p className="suave p">{nomeDe(d, i.motorista_id)}</p></div><span className="p dir" style={{ color: diaAberto(d, i.id) ? 'var(--bom)' : 'var(--suave)' }}>{diaAberto(d, i.id) ? 'Trabalhando' : 'Parada agora'}</span></button>))}</section> : null
+  return os.length ? <section className="papel entra apoio"><h2>Em obra</h2>{os.flatMap(o => itensDe(d, o.id).map(i => <button type="button" className="fila cam" key={i.id} onClick={() => ir('/obras?o=' + o.id)}><Maq m={maqDe(d, i.maquina_id)} /><div className="meio"><h3>{o.nome}</h3><p className="suave p">{nomeDe(d, i.motorista_id)}</p></div><span className="p dir" style={{ color: diaAberto(d, i.id) ? 'var(--bom)' : 'var(--suave)' }}>{diaAberto(d, i.id) ? 'Trabalhando' : 'Parada agora'}</span></button>))}</section> : null
 }

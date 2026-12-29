@@ -7,7 +7,7 @@ import { hoje } from '../dados/api'
 import { GRUPOS, analisarViagem, fretesDe, type Resultado } from '../dominio/custos'
 import type { Dados, Lancamento, OpcaoRota, Viagem } from '../dominio/tipos'
 import { RotaCartao } from '../mapa'
-import { BarraCusto, Campo, Icone, Janela, Etapa, Falta, Legenda, Num, Recolhido, Seg, Selo, dt, escreve, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
+import { BarraCusto, Campo, ErroDe, Icone, Janela, junta, Etapa, Falta, Legenda, Num, Recolhido, Seg, Selo, dt, escreve, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
 import { Veiculo } from '../veiculo'
 import { Tabela, useLargo } from '../web'
 import { Cidade } from '../cidade'
@@ -81,9 +81,14 @@ export function FormViagem({ v, base: base0, de, cliente, rota: rota0, r, fechar
   const largo = useLargo(), bate = choques(d, { id: v?.id, caminhao: f.v.caminhao, motorista: f.v.motorista, saida: f.v.data, dias: n('dias') }, hoje())
   return <><Janela titulo={v ? `Editar viagem ${v.numero}` : de ? `Repetir viagem ${de.numero}` : 'Nova viagem'} acao={v ? 'Salvar' : 'Criar viagem'} fechar={fechar} rascunho={!v} etapas={largo ? undefined : ['Trajeto', 'Carga e valor']} antes={v ? 'principal' : undefined} enviar={async confira => {
     if (!f.v.caminhao || !f.v.motorista) throw new Error('Cadastre um caminhão e um motorista antes.')
-    const x: Viagem = { ...(v ?? { id: crypto.randomUUID(), numero: 0, data_chegada: null, km_inicial: null, km_final: null }), caminhao_id: f.v.caminhao, motorista_id: f.v.motorista, origem: f.txt('origem', 'Cidade de saída'), destino: f.txt('destino', 'Cidade de destino'), carga: f.v.carga.trim() || null, status: f.v.status as Viagem['status'], data_saida: f.txt('data', 'Data de saída'), dias_previstos: Math.round(f.num('dias', 'Dias', 1, 90)), km_previsto: Math.round(f.num('km', 'Ida com carga', 1, 20000)), km_vazio: Math.round(f.num('vazio', 'Volta sem carga', 0, 20000)), pedagio_previsto: pedagio }
-    let fs: ReturnType<typeof lerFretes>
-    try { fs = lerFretes(fretes, x.id, x.origem, x.destino) } catch (e) { throw new Falta('f-fretes', (e as Error).message, undefined, 1) } // abre a etapa do frete
+    const id = v?.id ?? crypto.randomUUID(), c = junta({
+      origem: () => f.txt('origem', 'Cidade de saída'), destino: () => f.txt('destino', 'Cidade de destino'), data: () => f.txt('data', 'Data de saída'),
+      dias: () => Math.round(f.num('dias', 'Dias', 1, 90)), km: () => Math.round(f.num('km', 'Ida com carga', 1, 20000)), vazio: () => Math.round(f.num('vazio', 'Volta sem carga', 0, 20000)),
+      // o frete fica na segunda etapa
+      fretes: () => { try { return lerFretes(fretes, id, f.v.origem.trim(), f.v.destino.trim()) } catch (e) { throw new Falta('f-fretes', (e as Error).message, undefined, 1) } },
+    })
+    const x: Viagem = { ...(v ?? { numero: 0, data_chegada: null, km_inicial: null, km_final: null }), id, caminhao_id: f.v.caminhao, motorista_id: f.v.motorista, origem: c.origem, destino: c.destino, carga: f.v.carga.trim() || null, status: f.v.status as Viagem['status'], data_saida: c.data, dias_previstos: c.dias, km_previsto: c.km, km_vazio: c.vazio, pedagio_previsto: pedagio }
+    const fs = c.fretes
     if (x.status === 'cancelada' && v && v.status !== 'cancelada') confira([`A viagem ${v.numero}, para ${x.destino}, será cancelada e sai das listas do escritório e do motorista.`])
     const novos = [...new Map(fretes.flatMap(l => l.cliente && fs.some(y => y.id === l.id) && !d.clientes.some(c => c.id === l.cliente!.id) ? [[l.cliente.id, l.cliente] as const] : [])).values()]
     await fazer(async () => { for (const c of novos) await api.salvarCliente({ id: c.id, nome: c.nome, telefone: null, prazo_dias: null, ativo: true }); await api.salvarViagem(x, fs, rota?.chave === chave ? paraViagem(rota.o, x.id) : undefined); if (f.v.proposta) await api.propostaViagem(f.v.proposta, x.id).catch(() => { /* a viagem já está criada */ }); await rasc.concluir() }, v ? 'Viagem salva' : 'Viagem criada')
@@ -99,7 +104,7 @@ export function FormViagem({ v, base: base0, de, cliente, rota: rota0, r, fechar
       <Campo r="Data de saída"><input type="date" {...f.liga('data')} /></Campo>{bate.map(b => <p className="nota cheio" key={b.v.id}>{b.quem === 'motorista' ? nomeDe(d, b.v.motorista_id) : `O caminhão ${camDe(d, b.v.caminhao_id)?.placa}`} já tem a viagem {b.v.numero}, para {b.v.destino}, de {dt(b.v.data_saida)} a {dt(b.volta)}. Confira antes de salvar.</p>)}</div></Etapa>
     <Etapa n={1}><div className="duas"><TipoCarga v={f.v.carga} muda={x => f.setV(a => ({ ...a, carga: x }))} />{v && <Campo r="Situação" dica="Iniciar e concluir é feito pelo motorista, com o km do painel."><select {...f.liga('status')}><option value={v.status}>{SIT[v.status]}</option>{v.status !== 'cancelada' && <option value="cancelada">Cancelada</option>}</select></Campo>}</div>
     {n('km') > 0 && (pedagio > 0 || feita?.temPedagio) && <div className="linha" style={{ gap: 2, flexWrap: 'nowrap' }}><p className="suave p">{pedagio > 0 ? <>Pedágio previsto pelo app: <b className="num">{rs(pedagio)}</b></> : 'Este caminho tem pedágio. O valor entra quando o motorista lançar.'}</p><Info k="pedagio_previsto" /></div>}
-    <EditorFretes motorista={f.v.motorista} xs={fretes} muda={setFretes} origem={f.v.origem} destino={f.v.destino} /></Etapa>{rasc.aviso}
+    <div id="f-fretes" tabIndex={-1} className="pilha"><ErroDe campo="f-fretes" /><EditorFretes motorista={f.v.motorista} xs={fretes} muda={setFretes} origem={f.v.origem} destino={f.v.destino} /></div></Etapa>{rasc.aviso}
   </Janela>{mapa && cam && <JanelaRota cam={cam} origem={f.v.origem} destino={f.v.destino} usar={o => { setRota({ chave, o }); f.setV(x => ({ ...x, ...camposDaRota(o, x) })) }} fechar={() => setMapa(false)} />}</>
 }
 /** Km da ida e da volta. A volta acompanha a ida até a pessoa mudar. */

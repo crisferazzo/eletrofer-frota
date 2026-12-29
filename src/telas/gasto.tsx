@@ -8,7 +8,7 @@ import { nomeTipo } from '../dominio/gastos'
 import { branda, diesel, kmPainel, valorGasto } from '../dominio/plausivel'
 import { ehTrocaDeOleo, nomesOleo } from '../dominio/oleo'
 import type { Lancamento, Oleo, Pagador } from '../dominio/tipos'
-import { Campo, Icone, Janela, Num, Seg, dt, escreve, nu, rs2, useApp, useForm } from '../ui'
+import { Campo, Icone, Janela, junta, Falta, Num, Seg, dt, escreve, nu, rs2, useApp, useForm } from '../ui'
 import { EscolheOleos } from './oleo'
 
 export { TIPOS, nomeTipo } from '../dominio/gastos'
@@ -22,12 +22,13 @@ export function Gasto({ l, fechar }: { l: Lancamento; fechar(): void }) {
   useEffect(() => { if (l.comprovante) void api.linkComprovante(l.comprovante).then(setFoto, () => setFoto(null)) }, [l.comprovante, api])
   const faz = async (g: () => Promise<void>, m: string) => { setErro(''); try { await fazer(g, m); fechar() } catch (e) { setErro((e as Error).message) } }
   return <Janela titulo={dep ? l.descricao ?? 'Depósito da empresa' : servico ?? nomeTipo(l.tipo)} fechar={fechar} acao="Salvar correção" enviar={pode ? async confira => {
-    const km = f.v.km.trim() ? Math.round(f.num('km', 'Km do painel', 1)) : null
-    if (comb && km == null) throw new Error('Confira o campo "Km do painel".')
-    if (ehTrocaDeOleo(servico) && !oleos.length) throw new Error('Marque qual óleo foi trocado.')
-    if (!f.v.data || f.v.data > hoje()) throw new Error('Confira a data.')
-    if (quem === 'empresa' && f.v.vence && f.v.vence < f.v.data) throw new Error('O vencimento não pode ser antes da compra.')
-    const valor = f.num('valor', 'Valor', .01), litros = comb ? f.num('litros', 'Litros', .1, 5000) : null
+    const { km, valor, litros } = junta({
+      km: () => { const k = f.v.km.trim() ? Math.round(f.num('km', 'Km do painel', 1)) : null; if (comb && k == null) throw new Falta('f-km', 'Preencha este campo.', 'Confira o campo "Km do painel".'); return k },
+      oleos: () => { if (ehTrocaDeOleo(servico) && !oleos.length) throw new Falta('f-oleos', 'Marque qual óleo foi trocado.') },
+      data: () => { if (!f.v.data || f.v.data > hoje()) throw new Falta('f-data', 'Confira a data.') },
+      vence: () => { if (quem === 'empresa' && f.v.vence && f.v.vence < f.v.data) throw new Falta('f-vence', 'O vencimento não pode ser antes da compra.') },
+      valor: () => f.num('valor', 'Valor', .01), litros: () => comb ? f.num('litros', 'Litros', .1, 5000) : null,
+    })
     // Só confere o que mudou: corrigir a descrição de um gasto antigo não esbarra no km de hoje
     const conta = () => [...(valor !== l.valor || litros !== l.litros ? [...valorGasto(valor, l.tipo), ...(comb ? diesel(valor, litros!, precoDiesel(d.lancamentos.filter(x => x.id !== l.id && x.caminhao_id === l.caminhao_id), d.parametros.preco_diesel), c?.tanque_litros) : [])] : []),
       ...(km != null && km !== l.km && c && km > c.km_atual ? kmPainel(km, c.km_atual) : [])]

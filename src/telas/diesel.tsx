@@ -8,7 +8,7 @@ import { cidade } from '../dominio/dinheiro'
 import { decodifica, distKm, onde, type Ponto } from '../dominio/rota'
 import type { Caminhao, Dados, Posto, Viagem } from '../dominio/tipos'
 import { MapaGrande } from '../mapa'
-import { Alterado, Campo, Icone, Janela, Num, dt, dtAno, escreve, nu, rs, rs2, useApp, useForm } from '../ui'
+import { Alterado, Campo, Icone, Janela, junta, Num, dt, dtAno, escreve, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Tabela, useLargo } from '../web'
 import type { Item } from './oficina'
 
@@ -27,10 +27,10 @@ export function recado(p: Plano): { titulo: string; texto: string } {
 export function JanelaTanque({ cam, fechar }: { cam: Caminhao; fechar(): void }) {
   const { api, fazer } = useApp(), f = useForm({ km: escreve(cam.km_atual), litros: '' }), cap = cam.tanque_litros!
   return <Janela titulo="Quanto diesel tem agora?" fechar={fechar} enviar={async () => {
-    const km = Math.round(f.num('km', 'Km do painel', 1)), l = f.num('litros', 'Litros', 0, cap)
+    const { km, l } = junta({ km: () => Math.round(f.num('km', 'Km do painel', 1)), l: () => f.num('litros', 'Litros', 0, cap) })
     await fazer(() => api.informarTanque(cam.id, km, l), 'Diesel atualizado')
   }}><p className="suave">Olhe o marcador do painel e toque no que mais se parece.</p>
-    <div className="niveis">{([['Reserva', .1], ['1/4', .25], ['1/2', .5], ['3/4', .75], ['Cheio', 1]] as const).map(([n, k]) => { const l = String(Math.round(cap * k)); return <Alterado.Consumer key={n}>{alterou => <button type="button" aria-pressed={f.v.litros === l} onClick={() => { alterou(); f.setV(v => ({ ...v, litros: l })) }}><i><b style={{ height: k * 100 + '%' }} /></i>{n}</button>}</Alterado.Consumer> })}</div>
+    <div className="niveis">{([['Reserva', .1], ['1/4', .25], ['1/2', .5], ['3/4', .75], ['Cheio', 1]] as const).map(([n, k]) => { const l = String(Math.round(cap * k)); return <Alterado.Consumer key={n}>{alterou => <button type="button" aria-pressed={f.v.litros === l} onClick={() => { alterou('f-litros'); f.setV(v => ({ ...v, litros: l })) }}><i><b style={{ height: k * 100 + '%' }} /></i>{n}</button>}</Alterado.Consumer> })}</div>
     <div className="duas"><Campo r="Litros" dica={`Cabem ${nu(cap)} no tanque.`}><Num {...f.liga('litros')} /></Campo><Campo r="Km do painel"><Num {...f.liga('km')} /></Campo></div></Janela>
 }
 
@@ -47,7 +47,7 @@ export function CartaoDiesel({ v, recolhe }: { v: Viagem; /** Quando o diesel d�
       <p>{p.encher ? `Encha o tanque: cabem perto de ${nu(p.por)} litros.` : <>Coloque só uns {nu(p.por)} litros. {p.depois!.nome}, {longe(p.depois!)}, está a {rs2(p.depois!.preco!)}.</>}{p.economia >= 10 && <> Economia de cerca de <b>{rs(p.economia)}</b> contra a média da frota.</>}</p></> : <p>{x.texto}</p>}
     <div><div className="tanque" role="img" aria-label={`${nu(Math.round(t.litros))} de ${nu(t.capacidade)} litros`}><i style={{ width: Math.max(2, t.litros / t.capacidade * 100) + '%' }} /><u style={{ left: '12%' }} /></div>
       <p className="suave p" style={{ marginTop: 6 }}>Perto de {nu(Math.round(t.litros / 10) * 10)} litros, dá para uns {dez(p.autonomia)} km</p></div>
-    <div className="acoes-l">{r && <button type="button" className={'bt' + (p.nivel === 'ok' ? '' : ' forte')} onClick={() => setAb('mapa')}><Icone n="rota" />Ver no mapa</button>}{pagos.length > 1 && <button type="button" className="bt" onClick={() => setAb('lista')}>Comparar {pagos.length} postos</button>}{!adm && <button type="button" className="bt txt" onClick={() => setAb('tanque')}>Corrigir o diesel</button>}</div>
+    <div className="acoes-l">{r && <button type="button" className={'bt' + (p.nivel === 'ok' || recolhe ? '' : ' forte')} onClick={() => setAb('mapa')}><Icone n="rota" />Ver no mapa</button>}{pagos.length > 1 && <button type="button" className="bt" onClick={() => setAb('lista')}>Comparar {pagos.length} postos</button>}{!adm && <button type="button" className="bt txt" onClick={() => setAb('tanque')}>Corrigir o diesel</button>}</div>
     {ab === 'tanque' && c && <JanelaTanque cam={c} fechar={() => setAb(null)} />}
     {ab === 'lista' && createPortal(<Janela titulo="Postos do caminho" fechar={() => setAb(null)}><p className="suave p">Último preço por litro que a frota pagou em cada um, na ordem em que aparecem.</p><div>{pagos.map((y, i) => <div className="fila via" key={i}><div><h3>{y.nome}</h3><p className="p suave">{longe(y)}. Preço em {dt(y.em!)}{y.km > p.alcance && '. Longe demais para o diesel de agora'}</p></div><b className="num" style={{ fontSize: 20, color: y === m ? 'var(--bom)' : undefined }}>{rs2(y.preco!)}</b></div>)}</div></Janela>, document.body)}
     {ab === 'mapa' && r && <MapaGrande titulo={`${cidade(v.origem)} a ${cidade(v.destino)}`} rota={r} caminhao={v.caminhao_id} viagem={v.id} fechar={() => setAb(null)} />}</>

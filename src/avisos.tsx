@@ -65,13 +65,10 @@ function Lista() {
 const CH = 'frota:convite-avisos', MES = 30 * 864e5
 const adiado = () => { try { return Date.now() - Number(localStorage.getItem(CH) ?? 0) < MES } catch { return false } }
 /** Convida a ligar as notificações. No navegador do celular quem aparece é o convite de instalar, nunca os dois. */
-export function ConviteAvisos({ curto }: { curto?: boolean }) {
+export function ConviteAvisos() {
   const { s, api, modo } = useApp(), ap = useAparelho(), [fora, setFora] = useState(adiado)
   if (fora || modo?.ligado || ap.e !== 'desligado' || (!api.demo && !instalado() && modoDe(navigator.userAgent, navigator.maxTouchPoints))) return ap.erro ? <p className="erro" role="alert">{ap.erro}</p> : null
   const depois = () => { try { localStorage.setItem(CH, String(Date.now())) } catch { /* pergunta de novo */ } setFora(true) }
-  // Na tela do motorista, uma linha só: o que ele veio fazer não pode ficar abaixo do convite
-  if (curto) return <section className="papel convite curto"><Icone n="sino" /><h3>Avisos de viagem</h3><button className="bt forte" disabled={ap.indo} onClick={() => ap.muda(true)}>{ap.indo && <span className="gira" />}Ativar</button><button className="bt" aria-label="Agora não" onClick={depois}><Icone n="x" /></button>{ap.erro && <p className="erro" role="alert">{ap.erro}</p>}</section>
-  return <section className="papel convite"><Icone n="sino" /><div><h3>Receba notificações {ONDE()}</h3><p className="suave p">{{ admin: 'Saída e chegada das viagens, contas a vencer, diesel acabando e gastos de oficina.', atendimento: 'Caminhão voltando vazio ou parado, saída, chegada e atraso.', motorista: 'Nova viagem, mudanças e lembretes de lançar os gastos.' }[s.papel]} Mesmo com o app fechado.</p></div>
-    {ap.erro && <p className="erro" role="alert">{ap.erro}</p>}
-    <div className="acoes"><button className="bt forte" disabled={ap.indo} onClick={() => ap.muda(true)}>{ap.indo && <span className="gira" />}Ligar notificações</button><button className="bt" onClick={depois}>Agora não</button></div></section>
+  // Uma linha só: o que a pessoa veio fazer não pode ficar abaixo do convite
+  return <section className="papel convite apoio"><Icone n="sino" /><h3>{s.papel === 'motorista' ? 'Avisos de viagem' : 'Receber avisos'}</h3><button className="bt" disabled={ap.indo} onClick={() => ap.muda(true)}>{ap.indo && <span className="gira" />}Ativar</button><button className="bt" aria-label="Agora não" onClick={depois}><Icone n="x" /></button>{ap.erro && <p className="erro" role="alert">{ap.erro}</p>}</section>
 }

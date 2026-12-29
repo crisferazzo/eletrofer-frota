@@ -10,7 +10,7 @@ import { CUSTOS_OBRA, medicoesDe, obrasNoPeriodo, proposta, recebida, resultadoO
 import { horas, itensDe, nomeMotivo, trabalhadas } from '../dominio/obras'
 import type { Dados, FormaPagamento, ItemMedicao, Medicao, Obra } from '../dominio/tipos'
 import { entregar, pdf, zap, type Linha } from '../pdf'
-import { Campo, Icone, Janela, Num, dt, dtAno, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
+import { Campo, Icone, Janela, junta, Num, dt, dtAno, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
 import { Formas, nomeForma } from './acerto'
 import { formataDoc } from '../dominio/ficha'
 import { reais } from '../extenso'
@@ -66,9 +66,11 @@ export function FormMedicao({ o, fechar }: { o: Obra; fechar(): void }) {
   const p = proposta(d, o.id, f.v.ate || h, minimo), falta = minimo ? p.complemento : proposta(d, o.id, f.v.ate || h, true).complemento, desc = Math.max(0, ler(f.v.desconto) || 0), total = arredonda(p.valor - desc), numero = medicoesDe(d, o.id).length + 1
   return <Janela titulo={`Medição ${numero}`} fechar={fechar} acao="Fechar medição" enviar={async () => {
     if (!p.itens.length) throw new Error('Não há nada para medir até esta data.')
-    const desconto = f.v.desconto.trim() ? arredonda(f.num('desconto', 'Desconto', 0)) : 0, valor = arredonda(p.valor - desconto)
+    const c = junta({
+      desconto: () => f.v.desconto.trim() ? arredonda(f.num('desconto', 'Desconto', 0)) : 0, ate: () => f.txt('ate', 'Dias até'), vence: () => f.txt('vence', 'Vencimento'),
+    }), desconto = c.desconto, valor = arredonda(p.valor - desconto)
     if (valor <= 0) throw new Error('A medição precisa ter valor a cobrar. Confira o valor da hora e o desconto.')
-    await fazer(() => api.fecharMedicao({ id: crypto.randomUUID(), obra_id: o.id, numero, ate: f.txt('ate', 'Dias até'), itens: p.itens, desconto, valor, vencimento: f.txt('vence', 'Vencimento'), forma_pagamento: (f.v.forma || null) as FormaPagamento | null, obs: f.v.obs.trim().slice(0, 400) || null, recebido: 0, recebido_em: null, criado_em: new Date().toISOString() }, p.dias), 'Medição fechada. Agora envie o PDF ao cliente')
+    await fazer(() => api.fecharMedicao({ id: crypto.randomUUID(), obra_id: o.id, numero, ate: c.ate, itens: p.itens, desconto, valor, vencimento: c.vence, forma_pagamento: (f.v.forma || null) as FormaPagamento | null, obs: f.v.obs.trim().slice(0, 400) || null, recebido: 0, recebido_em: null, criado_em: new Date().toISOString() }, p.dias), 'Medição fechada. Agora envie o PDF ao cliente')
   }}>
     <p className="suave">{o.nome}{cliente && `, ${cliente.nome}`}</p>
     <Campo r="Cobrar os dias até" dica={p.dias.length ? `${p.dias.length} ${p.dias.length === 1 ? 'dia entra' : 'dias entram'} nesta medição.` : 'Nenhum dia novo até esta data.'}><input type="date" max={h} {...f.liga('ate')} /></Campo>
@@ -116,7 +118,7 @@ export function PainelObras({ dias, fretes }: { dias: number; fretes: number }) 
   const { d } = useApp(), ir = useNavigate(), x = obrasNoPeriodo(d, janela(hoje(), dias)), total = x.lucro + fretes, cor = (n: number) => ({ color: n < 0 ? 'var(--ruim)' : undefined })
   if (!x.fim.length && !x.rodando.length) return null
   const fila = ({ o, r }: (typeof x.fim)[number]) => <button type="button" className="fila via" key={o.id} onClick={() => ir('/obras?o=' + o.id)}><div><h3>{o.nome}</h3><p className="suave p">{o.status === 'concluida' ? `Terminou ${dt(o.encerrada_em!)}` : 'Em obra, até agora'}, margem {pct(r.margem)}</p></div><b className="num dir" style={{ fontSize: 18, ...cor(r.lucro) }}>{rs(r.lucro)}</b></button>
-  return <section className="papel pilha"><div className="linha entre"><T k="painel_obras" t="Fretes e obras" /></div>
+  return <section className="papel pilha apoio"><div className="linha entre"><T k="painel_obras" t="Fretes e obras" /></div>
     <table><tbody><tr><td>Lucro dos fretes</td><td className="dir num" style={cor(fretes)}>{rs(fretes)}</td></tr><tr><td>Lucro das obras que terminaram</td><td className="dir num" style={cor(x.lucro)}>{rs(x.lucro)}</td></tr><tr className="total"><td>Empresa</td><td className="dir num" style={{ fontSize: 19, ...cor(total) }}>{rs(total)}</td></tr></tbody></table>
     <div>{x.rodando.map(fila)}{x.fim.slice(0, 5).map(fila)}</div></section>
 }

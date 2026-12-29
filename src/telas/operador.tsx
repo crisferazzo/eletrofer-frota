@@ -11,7 +11,7 @@ import type { GastoObra, HorasMaquina, Obra, ObraItem, Oleo, Pagador } from '../
 import { reduzir } from '../foto'
 import { IconeMenu } from '../icones3d'
 import { Maq, rotuloMaq } from '../maquina'
-import { Campo, Icone, Janela, Num, Seg, dt, ler, nu, rs2, useApp, useForm } from '../ui'
+import { Campo, Icone, Janela, junta, Falta, Num, Seg, dt, ler, nu, rs2, useApp, useForm } from '../ui'
 import { Assinar, Ficha } from './ficha-obra'
 import { VerFoto, nomeGasto } from './obras'
 
@@ -25,11 +25,17 @@ function Dia({ i, h, fechar, encerrou }: { i: ObraItem; h?: HorasMaquina; fechar
   const f = useForm({ n: '', parada: '', obs: '' }), lido = ler(f.v.n), fez = h ? uma(lido - h.inicial) : 0
   const ultimo = Math.max(0, ...d.obraHoras.filter(x => x.final != null && d.obraItens.find(y => y.id === x.obra_maquina_id)?.maquina_id === i.maquina_id).map(x => Number(x.final)))
   return <Janela titulo={h ? 'Encerrar o dia' : 'Começar o dia'} acao={h ? 'Encerrar o dia' : 'Começar o dia'} fechar={fechar} enviar={async confira => {
-    const n = uma(f.num('n', 'Horímetro agora', 0, 999999)), menos = h ? Number(h.inicial) : ultimo
-    if (n < menos) throw new Error(`O horímetro não pode ser menor que ${nu(menos, 1)}, ${h ? 'o do começo do dia' : 'o último registro'}.`)
-    if (h && n - h.inicial > 24) throw new Error('São mais de 24 horas em um dia. Confira o horímetro.')
+    const menos = h ? Number(h.inicial) : ultimo, c = junta({
+      n: () => {
+        const n = uma(f.num('n', 'Horímetro agora', 0, 999999))
+        if (n < menos) throw new Falta('f-n', `O horímetro não pode ser menor que ${nu(menos, 1)}, ${h ? 'o do começo do dia' : 'o último registro'}.`)
+        if (h && n - h.inicial > 24) throw new Falta('f-n', 'São mais de 24 horas em um dia. Confira o horímetro.')
+        return n
+      },
+      parada: () => h && f.v.parada.trim() ? uma(f.num('parada', 'Horas paradas', 0, 24)) : 0,
+    }), n = c.n
     confira(h ? jornada(uma(n - h.inicial)) : horimetro(n, Math.max(ultimo, Number(m?.horimetro ?? 0))))
-    const parada = h && f.v.parada.trim() ? uma(f.num('parada', 'Horas paradas', 0, 24)) : 0, id = h?.id ?? crypto.randomUUID(), arq = foto ? `${s.motorista_id}/${id}-${h ? 'fim' : 'inicio'}.jpg` : null, b = foto ? await reduzir(foto) : null
+    const parada = c.parada, id = h?.id ?? crypto.randomUUID(), arq = foto ? `${s.motorista_id}/${id}-${h ? 'fim' : 'inicio'}.jpg` : null, b = foto ? await reduzir(foto) : null
     await fazer(() => h ? api.encerrarDia({ ...h, final: n, parada_horas: parada, parada_motivo: parada ? motivo : null, obs: f.v.obs.trim() || null, foto_final: arq }, b)
       : api.comecarDia({ id, obra_maquina_id: i.id, motorista_id: s.motorista_id!, data: hoje(), inicial: n, final: null, parada_horas: 0, parada_motivo: null, obs: null, foto_inicial: arq, foto_final: null }, b), h ? 'Dia encerrado' : 'Bom trabalho!')
     if (h) encerrou?.(h.id)
@@ -47,11 +53,16 @@ const TIPOS_OBRA: [GastoObra['tipo'], string][] = [['combustivel', 'Diesel'], ['
 function LancarObra({ tipo, itens, fechar }: { tipo: GastoObra['tipo']; itens: ObraItem[]; fechar(): void }) {
   const { d, s, api, fazer } = useApp(), comb = tipo === 'combustivel', [qual, setQual] = useState(itens[0].id), [quem, setQuem] = useState<Pagador>(comb ? 'empresa' : 'motorista'), [foto, setFoto] = useState<File | null>(null), f = useForm({ valor: '', litros: '', hori: '', descricao: '', data: hoje() }), preco = ler(f.v.valor) / ler(f.v.litros), mec = tipo === 'mecanica', [oleo, setOleo] = useState(false), [oleos, setOleos] = useState<Oleo[]>([])
   return <Janela titulo={nomeGasto(tipo)} acao="Lançar gasto" fechar={fechar} enviar={async confira => {
-    if (!f.v.data || f.v.data > hoje()) throw new Error('A data não pode ser no futuro.')
-    if (mec && oleo && !oleos.length) throw new Error('Marque qual óleo foi trocado.')
-    if (mec && oleo && !f.v.hori.trim()) throw new Error('Na troca de óleo, informe o horímetro.')
-    const id = crypto.randomUUID(), litros = comb ? f.num('litros', 'Litros', .1, 9999) : null
-    const valor = comb && !f.v.valor.trim() ? 0 : f.num('valor', 'Valor pago', .01), hori = f.v.hori.trim() ? uma(f.num('hori', 'Horímetro', 0, 999999)) : null
+    const { litros, valor, hori } = junta({
+      litros: () => comb ? f.num('litros', 'Litros', .1, 9999) : null,
+      valor: () => comb && !f.v.valor.trim() ? 0 : f.num('valor', 'Valor pago', .01),
+      hori: () => {
+        if (mec && oleo && !f.v.hori.trim()) throw new Falta('f-hori', 'Na troca de óleo, informe o horímetro.')
+        return f.v.hori.trim() ? uma(f.num('hori', 'Horímetro', 0, 999999)) : null
+      },
+      oleos: () => { if (mec && oleo && !oleos.length) throw new Falta('f-oleos', 'Marque qual óleo foi trocado.') },
+      data: () => { if (!f.v.data || f.v.data > hoje()) throw new Falta('f-data', 'A data não pode ser no futuro.') },
+    }), id = crypto.randomUUID()
     confira([...(valor ? valorGasto(valor, tipo) : []), ...(comb ? valor ? diesel(valor, litros!, d.parametros.preco_diesel) : litros! > 1000 ? [`São ${nu(litros!)} litros de uma vez.`] : [] : []),
       ...(hori != null ? horimetro(hori, Number(d.maquinas.find(m => m.id === itens.find(i => i.id === qual)?.maquina_id)?.horimetro ?? 0), 500) : [])])
     const g: GastoObra = { id, obra_maquina_id: qual, motorista_id: s.motorista_id, tipo, data: f.v.data, valor, litros, horimetro: hori, descricao: f.v.descricao.trim().slice(0, 200) || null, comprovante: foto ? `${s.motorista_id}/${id}.jpg` : null, pago_por: quem, ...(mec && oleo ? { oleos } : {}) }
@@ -84,7 +95,7 @@ export function MinhasObras() {
     {agora.map(cartao)}
     {!xs.length && <p className="nota">Você ainda não está em nenhuma obra. Fale com o escritório.</p>}
     {agora.length > 0 && <section className="pilha"><h2>Lançar gasto</h2><div className="gastos obra">{TIPOS_OBRA.slice(0, 1).map(([t]) => <button key={t} onClick={() => setTipo(t)}><IconeMenu n={t} />{temDep ? 'Diesel na obra' : 'Diesel'}</button>)}{temDep && <button onClick={() => setDep(true)}><Icone n="deposito" />Abastecer no depósito</button>}{TIPOS_OBRA.slice(1).map(([t, n]) => <button key={t} onClick={() => setTipo(t)}><IconeMenu n={t} />{n}</button>)}</div></section>}
-    {depois.length > 0 && <section className="papel entra"><h2 style={{ marginBottom: 10 }}>Próximas obras</h2>{depois.map(({ i, o }) => <div className="fila cam" key={i.id}><Maq m={d.maquinas.find(m => m.id === i.maquina_id)} /><div className="meio"><h3>{o.nome}</h3><p className="suave p">Começa {dt(o.inicio)}, {o.local}</p></div><button className="bt" onClick={() => setDia(i)}>Começar</button></div>)}</section>}
+    {depois.length > 0 && <section className="papel entra apoio"><h2 style={{ marginBottom: 10 }}>Próximas obras</h2>{depois.map(({ i, o }) => <div className="fila cam" key={i.id}><Maq m={d.maquinas.find(m => m.id === i.maquina_id)} /><div className="meio"><h3>{o.nome}</h3><p className="suave p">Começa {dt(o.inicio)}, {o.local}</p></div><button className="bt" onClick={() => setDia(i)}>Começar</button></div>)}</section>}
     {dia && <Dia i={dia} h={diaAberto(d, dia.id)} fechar={() => setDia(null)} encerrou={setAssina} />}{dA && <Assinar h={dA} fechar={() => setAssina(null)} />}{tipo && <LancarObra tipo={tipo} itens={agora.map(x => x.i)} fechar={() => setTipo(null)} />}{dep && <AbastecerDeposito cams={[]} maqs={agora.flatMap(x => d.maquinas.filter(m => m.id === x.i.maquina_id))} fechar={() => setDep(false)} />}</>
 }
 

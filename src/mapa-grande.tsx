@@ -50,7 +50,7 @@ export default function MapaGrande({ titulo, rota, caminhao, viagem, fechar }: V
   useEffect(() => { if (!segue || estado === 'desligado') return; const t = setInterval(() => { if (!document.hidden) void ver.current() }, 15 * 6e4); return () => clearInterval(t) }, [segue, estado === 'desligado']) // eslint-disable-line
   useEffect(() => {
     const g = camada.current; if (!g) return; g.clearLayers()
-    for (const a of tr?.alertas ?? []) L.marker(a.ponto, { icon: L.divIcon({ className: 'pino ' + a.tipo, iconSize: [26, 26], html: '<b></b>' }), title: a.titulo, alt: a.titulo }).bindTooltip(a.titulo + (a.atraso ? `, ${a.atraso} min` : '')).addTo(g)
+    for (const a of tr?.alertas ?? []) L.marker(a.ponto, { icon: L.divIcon({ className: 'pino ' + a.tipo, iconSize: [44, 44], html: '<b></b>' }), title: a.titulo, alt: a.titulo }).bindTooltip(a.titulo + (a.atraso ? `, ${a.atraso} min` : '')).addTo(g)
   }, [tr])
 
   const lista_ = plano?.lista, alvo = plano?.melhor
@@ -60,7 +60,7 @@ export default function MapaGrande({ titulo, rota, caminhao, viagem, fechar }: V
     for (const p of lista_ ?? []) {
       const k = p.ponto.join(); if (vistos.has(k)) continue; vistos.add(k)
       const nome = document.createElement('span'); nome.textContent = p.nome + (p.preco ? `, R$ ${nu(p.preco, 2)}` : ', sem preço lançado')
-      L.marker(p.ponto, { icon: L.divIcon({ className: 'bomba' + (p.preco ? '' : ' sem') + (alvo && alvo.ponto.join() === k ? ' melhor' : ''), iconSize: p.preco ? [54, 28] : [14, 14], html: p.preco ? `<b>${nu(p.preco, 2)}</b>` : '<b></b>' }), title: nome.textContent, alt: nome.textContent, zIndexOffset: p.preco ? 500 : 0 }).bindTooltip(nome).addTo(g)
+      L.marker(p.ponto, { icon: L.divIcon({ className: 'bomba' + (p.preco ? '' : ' sem') + (alvo && alvo.ponto.join() === k ? ' melhor' : ''), iconSize: p.preco ? [54, 44] : [14, 14], html: p.preco ? `<b>${nu(p.preco, 2)}</b>` : '<b></b>' }), title: nome.textContent, alt: nome.textContent, zIndexOffset: p.preco ? 500 : 0 }).bindTooltip(nome).addTo(g)
     }
   }, [lista_, alvo])
   // Perto da hora de abastecer: vibra e notifica uma vez por posto, só enquanto o mapa acompanha a viagem
@@ -101,7 +101,7 @@ export default function MapaGrande({ titulo, rota, caminhao, viagem, fechar }: V
       {dica && <button type="button" className={'aviso-rota diesel ' + plano!.nivel} disabled={!alvo} onClick={() => { if (!alvo) return; preso.current = false; setSolto(true); mapa.current?.setView(alvo.ponto, 13) }}><Icone n="combustivel" /><span><b>{dica.titulo}</b><small>{dica.texto}{plano!.melhor?.preco && plano!.nivel !== 'critico' ? ` R$ ${nu(plano!.melhor.preco, 2)} por litro, coloque perto de ${nu(plano!.por)} litros.` : ''}</small></span></button>}
       {estado === 'ok' && (pior ? <><button type="button" className={'aviso-rota ' + pior.tipo} aria-expanded={lista} onClick={() => setLista(!lista)}><Icone n={ICONE[pior.tipo]} /><span><b>{pior.titulo}</b> {pior.km ? `a ${nu(pior.km)} km` : 'aqui perto'}{pior.atraso > 0 && `, +${pior.atraso} min`}</span>{tr!.alertas.length > 1 && <small>{lista ? 'Fechar' : `Ver ${tr!.alertas.length}`}</small>}</button>
         {lista && <div className="lista-alertas">{tr!.alertas.map((a, i) => <button type="button" key={i} onClick={() => { preso.current = false; setSolto(true); mapa.current?.setView(a.ponto, 13) }}><Icone n={ICONE[a.tipo]} /><span>{a.titulo}</span><span className="suave">{a.km ? `${nu(a.km)} km` : 'perto'}{a.atraso > 0 && `, +${a.atraso} min`}</span></button>)}</div>}</> : <p className="suave p">Nenhum acidente ou bloqueio informado no caminho.</p>)}
-      {estado === 'falhou' && <p className="suave p">Sem alertas de trânsito agora. <button type="button" className="bt txt" style={{ padding: 0, minHeight: 0 }} onClick={() => { setEstado('vendo'); void ver.current() }}>Tentar de novo</button></p>}
+      {estado === 'falhou' && <p className="suave p">Sem alertas de trânsito agora. <button type="button" className="bt txt na-linha" onClick={() => { setEstado('vendo'); void ver.current() }}>Tentar de novo</button></p>}
       {s.papel === 'motorista' && <button type="button" className={'bt g' + (segue ? '' : ' forte')} onClick={() => { preso.current = true; setSolto(false); setErro(''); setSegue(!segue) }}><Icone n="alvo" />{segue ? 'Parar de acompanhar' : 'Mostrar onde estou'}</button>}
       {!segue && <><div className="duas-fixas"><a className="bt" href={linkWaze(rumo)} target="_blank" rel="noreferrer">Abrir no Waze</a><a className="bt" href={linkGoogle(resto)} target="_blank" rel="noreferrer">Google Maps</a></div>
       <div className="linha" style={{ gap: 0, flexWrap: 'nowrap' }}><p className="suave p">Waze e Google Maps não sabem a altura nem o peso do caminhão. Siga as placas.</p><Info k="mapa_rota" /></div></>}
