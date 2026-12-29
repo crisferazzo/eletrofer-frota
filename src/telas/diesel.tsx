@@ -8,7 +8,7 @@ import { cidade } from '../dominio/dinheiro'
 import { decodifica, distKm, onde, type Ponto } from '../dominio/rota'
 import type { Caminhao, Dados, Posto, Viagem } from '../dominio/tipos'
 import { MapaGrande } from '../mapa'
-import { Campo, Icone, Janela, Num, dt, dtAno, escreve, nu, rs, rs2, useApp, useForm } from '../ui'
+import { Alterado, Campo, Icone, Janela, Num, dt, dtAno, escreve, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Tabela, useLargo } from '../web'
 import type { Item } from './oficina'
 
@@ -30,20 +30,19 @@ export function JanelaTanque({ cam, fechar }: { cam: Caminhao; fechar(): void })
     const km = Math.round(f.num('km', 'Km do painel', 1)), l = f.num('litros', 'Litros', 0, cap)
     await fazer(() => api.informarTanque(cam.id, km, l), 'Diesel atualizado')
   }}><p className="suave">Olhe o marcador do painel e toque no que mais se parece.</p>
-    <div className="niveis">{([['Reserva', .1], ['1/4', .25], ['1/2', .5], ['3/4', .75], ['Cheio', 1]] as const).map(([n, k]) => { const l = String(Math.round(cap * k)); return <button type="button" key={n} aria-pressed={f.v.litros === l} onClick={() => f.setV(v => ({ ...v, litros: l }))}><i><b style={{ height: k * 100 + '%' }} /></i>{n}</button> })}</div>
+    <div className="niveis">{([['Reserva', .1], ['1/4', .25], ['1/2', .5], ['3/4', .75], ['Cheio', 1]] as const).map(([n, k]) => { const l = String(Math.round(cap * k)); return <Alterado.Consumer key={n}>{alterou => <button type="button" aria-pressed={f.v.litros === l} onClick={() => { alterou(); f.setV(v => ({ ...v, litros: l })) }}><i><b style={{ height: k * 100 + '%' }} /></i>{n}</button>}</Alterado.Consumer> })}</div>
     <div className="duas"><Campo r="Litros" dica={`Cabem ${nu(cap)} no tanque.`}><Num {...f.liga('litros')} /></Campo><Campo r="Km do painel"><Num {...f.liga('km')} /></Campo></div></Janela>
 }
 
 /** Quanto diesel resta, até onde ele leva e onde abastecer. */
-export function CartaoDiesel({ v }: { v: Viagem }) {
+export function CartaoDiesel({ v, recolhe }: { v: Viagem; /** Quando o diesel dá para a viagem, mostra só o título. */ recolhe?: boolean }) {
   const { d, s } = useApp(), ir = useNavigate(), [ab, setAb] = useState<'tanque' | 'mapa' | 'lista' | null>(null), c = d.caminhoes.find(x => x.id === v.caminhao_id), r = d.rotas.find(x => x.viagem_id === v.id), p = useMemo(() => dieselDaViagem(d, v, hoje()), [d, v]), adm = s.papel === 'admin'
   const caixa = (t: string, x: ReactNode, b?: ReactNode) => <section className="papel pilha diesel" style={{ gap: 12 }}><div className="ti"><h2>{t}</h2><Info k="diesel" /></div><p className="suave">{x}</p>{b}{ab === 'tanque' && c && <JanelaTanque cam={c} fechar={() => setAb(null)} />}</section>
   if (p === 'tanque') return caixa('Onde abastecer', adm ? 'Informe quantos litros cabem no tanque deste caminhão, em Frota. Sem isso, não dá para calcular até onde o diesel leva.' : 'Falta informar quantos litros cabem no tanque deste caminhão. Peça ao administrador para completar o cadastro.')
   if (p === 'medida') return caixa('Quanto diesel tem agora?', adm ? 'Ainda não há abastecimento com tanque cheio lançado. O motorista informa o marcador na tela dele.' : 'Diga uma vez e o app passa a calcular sozinho, a cada abastecimento lançado.', adm ? null : <button type="button" className="bt forte" onClick={() => setAb('tanque')}><Icone n="combustivel" />Informar o diesel</button>)
   if (p === 'rota') return caixa('Onde abastecer', adm ? 'Escolha a rota da viagem em Editar para ver os postos do caminho.' : 'Escolha a rota da viagem. Com ela, o app mostra o posto mais barato do caminho.', adm ? null : <button type="button" className="bt forte" onClick={() => ir('/rota')}><Icone n="rota" />Escolher a rota</button>)
   const m = p.melhor, x = recado(p), t = p.tanque, pagos = p.lista.filter((y, i) => y.preco != null && p.lista.findIndex(z => z.id === y.id) === i)
-  return <section className={'papel pilha diesel ' + p.nivel} style={{ gap: 14 }}>
-    <div className="ti"><h2>{x.titulo}</h2><Info k="diesel" /></div>
+  const corpo = <>
     {m?.preco && p.nivel !== 'critico' ? <><div className="linha entre"><div><p className="suave p">{m.volta ? 'Na volta, a' : 'Daqui a'}</p><b className="num grande">{nu(Math.round(m.km))} km</b></div><div className="dir"><p className="suave p">Preço em {dt(m.em!)}</p><b className="num grande">{rs2(m.preco)}</b></div></div>
       <p>{p.encher ? `Encha o tanque: cabem perto de ${nu(p.por)} litros.` : <>Coloque só uns {nu(p.por)} litros. {p.depois!.nome}, {longe(p.depois!)}, está a {rs2(p.depois!.preco!)}.</>}{p.economia >= 10 && <> Economia de cerca de <b>{rs(p.economia)}</b> contra a média da frota.</>}</p></> : <p>{x.texto}</p>}
     <div><div className="tanque" role="img" aria-label={`${nu(Math.round(t.litros))} de ${nu(t.capacidade)} litros`}><i style={{ width: Math.max(2, t.litros / t.capacidade * 100) + '%' }} /><u style={{ left: '12%' }} /></div>
@@ -51,7 +50,9 @@ export function CartaoDiesel({ v }: { v: Viagem }) {
     <div className="acoes-l">{r && <button type="button" className={'bt' + (p.nivel === 'ok' ? '' : ' forte')} onClick={() => setAb('mapa')}><Icone n="rota" />Ver no mapa</button>}{pagos.length > 1 && <button type="button" className="bt" onClick={() => setAb('lista')}>Comparar {pagos.length} postos</button>}{!adm && <button type="button" className="bt txt" onClick={() => setAb('tanque')}>Corrigir o diesel</button>}</div>
     {ab === 'tanque' && c && <JanelaTanque cam={c} fechar={() => setAb(null)} />}
     {ab === 'lista' && createPortal(<Janela titulo="Postos do caminho" fechar={() => setAb(null)}><p className="suave p">Último preço por litro que a frota pagou em cada um, na ordem em que aparecem.</p><div>{pagos.map((y, i) => <div className="fila via" key={i}><div><h3>{y.nome}</h3><p className="p suave">{longe(y)}. Preço em {dt(y.em!)}{y.km > p.alcance && '. Longe demais para o diesel de agora'}</p></div><b className="num" style={{ fontSize: 20, color: y === m ? 'var(--bom)' : undefined }}>{rs2(y.preco!)}</b></div>)}</div></Janela>, document.body)}
-    {ab === 'mapa' && r && <MapaGrande titulo={`${cidade(v.origem)} a ${cidade(v.destino)}`} rota={r} caminhao={v.caminhao_id} viagem={v.id} fechar={() => setAb(null)} />}</section>
+    {ab === 'mapa' && r && <MapaGrande titulo={`${cidade(v.origem)} a ${cidade(v.destino)}`} rota={r} caminhao={v.caminhao_id} viagem={v.id} fechar={() => setAb(null)} />}</>
+  if (recolhe && p.nivel === 'ok') return <details className="papel recolhe diesel ok"><summary>{x.titulo}</summary><div className="pilha" style={{ gap: 14 }}>{corpo}</div></details>
+  return <section className={'papel pilha diesel ' + p.nivel} style={{ gap: 14 }}><div className="ti"><h2>{x.titulo}</h2><Info k="diesel" /></div>{corpo}</section>
 }
 
 /** Posto já conhecido neste lugar: primeiro os da frota, depois os do mapa da rota. */

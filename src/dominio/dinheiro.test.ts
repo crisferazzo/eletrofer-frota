@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { base, cam, cli, fre, lan, via } from '../../tests/dados'
 import { maisDias } from './analise'
-import { aConferir, aReceber, atrasoMedio, estranhos, porCliente, precosPorRota, previsao, revisao, vencimentos } from './dinheiro'
+import { aConferir, aReceber, atrasoMedio, estranhos, porCliente, precosPorRota, previsao, revisao, vencimentos, viagensParaGasto } from './dinheiro'
 import { CARGAS_ANTT, pisoAntt } from './piso'
 import type { Lancamento } from './tipos'
 
@@ -69,4 +69,12 @@ it('piso da ANTT: distância x CCD + CC, com a regra de eixos da resolução', (
   expect(pisoAntt(100, 2, 'geral')).toMatchObject({ valor: 859.22, eixos: 2 }); expect(pisoAntt(100, 8, 'geral')!.eixos).toBe(7); expect(pisoAntt(100, 11, 'geral')!.eixos).toBe(9)
   expect(pisoAntt(100, 2, 'conteiner')!.eixos).toBe(3); expect(pisoAntt(100, 7, 'pressurizada')!.eixos).toBe(6); expect(pisoAntt(0, 5, 'geral')).toBeNull()
   for (const [, a, b] of Object.values(CARGAS_ANTT)) { expect(a).toHaveLength(7); expect(b).toHaveLength(7); expect(a.map(x => x == null)).toEqual(b.map(x => x == null)) }
+})
+it('gasto depois de concluir ainda acha a viagem, se o acerto não foi fechado', () => {
+  const v = { id: 'x', status: 'concluida', motorista_id: 'm', caminhao_id: 'c', data_saida: '2026-12-01', data_chegada: '2026-12-05' }
+  const d = { viagens: [v], acertos: [] } as any
+  for (const dia of ['2026-12-05', '2026-12-08']) expect(viagensParaGasto(d, 'm', 'c', dia)).toHaveLength(1)
+  for (const dia of ['2026-11-30', '2026-12-09']) expect(viagensParaGasto(d, 'm', 'c', dia)).toHaveLength(0)
+  expect(viagensParaGasto(d, 'outro', 'c', '2026-12-05')).toHaveLength(0)
+  expect(viagensParaGasto({ ...d, acertos: [{ viagem_id: 'x' }] }, 'm', 'c', '2026-12-05')).toHaveLength(0)
 })

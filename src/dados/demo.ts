@@ -325,6 +325,8 @@ export const api: Api = {
     await muda(() => { Object.assign(v, { status: 'concluida', km_final: km, data_chegada: hoje() }); const c = dados.caminhoes.find(x => x.id === v.caminhao_id)!; c.km_atual = Math.max(c.km_atual, km) })
   },
   async sincronizar() { return 0 },
+  async reenviar() {},
+  async descartar() {},
   excluirLancamento: id => muda(() => { dados.lancamentos = dados.lancamentos.filter(l => l.id !== id); dados.oficina = dados.oficina.filter(l => l.id !== id) }),
   async estadoAvisos() { return push },
   async ligarAvisos() { push = 'ligado' },

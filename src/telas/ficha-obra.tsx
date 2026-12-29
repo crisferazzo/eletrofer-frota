@@ -7,7 +7,7 @@ import type { Assinatura, Dados, HorasMaquina } from '../dominio/tipos'
 import { reduzir } from '../foto'
 import { entregar, pdf, type Linha } from '../pdf'
 import { VerFoto } from './obras'
-import { Icone, Janela, dt, dtAno, nu, useApp } from '../ui'
+import { ErroDe, Falta, Icone, Janela, dt, dtAno, nu, useApp } from '../ui'
 
 export const Traco = ({ t }: { t: string }) => <svg className="traco" viewBox="0 0 600 220" role="img" aria-label="Assinatura"><path d={t} /></svg>
 /** Celular em pé: o conteúdo deita, com a linha no comprimento do aparelho. Já deitado, fica como está. */
@@ -47,10 +47,10 @@ export function Assinar({ h, fechar }: { h: HorasMaquina; fechar(): void }) {
   // Uma assinatura cobre todos os dias deste operador na obra que ainda estão sem ela
   const [dias] = useState(() => semAssinatura(d, i?.obra_id ?? '').filter(x => x.motorista_id === h.motorista_id).sort((a, b) => a.data.localeCompare(b.data) || a.inicial - b.inicial)), soma = dias.reduce((s, x) => s + trabalhadas(x), 0)
   useEffect(() => () => { if (u) URL.revokeObjectURL(u) }, [u])
-  return <Janela titulo="Assinatura do cliente" acao="Confirmar assinatura" fechar={fechar} enviar={async () => {
+  return <Janela titulo="Assinatura do cliente" acao="Confirmar assinatura" fechar={fechar} alterado={t + (foto ? `${foto.name}${foto.lastModified}` : '')} enviar={async () => {
     if (!c) throw new Error('Esta obra está sem cliente. Peça ao escritório para completar o cadastro.')
-    if (!t) throw new Error('Falta a assinatura.')
-    if (!foto) throw new Error('Falta a selfie de quem assinou.')
+    if (!t) throw new Falta('f-traco', 'Falta a assinatura.')
+    if (!foto) throw new Falta('f-selfie', 'Falta a selfie de quem assinou.')
     const b = await reduzir(foto), selfie = `${h.motorista_id}/selfie-${crypto.randomUUID()}.jpg`, assinado_em = new Date().toISOString()
     await fazer(() => api.assinarDias(dias.map(x => ({ dia_id: x.id, nome: c.nome, documento: c.documento ?? null, traco: t, inicial: x.inicial, final: x.final!, selfie, termo: 1, assinado_em })), b), dias.length > 1 ? 'Fichas assinadas' : 'Ficha assinada')
   }}>
@@ -58,11 +58,11 @@ export function Assinar({ h, fechar }: { h: HorasMaquina; fechar(): void }) {
     <div><p className="suave p">{nomeMaquina(m?.tipo)}{m?.modelo && `, ${m.modelo}`}</p><b className="num" style={{ fontSize: 28 }}>{horas(soma)}</b>{dias.length > 1 && <span className="suave">, em {dias.length} dias</span>}
       <table><tbody>{dias.map(x => <tr key={x.id}><td>{dtAno(x.data)}<br /><span className="suave p">Horímetro {nu(x.inicial, 1)} a {nu(x.final!, 1)}{x.parada_horas > 0 && `. Parada ${horas(x.parada_horas)}, ${nomeMotivo(x.parada_motivo).toLowerCase()}`}</span></td><td className="dir num">{horas(trabalhadas(x))}</td></tr>)}</tbody></table></div>
     <div><h3>Termo de responsabilidade</h3><p className="suave">{TERMO[1]}</p></div>
-    <button type="button" className={'quadro-assina' + (t ? ' feita' : '')} onClick={() => setTela(true)}>{t ? <><Traco t={t} /><span>Assinar de novo</span></> : <span>Toque para assinar</span>}</button>
+    <button type="button" id="f-traco" className={'quadro-assina' + (t ? ' feita' : '')} onClick={() => setTela(true)}>{t ? <><Traco t={t} /><span>Assinar de novo</span></> : <span>Toque para assinar</span>}</button><ErroDe campo="f-traco" />
     {tela && <TelaAssinatura fechar={() => setTela(false)} pronto={x => { setT(x); setTela(false) }} />}
     {/* capture abre direto a câmera da frente; no computador, onde só dá para escolher arquivo, vale a hora da foto */}
-    <div className="pilha" style={{ gap: 8 }}><label className="foto selfie">{u ? <img src={u} alt="Selfie de quem assinou" /> : <Icone n="camera" />}<span>{foto ? 'Selfie tirada. Tirar outra' : 'Tirar selfie de quem assinou'}</span><input type="file" accept="image/*" capture="user" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (!x) return; const velha = Date.now() - x.lastModified > 10 * 60000; setVelhaFoto(velha); setFoto(velha ? null : x) }} /></label>
-      {velhaFoto && <p className="erro" role="alert">Essa foto é antiga. Tire a selfie agora, com a câmera.</p>}<p className="suave p">A foto comprova que o cliente estava presente ao assinar. Só o escritório e o operador deste dia podem ver.</p></div>
+    <div className="pilha" style={{ gap: 8 }}><label className="foto selfie">{u ? <img src={u} alt="Selfie de quem assinou" /> : <Icone n="camera" />}<span>{foto ? 'Selfie tirada. Tirar outra' : 'Tirar selfie de quem assinou'}</span><input id="f-selfie" type="file" accept="image/*" capture="user" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (!x) return; const velha = Date.now() - x.lastModified > 10 * 60000; setVelhaFoto(velha); setFoto(velha ? null : x) }} /></label>
+      <ErroDe campo="f-selfie" />{velhaFoto && <p className="erro" role="alert">Essa foto é antiga. Tire a selfie agora, com a câmera.</p>}<p className="suave p">A foto comprova que o cliente estava presente ao assinar. Só o escritório e o operador deste dia podem ver.</p></div>
   </Janela>
 }
 

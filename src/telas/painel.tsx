@@ -72,7 +72,7 @@ const Blocos = ({ m, abre }: { m: M; abre: Abre }) => {
   return <section className="blocos">{b.map(([k, i, n, v]) => <button key={k} className="toque" onClick={() => abre({ tema: k })}><Icone n={i} /><span>{n}</span><b className="num">{v}</b></button>)}</section>
 }
 const Topo = ({ m, abre }: { m: M; abre: Abre }) => { const v = m.t.lucro - m.a0.lucro
-  return <div className="topo"><p className="num grande" style={{ color: cor(m.t.lucro) }}><Valor n={m.t.lucro} /></p>{m.a0.n > 0 && <button className={'selo toque ' + (v < 0 ? 'prejuizo' : 'compensou')} onClick={() => abre({ tema: 'porque' })}>{sinal(v)}<Icone n={v < 0 ? 'ruim' : 'sobe'} /></button>}<button className={'selo toque ' + (m.t.prejuizos ? 'neutro' : 'compensou')} disabled={!m.t.prejuizos} onClick={() => abre({ tema: 'perdas' })}>{m.t.prejuizos ? `${m.t.prejuizos} de ${m.t.n} fretes não se pagaram` : `Os ${m.t.n} fretes se pagaram`}</button></div> }
+  return <div className="topo"><p className="num grande" style={{ color: cor(m.t.lucro) }}><Valor n={m.t.lucro} /></p>{m.a0.n > 0 && <button className={'selo toque ' + (v < 0 ? 'prejuizo' : 'compensou')} onClick={() => abre({ tema: 'porque' })}>{rs(Math.abs(v))} a {v < 0 ? 'menos' : 'mais'} que antes<Icone n={v < 0 ? 'ruim' : 'sobe'} /></button>}<button className={'selo toque ' + (m.t.prejuizos ? 'neutro' : 'compensou')} disabled={!m.t.prejuizos} onClick={() => abre({ tema: 'perdas' })}>{m.t.prejuizos ? `${m.t.prejuizos} de ${m.t.n} fretes não se pagaram` : `Os ${m.t.n} fretes se pagaram`}</button></div> }
 
 /* 1. Saldo: quem deu e quem tirou, a partir do zero */
 function Saldo({ m, abre }: { m: M; abre: Abre }) {
@@ -174,7 +174,8 @@ export function Painel() {
   const m = useMemo(() => montar(d, dias), [d, dias]), al = useMemo(() => alertas(d), [d])
   const meus = d.acessos.find(a => a.email === s.email.toLowerCase())?.paineis ?? PAINEIS_PADRAO
   const paineis = PAINEIS.filter(([k]) => meus.includes(k)).map(([k]) => { const Tela = TELA[k]; return <Tela key={k} m={m} abre={setX} /> }), escolher = pronta && <button className="bt" onClick={() => ir('/ajustes')}><Icone n="ajustes" />Escolher painéis</button>
-  const atencao = al.length > 0 && <section className="papel"><h2>Precisa de atenção</h2>{al.slice(0, tudo || al.length <= 6 ? undefined : 5).map(a => <button className="fila aten" key={a.k} onClick={() => ir(a.p)}><Icone n={a.i} /><div><h3>{a.t}</h3><p className="p suave">{a.s}</p></div></button>)}{!tudo && al.length > 6 && <button className="bt" style={{ marginTop: 10 }} onClick={() => setTudo(true)}>Ver mais {al.length - 5}</button>}</section>
+  const poucos = largo ? 5 : 3, corta = !tudo && al.length > poucos + 1
+  const atencao = al.length > 0 && <section className="papel"><h2>Precisa de atenção</h2>{al.slice(0, corta ? poucos : undefined).map(a => <button className="fila aten" key={a.k} onClick={() => ir(a.p)}><Icone n={a.i} /><div><h3>{a.t}</h3><p className="p suave">{a.s}</p></div></button>)}{corta && <button className="bt" style={{ marginTop: 10 }} onClick={() => setTudo(true)}>Ver mais {al.length - poucos}</button>}</section>
   const periodo = pronta && <Seg<number> rotulo="Período" v={dias} muda={setDias} itens={[[30, '30 dias'], [60, '60 dias'], [90, '90 dias']]} />, folha = x && <Folha key={JSON.stringify('via' in x ? x.via.viagem.id : x)} m={m} x={x} abre={setX} fechar={() => setX(null)} />
   const vazio = <section className="papel pilha"><p>Nenhuma viagem com frete foi concluída neste período.</p><div><button className="bt forte" onClick={() => ir('/viagens')}>Ir para viagens</button></div></section>
   const obras = pronta && <PainelObras key="obras" dias={dias} fretes={m.t.lucro} />
@@ -187,9 +188,10 @@ export function Painel() {
   return <>
     <div className="linha entre"><div className="ti"><h1>{pronta ? 'Resultado' : 'Vamos começar'}</h1>{pronta && <Info k="resultado" />}</div>{periodo}</div>
     {pronta && <button className="busca-ia" onClick={() => setPergunta(true)}><Icone n="lupa" />Pergunte: quem está me devendo?</button>}
-    {!pronta ? <Primeiros d={d} /> : !m.as.length ? vazio
-      : <><Topo m={m} abre={setX} /><div className="paineis" key={dias}>{paineis}</div><Blocos m={m} abre={setX} /></>}
-    {obras}{atencao}
+    {!pronta ? <Primeiros d={d} /> : !m.as.length ? vazio : <Topo m={m} abre={setX} />}
+    {atencao}
+    {pronta && m.as.length > 0 && <><div className="paineis" key={dias}>{paineis}</div><Blocos m={m} abre={setX} /></>}
+    {obras}
     {escolher}{pergunta && <Perguntar fechar={() => setPergunta(false)} />}
     {folha}</>
 }
