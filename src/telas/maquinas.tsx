@@ -14,7 +14,7 @@ const reservaDe = (d: Dados, id: string) => Number(d.maquinaCustos.find(v => v.m
 
 export function FormMaquina({ m, fechar }: { m?: Maquina; fechar(): void }) {
   const { d, s, api, fazer } = useApp(), adm = s.papel === 'admin', [ativo, setAtivo] = useState(m?.ativo ?? true)
-  const f = useForm({ tipo: m?.tipo ?? 'retroescavadeira', modelo: m?.modelo ?? '', ident: m?.identificacao ?? '', ano: escreve(m?.ano), horimetro: escreve(m?.horimetro ?? 0), consumo: escreve(m?.consumo_lh), valor: escreve(m ? valorDe(d, m.id) : null), reserva: escreve((m && reservaDe(d, m.id)) || null) })
+  const f = useForm({ tipo: m?.tipo ?? 'retroescavadeira', modelo: m?.modelo ?? '', ident: m?.identificacao ?? '', ano: escreve(m?.ano), horimetro: escreve(m?.horimetro), consumo: escreve(m?.consumo_lh), valor: escreve(m ? valorDe(d, m.id) : null), reserva: escreve((m && reservaDe(d, m.id)) || null) })
   return <Janela titulo={m ? `Editar ${m.modelo}` : 'Nova máquina'} fechar={fechar} enviar={async () => {
     const id = m?.id ?? crypto.randomUUID()
     const n: Maquina = { id, tipo: f.v.tipo, modelo: f.txt('modelo', 'Marca e modelo').slice(0, 80), identificacao: f.v.ident.trim().slice(0, 40) || null, ano: f.v.ano.trim() ? Math.round(f.num('ano', 'Ano', 1950, 2100)) : null, horimetro: Math.round(f.num('horimetro', 'Horímetro atual', 0, 999999) * 10) / 10, consumo_lh: f.v.consumo.trim() ? f.num('consumo', 'Consumo', .1, 900) : null, ativo, rascunho: false }

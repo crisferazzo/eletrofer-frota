@@ -7,7 +7,7 @@ import { hoje } from '../dados/api'
 import { GRUPOS, analisarViagem, fretesDe, type Resultado } from '../dominio/custos'
 import type { Dados, Lancamento, OpcaoRota, Viagem } from '../dominio/tipos'
 import { RotaCartao } from '../mapa'
-import { BarraCusto, Campo, Icone, Janela, Legenda, Num, Seg, Selo, dt, escreve, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
+import { BarraCusto, Campo, Icone, Janela, Legenda, Num, Recolhido, Seg, Selo, dt, escreve, ler, nu, pct, rs, rs2, useApp, useForm } from '../ui'
 import { Veiculo } from '../veiculo'
 import { Tabela, useLargo } from '../web'
 import { Cidade } from '../cidade'
@@ -29,14 +29,15 @@ export const camDe = (d: Dados, id: string) => d.caminhoes.find(c => c.id === id
 export const TabelaCusto = ({ r }: { r: Resultado }) => <table><tbody>{GRUPOS.map(([k, n]) => <tr key={k}><td><span className="linha" style={{ gap: 9, flexWrap: 'nowrap' }}><i className="cor" style={{ background: `var(--${k})` }} />{n}</span></td><td className="dir suave">{r.total ? pct(r.grupos[k] / r.total) : ''}</td><td className="dir num">{rs(r.grupos[k])}</td></tr>)}<tr className="total"><td>Custo total</td><td className="dir suave">{rs2(r.custoKm)}/km</td><td className="dir num">{rs(r.total)}</td></tr></tbody></table>
 
 function Detalhe({ v, fechar, editar, repetir }: { v: Viagem; fechar(): void; editar(): void; repetir(): void }) {
-  const { d } = useApp(), a = analisarViagem(v, d), c = camDe(d, v.caminhao_id), ls = d.lancamentos.filter(l => l.viagem_id === v.id)
+  const { d } = useApp(), largo = useLargo(), a = analisarViagem(v, d), c = camDe(d, v.caminhao_id), ls = d.lancamentos.filter(l => l.viagem_id === v.id)
   const [gasto, setGasto] = useState<Lancamento | null>(null), rota = d.rotas.find(r => r.viagem_id === v.id)
   return <><Janela titulo={`Viagem ${v.numero}: ${v.destino}`} fechar={fechar}>
     <div className="linha"><Veiculo c={c} /><div style={{ flex: '1 1 160px' }}><p>{nomeDe(d, v.motorista_id)}</p><p className="suave p">{v.origem}, {dt(v.data_saida)}{v.data_chegada ? ` a ${dt(v.data_chegada)}` : ''}, {nu(a.km)} km no total</p></div><Selo v={a.veredito} previsto={v.status !== 'concluida'} /></div>
-    <div className="acoes-l"><button type="button" className="bt" onClick={repetir}><Icone n="repetir" />Repetir viagem</button><button type="button" className="bt" onClick={editar}>Editar</button></div>
-    {rota && <RotaCartao rota={rota} viagem={v.id} titulo={`${v.origem.split(',')[0]} a ${v.destino.split(',')[0]}`} caminhao={v.caminhao_id} h={170} />}{rota && v.status === 'em_andamento' && <CartaoDiesel v={v} />}
-    <BarraCusto grupos={a.grupos} frete={a.frete} toque /><Legenda />
+    {/* O que decide vem primeiro; o mapa fica recolhido no celular */}
     {a.frete != null && <div className="linha entre"><div><p className="suave p">Frete</p><b className="num" style={{ fontSize: 24 }}>{rs(a.frete)}</b></div><div><p className="suave p">{a.lucro < 0 ? 'Prejuízo' : 'Lucro'}</p><b className="num" style={{ fontSize: 24, color: a.lucro < 0 ? 'var(--ruim)' : 'var(--bom)' }}>{rs(Math.abs(a.lucro))}</b></div><div><p className="suave p">Frete mínimo <Info k="frete_minimo" /></p><b className="num" style={{ fontSize: 24 }}>{rs(a.freteMinimo)}</b></div><div><p className="suave p">Para {nu(d.parametros.margem_alvo_pct)}% de margem</p><b className="num" style={{ fontSize: 24 }}>{rs(a.freteAlvo)}</b></div></div>}
+    <BarraCusto grupos={a.grupos} frete={a.frete} toque /><Legenda />
+    <div className="acoes-l"><button type="button" className="bt" onClick={repetir}><Icone n="repetir" />Repetir viagem</button><button type="button" className="bt" onClick={editar}>Editar</button></div>
+    {rota && v.status === 'em_andamento' && <CartaoDiesel v={v} />}{rota && <Recolhido titulo="Mapa da rota" aberto={largo}><RotaCartao rota={rota} viagem={v.id} titulo={`${v.origem.split(',')[0]} a ${v.destino.split(',')[0]}`} caminhao={v.caminhao_id} h={170} /></Recolhido>}
     <Ficha v={v} />
     <T h={3} k="custo" t="Custo da viagem" /><TabelaCusto r={a} />
     {a.pedagioEstimado && <p className="nota">{v.status === 'concluida' ? 'O motorista não lançou pedágio. A conta usa o valor previsto.' : 'Pedágio ainda pelo valor previsto.'}</p>}
@@ -132,7 +133,7 @@ export function Viagens() {
         { t: 'Lucro', dir: true, o: x => x.a.frete == null ? null : x.a.lucro, v: x => x.a.frete == null ? '–' : <b style={{ color: x.a.lucro < 0 ? 'var(--ruim)' : undefined }}>{rs(x.a.lucro)}<small>{pct(x.a.lucro / x.a.frete)}</small></b> }, { t: 'Avaliação', o: x => x.a.frete ? x.a.lucro / x.a.frete : null, v: x => <Selo v={x.a.veredito} previsto={x.v.status !== 'concluida'} /> }]} /></section>{janelas}</>
   return <><AbasServicos /><div className="linha entre"><h1>Fretes</h1><NovoServico /></div><Rascunhos tipo="frete" abrir={r => setEd({ r })} />
     <div className="linha"><div style={{ flex: '1 1 330px' }}>{seg}</div>{busca}</div>
-    <section className="papel entra" key={st}><Legenda />{vs.slice(0, n).map((v, i) => { const a = analisarViagem(v, d); return <button className="fila cam" key={v.id} style={i ? {} : { marginTop: 14 }} onClick={() => setAb(v)}><Veiculo c={camDe(d, v.caminhao_id)} /><div className="meio"><h3>{v.destino}</h3><p className="suave p" style={{ marginBottom: 4 }}>{dt(v.data_saida)}, {nomeDe(d, v.motorista_id)}{v.status !== 'concluida' ? `. ${SIT[v.status]}` : ''}</p><BarraCusto grupos={a.grupos} frete={a.frete} /></div><div className="dir"><Selo v={a.veredito} previsto={v.status !== 'concluida'} />{a.frete != null && <p className="num" style={{ fontSize: 19, fontWeight: 700, marginTop: 5 }}>{rs(a.lucro)}</p>}</div></button> })}{!vs.length && <p className="suave" style={{ marginTop: 14 }}>Nenhuma viagem encontrada.</p>}{vs.length > n && <button className="bt" onClick={() => setN(n + 40)}>Mostrar mais</button>}</section>
+    <section className="papel entra" key={st}><Legenda />{vs.slice(0, n).map((v, i) => { const a = analisarViagem(v, d); return <button className="fila cam" key={v.id} style={i ? {} : { marginTop: 14 }} onClick={() => setAb(v)}><Veiculo c={camDe(d, v.caminhao_id)} /><div className="meio"><h3>{v.destino}</h3><p className="suave p" style={{ marginBottom: 4 }}>{dt(v.data_saida)}, {nomeDe(d, v.motorista_id)}{v.status !== 'concluida' ? `. ${SIT[v.status]}` : ''}</p><BarraCusto grupos={a.grupos} frete={a.frete} /></div><div className="dir"><Selo v={a.veredito} previsto={v.status !== 'concluida'} />{a.frete != null && <p className="num" style={{ fontSize: 19, fontWeight: 700, marginTop: 5, color: a.lucro < 0 ? 'var(--ruim)' : undefined }}>{rs(Math.abs(a.lucro))}<small className="suave" style={{ display: 'block', fontSize: 12, fontWeight: 400 }}>{a.lucro < 0 ? 'prejuízo' : 'lucro'}</small></p>}</div></button> })}{!vs.length && <p className="suave" style={{ marginTop: 14 }}>Nenhuma viagem encontrada.</p>}{vs.length > n && <button className="bt" onClick={() => setN(n + 40)}>Mostrar mais</button>}</section>
     {janelas}</>
 }
 

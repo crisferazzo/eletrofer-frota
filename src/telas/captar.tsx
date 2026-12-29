@@ -8,6 +8,7 @@ import { CARGAS_ANTT, PISO_ATO, PISO_DESDE, PISO_LINK, pisoAntt, type CargaAntt 
 import { pedagioDaIda } from '../dominio/proposta'
 import type { Cliente } from '../dominio/tipos'
 import { zap } from '../pdf'
+import { Contato } from '../contato'
 import { Campo, Icone, Janela, Num, Seg, dt, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Cidade } from '../cidade'
 import { Veiculo } from '../veiculo'
@@ -61,6 +62,6 @@ export function ClientesAtende() {
   const busca = <input type="search" aria-label="Buscar cliente" placeholder="Buscar cliente" value={q} onChange={e => setQ(e.target.value)} />
   return <><div className="linha entre"><h1>Clientes</h1><button className="bt forte" onClick={() => setEd('novo')}><Icone n="mais" />Novo</button></div>
     {largo ? <section className="quadro"><div className="filtros">{busca}</div><Tabela key={q} nome="Clientes" xs={xs} id={x => x.c.id} abrir={x => setEd(x.c)} vazio="Nenhum cliente encontrado." cols={[{ t: 'Cliente', o: x => x.c.nome, v: x => <><b>{x.c.nome}</b>{!x.c.ativo && <small>Fora da lista</small>}</> }, { t: 'WhatsApp', v: x => <span className="nq">{x.c.telefone ?? '–'}</span> }, { t: 'Fretes', dir: true, o: x => x.n, v: x => x.n }, { t: 'Último frete', o: x => x.ult, v: x => x.ult ? <span className="nq">{dt(x.ult)}</span> : '–' }]} /></section>
-      : <>{busca}<section className="papel entra">{xs.map(({ c, n, ult }) => <button className="fila via" key={c.id} onClick={() => setEd(c)}><div><h3>{c.nome}{!c.ativo && ' (fora da lista)'}</h3><p className="suave p">{n ? `${n} ${n === 1 ? 'frete' : 'fretes'}, último em ${dt(ult!)}` : 'Nenhum frete ainda'}</p></div></button>)}{!xs.length && <p className="suave">Nenhum cliente encontrado.</p>}</section></>}
+      : <>{busca}<section className="papel entra">{xs.map(({ c, n, ult }) => <div className="pessoa" key={c.id}><button className="fila via" onClick={() => setEd(c)}><div><h3>{c.nome}{!c.ativo && ' (fora da lista)'}</h3><p className="suave p">{n ? `${n} ${n === 1 ? 'frete' : 'fretes'}, último em ${dt(ult!)}` : 'Nenhum frete ainda'}</p></div></button><Contato nome={c.nome} telefone={c.telefone} /></div>)}{!xs.length && <p className="suave">Nenhum cliente encontrado.</p>}</section></>}
     {ed && <FormCliente c={ed === 'novo' ? undefined : ed} fechar={() => setEd(null)} />}</>
 }

@@ -4,6 +4,7 @@ import { Info } from '../ajuda'
 import { hoje } from '../dados/api'
 import { MOTIVOS, aberta, contaObra, diaAberto, horas, itensDe, nomeMotivo, ocupados, trabalhadas, impedeConcluir, semAssinatura } from '../dominio/obras'
 import { nomeTipo } from '../dominio/gastos'
+import { proposta } from '../dominio/medicao'
 import { nomeMaquina } from '../dominio/maquinas'
 import { nomesOleo } from '../dominio/oleo'
 import type { Dados, GastoObra, HorasMaquina, Obra, ObraItem, Rascunho } from '../dominio/tipos'
@@ -106,11 +107,13 @@ const Fato = ({ n, v, i, forte }: { n: string; v: string; i?: 'cobrar_obra' | 'p
 
 function Detalhe({ o, fechar, editar }: { o: Obra; fechar(): void; editar(): void }) {
   const { d, s } = useApp(), adm = s.papel === 'admin', c = contaObra(d, o.id), itens = c.itens.map(x => x.i), ids = new Set(itens.map(i => i.id)), [dia, setDia] = useState<HorasMaquina | 'novo' | null>(null), [n, setN] = useState(10), [assina, setAssina] = useState<HorasMaquina | null>(null), falta = o.status === 'em_andamento' ? semAssinatura(d, o.id).length : 0
+  const aMedir = adm && (o.status === 'em_andamento' || o.status === 'concluida') ? proposta(d, o.id, '9999-12-31', true).valor : 0
   const hs = d.obraHoras.filter(h => ids.has(h.obra_maquina_id)).sort((a, b) => b.data.localeCompare(a.data) || b.inicial - a.inicial), gs = d.obraGastos.filter(g => ids.has(g.obra_maquina_id)).sort((a, b) => b.data.localeCompare(a.data)), item = (id: string) => itens.find(i => i.id === id)!
   return <><Janela titulo={o.nome} fechar={fechar}>
     <div className="linha entre"><p className="suave">{[clienteDe(d, o), o.local].filter(Boolean).join(', ')}</p><span className={'sit ' + o.status}>{SITO[o.status]}</span></div>
     <p className="suave p">Obra {o.numero}. {o.status === 'planejada' ? 'Começa' : 'Começou'} {dtAno(o.inicio)}{o.encerrada_em ? `, terminou ${dtAno(o.encerrada_em)}` : o.fim_previsto ? `, término previsto ${dtAno(o.fim_previsto)}` : ''}.</p>
     {<div className="acoes-l"><button type="button" className="bt" onClick={editar}>Editar</button>{o.status !== 'cancelada' && <button type="button" className="bt" onClick={() => setDia('novo')}><Icone n="mais" />Incluir dia</button>}</div>}
+    {aMedir >= .01 && <button type="button" className="bt forte" onClick={e => e.currentTarget.closest('dialog')?.querySelector('.medicoes')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Icone n="dinheiro" />Falta medir {rs(aMedir)}</button>}
     <div className="fatos"><Fato forte n={o.status === 'concluida' ? 'Total a cobrar' : c.trabalhadas ? 'A cobrar até agora' : 'Valor mínimo'} i="cobrar_obra" v={rs(c.valor)} /><Fato n="Trabalhadas" v={horas(c.trabalhadas)} /><Fato n="Paradas" i="parada" v={horas(c.paradas)} />{adm && <Fato n="Gastos lançados" v={rs(c.gastos)} />}</div>
     <section><h3>Máquinas</h3>{c.itens.map(({ i, c: k }) => { const m = maqDe(d, i.maquina_id), p = d.motoristas.find(x => x.id === i.motorista_id), v = i.valores, ab = diaAberto(d, i.id)
       return <div className="estrada" key={i.id}><div className="fila cam"><Maq m={m} /><div className="meio"><h3>{nomeMaquina(m?.tipo)}</h3><p className="suave p">{p?.nome}</p><p className="suave p">{[v && `${rs2(v.valor_hora)} por hora`, !!v?.minimo_horas && `mínimo de ${horas(v.minimo_horas)}`, !!v?.transporte && `transporte ${rs(v.transporte)}`, v?.diesel_cliente && 'diesel do cliente', v?.cobra_espera && 'espera cobrada'].filter(Boolean).join(', ')}</p></div><div className="dir"><b className="num">{horas(k.trabalhadas)}</b>{ab ? <p className="p" style={{ color: 'var(--bom)' }}>Trabalhando</p> : k.faltam > 0 && k.trabalhadas > 0 && <p className="suave p">Faltam {horas(k.faltam)} do mínimo</p>}</div></div>
