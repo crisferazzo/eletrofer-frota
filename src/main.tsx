@@ -120,7 +120,7 @@ function Raiz({ real }: { real: Api }) {
   }
   if (!pronto) return <Espera />
   if (demo) return <App key="demo" api={demo} modo={{ ligado: true, muda: v => { if (!v) desliga('Dados reais de volta') } }} sairDaqui={() => void sairDaqui()} />
-  return <App key="real" api={real} recado={recado} modo={{ ligado: false, muda: v => { if (v) { location.hash = '#/'; void real.sessao().then(s => s && s !== 'sem_acesso' ? liga(s.papel, true) : undefined).catch(() => setRecado({ m: 'Não deu para abrir a demonstração. Tente de novo', tom: 'erro' })) } } }} />
+  return <App key="real" api={real} recado={recado} modo={{ ligado: false, muda: v => { if (v) { location.hash = '#/'; void real.sessao().then(s => s && s !== 'sem_acesso' ? liga(s.papel, true) : undefined).catch(e => { console.error('demonstração', e); setRecado({ m: 'Não deu para abrir a demonstração. Recarregue a página e tente de novo', tom: 'erro' }) }) } } }} />
 }
 
 escutaToques()

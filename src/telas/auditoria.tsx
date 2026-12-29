@@ -3,6 +3,7 @@ import { T } from '../ajuda'
 import { TABELAS, conferir, doQue, mudancas, nomeCampo, valorCampo, type Laudo } from '../dominio/auditoria'
 import { PAPEIS, type FiltroAuditoria, type Papel, type Registro } from '../dominio/tipos'
 import { Campo, Icone, nu, useApp } from '../ui'
+import { VoltaMais } from './mais'
 
 const hora = (s: string) => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const FEZ = { incluiu: 'incluiu', alterou: 'alterou', apagou: 'apagou', entrou: 'entrou no app' }
@@ -16,7 +17,7 @@ export function Auditoria() {
   const segue = async () => { setIndo(true); setErro(''); try { const l = await api.auditoria({ ...f, antes: xs!.at(-1)!.id }); setXs([...xs!, ...l]); setMais(l.length === 60); junta(l) } catch (e) { setErro((e as Error).message) } setIndo(false) }
   const confere = async () => { setLaudo(null); setErro(''); setParte(0); try { setLaudo(await conferir(api, setParte)) } catch (e) { setErro((e as Error).message) } setParte(null) }
   const por = (k: keyof FiltroAuditoria) => (e: { target: { value: string } }) => setF(a => ({ ...a, [k]: e.target.value || undefined }))
-  return <><div className="linha entre"><T k="auditoria" t="Auditoria" /><button className="bt" disabled={parte != null} onClick={() => void confere()}>{parte != null ? <span className="gira" /> : <Icone n="ok" />}{parte ? `Conferindo ${Math.round(parte * 100)}%` : 'Conferir integridade'}</button></div>
+  return <><VoltaMais /><div className="linha entre"><T k="auditoria" t="Auditoria" /><button className="bt" disabled={parte != null} onClick={() => void confere()}>{parte != null ? <span className="gira" /> : <Icone n="ok" />}{parte ? `Conferindo ${Math.round(parte * 100)}%` : 'Conferir integridade'}</button></div>
     <p className="suave p">Cada ação fica gravada com autor, data e hora. Ninguém altera nem apaga pelo app: nem administrador, nem inteligência artificial.</p>
     {laudo && (laudo.ok ? <p className="nota bem" role="status"><b>Registro íntegro.</b> {nu(laudo.total)} ações conferidas, uma a uma{laudo.desde ? ', e iguais ao que este aparelho já tinha guardado' : ''}.</p> : <div className="nota forte" role="alert"><b>O registro não confere.</b>{laudo.problemas.map(p => <p key={p}>{p}</p>)}<p>Guarde esta tela e procure quem cuida do banco de dados.</p></div>)}
     <section className="papel pilha"><div className="quatro"><Campo r="Pessoa"><select value={f.quem ?? ''} onChange={por('quem')}><option value="">Todas</option>{[...gente].sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo><Campo r="O quê"><select value={f.tabela ?? ''} onChange={por('tabela')}><option value="">Tudo</option>{Object.entries(TABELAS).sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo><Campo r="De"><input type="date" value={f.de ?? ''} onChange={por('de')} /></Campo><Campo r="Até"><input type="date" value={f.ate ?? ''} onChange={por('ate')} /></Campo></div></section>

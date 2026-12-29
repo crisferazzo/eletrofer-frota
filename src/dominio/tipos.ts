@@ -127,7 +127,13 @@ export interface GastoObra { id: string; obra_maquina_id: string; motorista_id: 
 
 /** Lançamento feito sem sinal que o servidor recusou. Fica no aparelho até a pessoa decidir. */
 export interface Recusado { id: string; titulo: string; detalhe: string; erro: string; criado: number }
+/** Proposta de frete enviada. Sem custo, lucro ou margem: o atendimento lê. */
+export interface PropostaSalva {
+  id: string; cliente_id: string | null; caminhao_id: string | null; origem: string; destino: string; frete: number; valida_ate: string; viagem_id: string | null; criada_em: string
+  dados: { carga: string; saida: string; prazo: number | null; forma: string; vale: number; dias: number; km: number; vazio: number; pedagio: number; piso_falta: number }
+}
 export interface Dados {
+  propostas: PropostaSalva[]
   /** Só no aparelho de quem lançou. */
   recusados?: Recusado[]
   depositos: Deposito[]; movimentos: MovimentoDeposito[]; compras: CompraDiesel[]; trocas: TrocaOleo[]; gastosDe: GastosDaViagem[]

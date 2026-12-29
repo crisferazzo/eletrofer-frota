@@ -39,7 +39,7 @@ const useEstilo = () => useSyncExternalStore(ouve, () => atual), useVisivel = ()
 
 /** Ícone de menu e de botão de gasto: segue o estilo escolhido. Os demais ícones do app são sempre em traço. */
 export function IconeMenu({ n }: { n: string }) {
-  const e = useVisivel(), i = ORDEM.indexOf(n === 'lista' ? 'outros' : n)
+  const e = useVisivel(), i = ORDEM.indexOf(n === 'lista' || n === 'menu' ? 'outros' : n)
   return e === 'traco' || i < 0 ? <Icone n={n} /> : <i className="i3" aria-hidden style={{ backgroundPositionX: i / (ORDEM.length - 1) * 100 + '%' }} />
 }
 export function EscolheIcones({ email }: { email: string }) {

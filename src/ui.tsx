@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { Children, createContext, isValidElement, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type ReactNode } from 'react'
+import { Children, createContext, isValidElement, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { GRUPOS, type Resultado, type Veredito } from './dominio/custos'
 import type { Dados, Sessao } from './dominio/tipos'
@@ -96,13 +96,20 @@ class Duvida extends Error { constructor(readonly avisos: string[]) { super(avis
 export const Alterado = createContext<() => void>(() => {})
 
 /** Problema em um campo: a janela mostra o recado junto dele. Fora de uma janela, vale a mensagem comum. */
-export class Falta extends Error { constructor(readonly campo: string, readonly curto: string, message = curto) { super(message) } }
+export class Falta extends Error { constructor(readonly campo: string, readonly curto: string, message = curto, readonly etapa?: number) { super(message) } }
 const Errado = createContext<Falta | null>(null)
 /** Recado para o que não está dentro de um Campo (busca, assinatura, foto). */
 export const ErroDe = ({ campo }: { campo: string }) => { const e = useContext(Errado); return e?.campo === campo ? <small className="erro-campo" role="alert">{e.curto}</small> : null }
 
+const Passo = createContext<number | null>(null)
+/** Parte de um formulário longo. Fica montada mesmo escondida, para o erro achar o campo. Sem etapas na janela, aparece sempre. */
+export function Etapa({ n, children }: { n: number; children: ReactNode }) {
+  const atual = useContext(Passo)
+  return <div className="pilha etapa" data-etapa={n} hidden={atual != null && atual !== n}>{children}</div>
+}
+
 /** Folha que sobe no celular (arraste para baixo para fechar) e gaveta à direita no computador. */
-export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', classe, rascunho, alterado }: { classe?: string; /** Conteúdo que não veio de um campo, como a assinatura: muda quando ele muda. */ alterado?: string; /** O que foi digitado já fica guardado: fechar não pergunta. */ rascunho?: boolean; titulo: string; fechar(): void; children: ReactNode; enviar?: (confira: Confira) => Promise<void>; acao?: string }) {
+export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', classe, rascunho, alterado, etapas, antes, guarda }: { /** Nomes das etapas, no celular. */ etapas?: string[]; /** Salvar antes da última etapa: como botão principal (edição) ou como atalho. */ antes?: 'principal' | 'atalho'; /** Há o que perder ao fechar, mesmo sem botão de salvar. */ guarda?: boolean; classe?: string; /** Conteúdo que não veio de um campo, como a assinatura: muda quando ele muda. */ alterado?: string; /** O que foi digitado já fica guardado: fechar não pergunta. */ rascunho?: boolean; titulo: string; fechar(): void; children: ReactNode; enviar?: (confira: Confira) => Promise<void>; acao?: string }) {
   // aceitos: avisos que a pessoa já viu. Qualquer mudança no formulário zera, e o app pergunta de novo.
   const aceitos = useRef(new Set<string>()), [duvidas, setDuvidas] = useState<string[]>([]), desde = useRef(0)
   const confira: Confira = avisos => { const novos = avisos.filter(a => !aceitos.current.has(a)); if (novos.length) throw new Duvida(novos) }
@@ -114,14 +121,17 @@ export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', clas
     marca()
   }
   const r = useRef<HTMLDialogElement>(null), [erro, setErro] = useState(''), [indo, setIndo] = useState(false), y0 = useRef<{ y: number; em: number } | null>(null), mov = useRef<ReturnType<typeof nascer>>(null)
+  const [passo, setPasso] = useState(0), naUltima = !etapas || passo >= etapas.length - 1, avanca = !naUltima && antes !== 'principal', protege = !!enviar || !!guarda
+  const vaiPara = (n: number) => { setPasso(n); desde.current = Date.now(); setErro(''); setFalta(null); r.current!.scrollTop = 0 } // desde: um toque duplo em Continuar não salva
+  const tecla = (e: KeyboardEvent<HTMLFormElement>) => { if (e.key !== 'Enter' || e.defaultPrevented || !avanca || !(e.target instanceof HTMLInputElement) || !e.currentTarget.contains(e.target)) return; e.preventDefault(); vaiPara(passo + 1) }
   // .adm: no computador do escritório, a janela é uma gaveta à direita
   const [onde] = useState(() => document.querySelector('.adm') ?? document.body)
   useEffect(() => { document.documentElement.style.setProperty('--rol', scrollY + innerHeight / 2 + 'px'); r.current!.showModal(); mov.current = nascer(r.current!); document.documentElement.style.overflow = 'hidden'; return () => { mov.current?.desfazer(); if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' } }, [])
   const indoEmbora = useRef(false), some = () => { if (indoEmbora.current) return; indoEmbora.current = true; setTimeout(fechar, mov.current?.fechar() ?? 0) }
   // Os 700 ms evitam que um toque duplo confirme o aviso sem a pessoa ler
-  const tentaFechar = () => { if ((sujo.current || alterado) && enviar && !rascunho) { setPerguntando(true); return false } some(); return true }
+  const tentaFechar = () => { if ((sujo.current || alterado) && protege && !rascunho) { setPerguntando(true); return false } some(); return true }
   const volta = () => { const j = r.current!; j.style.transition = 'transform .2s var(--mola)'; j.style.transform = ''; setTimeout(() => { if (r.current) r.current.style.transition = '' }, 210) }
-  const vai = async (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); if (indo || Date.now() - desde.current < 700) return; setErro(''); setFalta(null); setIndo(true); try { await enviar?.(confira); some() } catch (x) { if (x instanceof Duvida) { x.avisos.forEach(a => aceitos.current.add(a)); setDuvidas(d => [...d, ...x.avisos]); desde.current = Date.now() } else if (x instanceof Falta) setFalta(x); else setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
+  const vai = async (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); if (indo || Date.now() - desde.current < 700) return; setErro(''); setFalta(null); setIndo(true); try { await enviar?.(confira); some() } catch (x) { if (x instanceof Duvida) { x.avisos.forEach(a => aceitos.current.add(a)); setDuvidas(d => [...d, ...x.avisos]); desde.current = Date.now() } else if (x instanceof Falta) { const n = x.etapa ?? Number(r.current!.querySelector('#' + x.campo)?.closest('[data-etapa]')?.getAttribute('data-etapa') ?? NaN); if (etapas && n >= 0) setPasso(n); setFalta(x) } else setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
   // Leva a pessoa até o campo com problema. Se o campo não sabe mostrar o recado, ele vai para o rodapé.
   useEffect(() => {
     if (!falta) return
@@ -134,10 +144,13 @@ export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', clas
   const puxa = (e: PointerEvent) => { if (y0.current != null) r.current!.style.transform = `translateY(${Math.max(0, e.clientY - y0.current.y)}px)` }
   const solta = (e: PointerEvent) => { if (y0.current == null) return; const d = e.clientY - y0.current.y, v = d / Math.max(1, e.timeStamp - y0.current.em); y0.current = null; if (!(d > 110 || (d > 24 && v > .55)) || !tentaFechar()) volta() } // fecha se passou do ponto ou foi um gesto rápido
   // Fora da tela que a abriu: um formulário dentro de outro recarregaria a página ao salvar
-  return createPortal(<dialog ref={r} className={classe} onCancel={e => { e.preventDefault(); e.stopPropagation(); tentaFechar() }} onClose={e => { if (e.target === e.currentTarget) some() /* o navegador pode fechar à força no segundo "voltar" */ }} onClick={e => { if (e.target === r.current && !enviar) some() }} aria-label={titulo}><form onSubmit={vai} onChange={mudou} noValidate>
+  return createPortal(<dialog ref={r} className={classe} onCancel={e => { e.preventDefault(); e.stopPropagation(); tentaFechar() }} onClose={e => { if (e.target === e.currentTarget) some() /* o navegador pode fechar à força no segundo "voltar" */ }} onClick={e => { if (e.target === r.current && !protege) some() }} aria-label={titulo}><form onSubmit={vai} onChange={mudou} onKeyDown={tecla} noValidate>
     <div className="alca" onPointerDown={e => { if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return; y0.current = { y: e.clientY, em: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={puxa} onPointerUp={solta} onPointerCancel={solta}><h2>{titulo}</h2><button type="button" className="bt" aria-label="Fechar" onClick={tentaFechar}><Icone n="x" /></button></div>
-    <Alterado.Provider value={marca}><Errado.Provider value={falta}>{children}</Errado.Provider></Alterado.Provider>{enviar ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}{duvidas.length > 0 && <div className="nota" role="alert"><b>Confira antes de salvar</b>{duvidas.map(a => <p key={a}>{a}</p>)}</div>}{perguntando ? <div className="nota pilha" role="alert" style={{ gap: 10 }}><b>Descartar o que você preencheu?</b><div className="linha"><button type="button" className="bt forte" style={{ flex: 1 }} onClick={() => setPerguntando(false)}>Continuar</button><button type="button" className="bt" style={{ color: 'var(--ruim)' }} onClick={some}>Descartar</button></div></div>
-      : <button className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : duvidas.length ? 'Está certo, salvar' : acao}</button>}</div> : <div />}</form></dialog>, onde)
+    {etapas && <Seg<number> rotulo="Etapas" v={passo} muda={vaiPara} itens={etapas.map((t, i) => [i, `${i + 1}. ${t}`])} />}
+    <Alterado.Provider value={marca}><Errado.Provider value={falta}><Passo.Provider value={etapas ? passo : null}>{children}</Passo.Provider></Errado.Provider></Alterado.Provider>{enviar || etapas || perguntando ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}{duvidas.length > 0 && <div className="nota" role="alert"><b>Confira antes de salvar</b>{duvidas.map(a => <p key={a}>{a}</p>)}</div>}{perguntando ? <div className="nota pilha" role="alert" style={{ gap: 10 }}><b>Descartar o que você preencheu?</b><div className="linha"><button type="button" className="bt forte" style={{ flex: 1 }} onClick={() => setPerguntando(false)}>Continuar</button><button type="button" className="bt" style={{ color: 'var(--ruim)' }} onClick={some}>Descartar</button></div></div>
+      : <>{(avanca || enviar || passo > 0) && <div className="linha passos">{passo > 0 && antes !== 'principal' && <button key="voltar" type="button" className="bt" onClick={() => vaiPara(passo - 1)}>Voltar</button>}
+        {avanca ? <button key="continuar" type="button" className="bt forte" onClick={() => vaiPara(passo + 1)}>Continuar</button> : enviar && <button key="salvar" className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : duvidas.length ? 'Está certo, salvar' : acao}</button>}</div>}
+        {avanca && antes === 'atalho' && enviar && <button key="atalho" className="bt txt">{indo && <span className="gira" />}{duvidas.length ? 'Está certo, salvar' : 'Salvar sem preencher o resto'}</button>}</>}</div> : <div />}</form></dialog>, onde)
 }
 /** Bloco fechado que só monta o conteúdo ao abrir: um mapa montado escondido pode nascer em branco. */
 export function Recolhido({ titulo, aberto = false, children }: { titulo: string; aberto?: boolean; children: ReactNode }) {
