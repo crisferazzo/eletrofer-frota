@@ -1,4 +1,5 @@
 import { Link, Navigate } from 'react-router-dom'
+import { IconeMenu } from '../icones3d'
 import { Icone, useApp } from '../ui'
 import { useLargo } from '../web'
 
@@ -13,7 +14,7 @@ export const ROTAS_MAIS = [...FROTA, ...PESSOAS, ...APP].map(x => x[0]).join(' '
 export function Mais() {
   const adm = useApp().s.papel === 'admin', largo = useLargo()
   if (largo) return <Navigate to="/frota" replace />
-  const grupo = (t: string, xs: Item[]) => <section className="papel indice" key={t}><h2>{t}</h2>{xs.map(([p, n, ic, x]) => <Link key={p} to={p} className="fila"><Icone n={ic} /><div><h3>{n}</h3><p className="suave p">{x}</p></div><Icone n="avancar" /></Link>)}</section>
+  const grupo = (t: string, xs: Item[]) => <section className="papel indice" key={t}><h2>{t}</h2>{xs.map(([p, n, ic, x]) => <Link key={p} to={p} className="fila"><IconeMenu n={ic} /><div><h3>{n}</h3><p className="suave p">{x}</p></div><Icone n="avancar" /></Link>)}</section>
   // O atendimento já tem Clientes na barra, e não tem Ajustes nem Auditoria
   return <><h1>Mais</h1>{grupo('Frota', FROTA)}{grupo('Pessoas', adm ? PESSOAS : PESSOAS.slice(0, 1))}{adm && grupo('App', APP)}</>
 }
