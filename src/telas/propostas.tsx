@@ -17,7 +17,7 @@ export function Propostas() {
   const prazo = (x: PropostaSalva) => x.valida_ate < h ? <span style={{ color: 'var(--ruim)' }}>venceu em {dt(x.valida_ate)}</span> : <>vale até {dt(x.valida_ate)}</>
   const abre = (o: 'reenviar' | 'viagem') => { setTela({ p: p!, o }); setAb(null) }
   const t = tela?.p, c = t && cliente(t), item = c ? { id: c.id, nome: c.nome } : null, cam = d.caminhoes.find(x => x.id === t?.caminhao_id && x.ativo), mot = d.atribuicoes.find(a => a.caminhao_id === cam?.id && !a.fim)?.motorista_id
-  return <>{xs.length > 0 && <section className="papel entra"><h2>Propostas em aberto</h2>
+  return <>{xs.length > 0 && <section className="papel entra apoio"><h2>Propostas em aberto</h2>
     {xs.slice(0, n).map(x => <button type="button" className="fila via" key={x.id} onClick={() => { setAb(x.id); setCerteza(false) }}><div><h3>{cliente(x)?.nome ?? cidade(x.destino)}</h3><p className="suave p">{cidade(x.origem)} a {cidade(x.destino)}, {prazo(x)}</p></div><b className="num dir">{rs(x.frete)}</b></button>)}
     {xs.length > n && <button type="button" className="bt" onClick={() => setN(n + 10)}>Mostrar mais</button>}</section>}
     {p && <Janela titulo="Proposta" fechar={() => setAb(null)}>

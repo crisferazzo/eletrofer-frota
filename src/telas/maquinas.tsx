@@ -4,7 +4,7 @@ import { MAQUINAS, nomeMaquina } from '../dominio/maquinas'
 import { aberta } from '../dominio/obras'
 import type { Dados, Maquina } from '../dominio/tipos'
 import { GiraMaquina, Maq } from '../maquina'
-import { Campo, Icone, Janela, Num, escreve, nu, rs2, useApp, useForm } from '../ui'
+import { Campo, Icone, Janela, junta, Num, escreve, nu, rs2, useApp, useForm } from '../ui'
 import { Tabela, useLargo } from '../web'
 
 const onde = (d: Dados, m: Maquina) => { const os = d.obras.filter(o => aberta(o) && d.obraItens.some(i => i.obra_id === o.id && i.maquina_id === m.id)); return (os.find(o => o.status === 'em_andamento') ?? os[0])?.nome }
@@ -17,8 +17,13 @@ export function FormMaquina({ m, fechar }: { m?: Maquina; fechar(): void }) {
   const f = useForm({ tipo: m?.tipo ?? 'retroescavadeira', modelo: m?.modelo ?? '', ident: m?.identificacao ?? '', ano: escreve(m?.ano), horimetro: escreve(m?.horimetro), consumo: escreve(m?.consumo_lh), valor: escreve(m ? valorDe(d, m.id) : null), reserva: escreve((m && reservaDe(d, m.id)) || null) })
   return <Janela titulo={m ? `Editar ${m.modelo}` : 'Nova máquina'} fechar={fechar} enviar={async () => {
     const id = m?.id ?? crypto.randomUUID()
-    const n: Maquina = { id, tipo: f.v.tipo, modelo: f.txt('modelo', 'Marca e modelo').slice(0, 80), identificacao: f.v.ident.trim().slice(0, 40) || null, ano: f.v.ano.trim() ? Math.round(f.num('ano', 'Ano', 1950, 2100)) : null, horimetro: Math.round(f.num('horimetro', 'Horímetro atual', 0, 999999) * 10) / 10, consumo_lh: f.v.consumo.trim() ? f.num('consumo', 'Consumo', .1, 900) : null, ativo, rascunho: false }
-    await fazer(() => api.salvarMaquina(n, f.v.valor.trim() ? f.num('valor', 'Valor da hora', 0, 99999) : 0, !adm ? null : f.v.reserva.trim() ? f.num('reserva', 'Reserva por hora', 0, 99999) : 0), 'Máquina salva')
+    const v = junta({
+      modelo: () => f.txt('modelo', 'Marca e modelo'), ano: () => f.v.ano.trim() ? Math.round(f.num('ano', 'Ano', 1950, 2100)) : null,
+      horimetro: () => Math.round(f.num('horimetro', 'Horímetro atual', 0, 999999) * 10) / 10, consumo: () => f.v.consumo.trim() ? f.num('consumo', 'Consumo', .1, 900) : null,
+      valor: () => f.v.valor.trim() ? f.num('valor', 'Valor da hora', 0, 99999) : 0, reserva: () => !adm ? null : f.v.reserva.trim() ? f.num('reserva', 'Reserva por hora', 0, 99999) : 0,
+    })
+    const n: Maquina = { id, tipo: f.v.tipo, modelo: v.modelo.slice(0, 80), identificacao: f.v.ident.trim().slice(0, 40) || null, ano: v.ano, horimetro: v.horimetro, consumo_lh: v.consumo, ativo, rascunho: false }
+    await fazer(() => api.salvarMaquina(n, v.valor, v.reserva), 'Máquina salva')
   }}>
     {m?.rascunho && <p className="nota">Este é um rascunho. Ao salvar, a máquina passa a aparecer nas obras.</p>}
     <GiraMaquina tipo={f.v.tipo} />

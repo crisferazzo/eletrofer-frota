@@ -4,7 +4,7 @@ import { OLEOS, mapaOleo, oleosDe, type LinhaOleo, type VeiculoOleo } from '../d
 import type { Oleo, PlanoOleo } from '../dominio/tipos'
 import { hoje } from '../dados/api'
 import { Maq, rotuloMaq } from '../maquina'
-import { Campo, Janela, Num, dt, escreve, nu, useApp, useForm } from '../ui'
+import { Campo, Janela, junta, Falta, Num, dt, escreve, nu, useApp, useForm } from '../ui'
 import { Veiculo } from '../veiculo'
 
 /** Quais óleos foram trocados. Pode marcar mais de um. */
@@ -17,10 +17,14 @@ function Plano({ v, fechar }: { v: VeiculoOleo; fechar(): void }) {
   const { d, api, fazer } = useApp(), x = v.c ?? v.m!, un = v.c ? 'km' : 'horas', atual = oleosDe(d, v), ts = d.trocas.filter(t => (v.c ? t.caminhao_id : t.maquina_id) === x.id).sort((a, b) => b.data.localeCompare(a.data))
   const f = useForm(Object.fromEntries(OLEOS.flatMap(([k]) => [[k + 'cada', escreve(x.oleo?.[k]?.cada)], [k + 'ultima', escreve(x.oleo?.[k]?.ultima)], [k + 'em', x.oleo?.[k]?.em ?? '']])) as Record<string, string>)
   return <Janela titulo={`Óleo: ${v.c ? v.c.placa : rotuloMaq(v.m)}`} fechar={fechar} enviar={async () => {
+    const c = junta(Object.fromEntries(OLEOS.flatMap(([k, n]): [string, () => unknown][] => [
+      [k + 'cada', () => f.v[k + 'cada'].trim() ? Math.round(f.num(k + 'cada', `${n}: trocar a cada`, v.c ? 1000 : 10, 500000)) : null],
+      [k + 'ultima', () => f.v[k + 'ultima'].trim() ? Math.round(f.num(k + 'ultima', `${n}: última troca`, 0, 9999999)) : null],
+      [k + 'em', () => { const em = f.v[k + 'em'] || null; if (em && em > hoje()) throw new Falta(`f-${k}em`, 'A data não pode ser no futuro.', 'A data da troca não pode ser no futuro.'); return em }],
+    ])))
     const p: PlanoOleo = {}
-    for (const [k, n] of OLEOS) {
-      const cada = f.v[k + 'cada'].trim() ? Math.round(f.num(k + 'cada', `${n}: trocar a cada`, v.c ? 1000 : 10, 500000)) : null, ultima = f.v[k + 'ultima'].trim() ? Math.round(f.num(k + 'ultima', `${n}: última troca`, 0, 9999999)) : null, em = f.v[k + 'em'] || null
-      if (em && em > hoje()) throw new Error('A data da troca não pode ser no futuro.')
+    for (const [k] of OLEOS) {
+      const cada = c[k + 'cada'] as number | null, ultima = c[k + 'ultima'] as number | null, em = c[k + 'em'] as string | null
       if (cada || ultima != null || em) p[k] = { cada, ultima, em }
     }
     await fazer(() => api.salvarOleo(v.c ? 'caminhao' : 'maquina', x.id, p), 'Plano de óleo salvo')

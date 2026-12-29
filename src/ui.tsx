@@ -7,6 +7,7 @@ import type { Api } from './dados/api'
 import { Icone } from './icones'
 import { IconeMenu } from './icones3d'
 import { calmo, nascer } from './movimento'
+import { Falta, Faltas, junta } from './faltas'
 
 export interface Contexto { d: Dados; s: Sessao; api: Api; fazer(f: () => Promise<void>, aviso?: string): Promise<void>; sair(): void; verGuia(): void; modo?: Modo }
 /** Modo de demonstração do app. No protótipo, que já é todo fictício, não existe. */
@@ -93,13 +94,12 @@ export type Confira = (avisos: string[]) => void
 class Duvida extends Error { constructor(readonly avisos: string[]) { super(avisos.join(' ')) } }
 
 /** Para o que se preenche por toque (escolher da lista), que não dispara o onChange do formulário. */
-export const Alterado = createContext<() => void>(() => {})
+export const Alterado = createContext<(campo?: string) => void>(() => {})
+export { Falta, junta }
 
-/** Problema em um campo: a janela mostra o recado junto dele. Fora de uma janela, vale a mensagem comum. */
-export class Falta extends Error { constructor(readonly campo: string, readonly curto: string, message = curto, readonly etapa?: number) { super(message) } }
-const Errado = createContext<Falta | null>(null)
+const Errado = createContext<Falta[]>([])
 /** Recado para o que não está dentro de um Campo (busca, assinatura, foto). */
-export const ErroDe = ({ campo }: { campo: string }) => { const e = useContext(Errado); return e?.campo === campo ? <small className="erro-campo" role="alert">{e.curto}</small> : null }
+export const ErroDe = ({ campo }: { campo: string }) => { const f = useContext(Errado).find(x => x.campo === campo); return f ? <small className="erro-campo" data-de={campo} role="alert">{f.curto}</small> : null }
 
 const Passo = createContext<number | null>(null)
 /** Parte de um formulário longo. Fica montada mesmo escondida, para o erro achar o campo. Sem etapas na janela, aparece sempre. */
@@ -114,15 +114,21 @@ export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', clas
   const aceitos = useRef(new Set<string>()), [duvidas, setDuvidas] = useState<string[]>([]), desde = useRef(0)
   const confira: Confira = avisos => { const novos = avisos.filter(a => !aceitos.current.has(a)); if (novos.length) throw new Duvida(novos) }
   // sujo: a pessoa digitou algo. perguntando: tentou fechar assim, e o app pede para confirmar o descarte.
-  const sujo = useRef(false), [perguntando, setPerguntando] = useState(false), [falta, setFalta] = useState<Falta | null>(null)
-  const marca = () => { sujo.current = true; setPerguntando(false); setFalta(null); if (aceitos.current.size) { aceitos.current.clear(); setDuvidas([]) } }
+  const sujo = useRef(false), [perguntando, setPerguntando] = useState(false)
+  // Todos os campos com problema. tentativa: só um novo envio leva o foco de volta ao primeiro, para não atrapalhar quem está corrigindo
+  const [faltas, setFaltas] = useState<Falta[]>([]), [tentativa, setTentativa] = useState(0), noEnvio = useRef(new Map<string, string>())
+  const doCampo = (id: string) => r.current!.querySelector<HTMLElement>('#' + id), recadoDe = (id: string) => r.current!.querySelector(`.erro-campo[data-de="${id}"]`)
+  const tira = (sai: (f: Falta) => boolean) => setFaltas(l => l.some(sai) ? l.filter(f => !sai(f)) : l)
+  const marca = (campo?: string) => { sujo.current = true; setPerguntando(false); if (campo) tira(f => f.campo === campo); if (aceitos.current.size) { aceitos.current.clear(); setDuvidas([]) } }
   const mudou = (e: FormEvent) => {
     if (!e.currentTarget.contains(e.target as Node)) return // veio de uma janela aberta por cima desta
+    const alvo = e.target as Element
+    tira(f => !!doCampo(f.campo)?.contains(alvo))
     marca()
   }
   const r = useRef<HTMLDialogElement>(null), [erro, setErro] = useState(''), [indo, setIndo] = useState(false), y0 = useRef<{ y: number; em: number } | null>(null), mov = useRef<ReturnType<typeof nascer>>(null)
   const [passo, setPasso] = useState(0), naUltima = !etapas || passo >= etapas.length - 1, avanca = !naUltima && antes !== 'principal', protege = !!enviar || !!guarda
-  const vaiPara = (n: number) => { setPasso(n); desde.current = Date.now(); setErro(''); setFalta(null); r.current!.scrollTop = 0 } // desde: um toque duplo em Continuar não salva
+  const vaiPara = (n: number) => { setPasso(n); desde.current = Date.now(); setErro(''); r.current!.scrollTop = 0 } // desde: um toque duplo em Continuar não salva
   const tecla = (e: KeyboardEvent<HTMLFormElement>) => { if (e.key !== 'Enter' || e.defaultPrevented || !avanca || !(e.target instanceof HTMLInputElement) || !e.currentTarget.contains(e.target)) return; e.preventDefault(); vaiPara(passo + 1) }
   // .adm: no computador do escritório, a janela é uma gaveta à direita
   const [onde] = useState(() => document.querySelector('.adm') ?? document.body)
@@ -131,23 +137,40 @@ export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', clas
   // Os 700 ms evitam que um toque duplo confirme o aviso sem a pessoa ler
   const tentaFechar = () => { if ((sujo.current || alterado) && protege && !rascunho) { setPerguntando(true); return false } some(); return true }
   const volta = () => { const j = r.current!; j.style.transition = 'transform .2s var(--mola)'; j.style.transform = ''; setTimeout(() => { if (r.current) r.current.style.transition = '' }, 210) }
-  const vai = async (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); if (indo || Date.now() - desde.current < 700) return; setErro(''); setFalta(null); setIndo(true); try { await enviar?.(confira); some() } catch (x) { if (x instanceof Duvida) { x.avisos.forEach(a => aceitos.current.add(a)); setDuvidas(d => [...d, ...x.avisos]); desde.current = Date.now() } else if (x instanceof Falta) { const n = x.etapa ?? Number(r.current!.querySelector('#' + x.campo)?.closest('[data-etapa]')?.getAttribute('data-etapa') ?? NaN); if (etapas && n >= 0) setPasso(n); setFalta(x) } else setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
-  // Leva a pessoa até o campo com problema. Se o campo não sabe mostrar o recado, ele vai para o rodapé.
+  const vai = async (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); if (indo || Date.now() - desde.current < 700) return; setErro(''); setFaltas([]); setIndo(true); try { await enviar?.(confira); some() } catch (x) { if (x instanceof Duvida) { x.avisos.forEach(a => aceitos.current.add(a)); setDuvidas(d => [...d, ...x.avisos]); desde.current = Date.now() } else if (x instanceof Falta || x instanceof Faltas) aponta(x instanceof Falta ? [x] : x.lista); else setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
+  // Na ordem em que aparecem na tela, cada um sabendo em que etapa está. Abre a etapa do primeiro.
+  function aponta(lista: Falta[]) {
+    const ordem = lista.map(f => { const n = f.etapa ?? Number(doCampo(f.campo)?.closest('[data-etapa]')?.getAttribute('data-etapa') ?? NaN); return new Falta(f.campo, f.curto, f.message, n >= 0 ? n : undefined) })
+      .sort((a, b) => { const x = doCampo(a.campo), y = doCampo(b.campo); return x && y ? (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1) : x ? -1 : y ? 1 : 0 })
+    if (etapas && ordem[0].etapa != null) setPasso(ordem[0].etapa)
+    noEnvio.current = new Map(ordem.map(f => [f.campo, (doCampo(f.campo) as HTMLInputElement | null)?.value ?? '']))
+    setFaltas(ordem); setTentativa(t => t + 1)
+  }
+  // O recado sai quando o campo muda de valor, mesmo preenchido pelo app (cidade sugerida, volta copiada da ida, rota), e quando o campo some da tela
+  useEffect(() => { tira(f => { const c = doCampo(f.campo); return !c || (c.matches('input, select, textarea') && (c as HTMLInputElement).value !== noEnvio.current.get(f.campo)) }) })
   useEffect(() => {
-    if (!falta) return
-    const campo = r.current!.querySelector<HTMLElement>('#' + falta.campo), recado = r.current!.querySelector('.erro-campo')
-    if (!campo || !recado) { setFalta(null); setErro(falta.message); return }
-    campo.setAttribute('aria-invalid', 'true'); campo.focus({ preventScroll: true }); recado.parentElement!.scrollIntoView({ block: 'center' })
-    return () => campo.removeAttribute('aria-invalid')
-  }, [falta])
-  useEffect(() => { setFalta(null) }, [alterado])
+    const campos = faltas.flatMap(f => doCampo(f.campo) ?? [])
+    campos.forEach(c => c.setAttribute('aria-invalid', 'true'))
+    return () => campos.forEach(c => c.removeAttribute('aria-invalid'))
+  }, [faltas])
+  // Leva a pessoa até o primeiro campo com problema. Quem não sabe mostrar o recado vai para o rodapé.
+  useEffect(() => {
+    if (!tentativa) return
+    const semLugar = faltas.filter(f => !doCampo(f.campo) || !recadoDe(f.campo)), primeiro = faltas.find(f => !semLugar.includes(f))
+    if (semLugar.length) { tira(f => semLugar.includes(f)); setErro(semLugar.map(f => f.message).join(' ')) }
+    if (!primeiro) return
+    doCampo(primeiro.campo)!.focus({ preventScroll: true }); recadoDe(primeiro.campo)!.scrollIntoView({ block: 'center' })
+  }, [tentativa])
+  // Conteúdo que não é campo (assinatura) mudou: sai o recado dele
+  useEffect(() => { tira(f => !doCampo(f.campo)?.matches('input, select, textarea')) }, [alterado])
+  const emEtapas = [...new Set(faltas.flatMap(f => etapas && f.etapa != null ? [etapas[f.etapa]] : []))]
   const puxa = (e: PointerEvent) => { if (y0.current != null) r.current!.style.transform = `translateY(${Math.max(0, e.clientY - y0.current.y)}px)` }
   const solta = (e: PointerEvent) => { if (y0.current == null) return; const d = e.clientY - y0.current.y, v = d / Math.max(1, e.timeStamp - y0.current.em); y0.current = null; if (!(d > 110 || (d > 24 && v > .55)) || !tentaFechar()) volta() } // fecha se passou do ponto ou foi um gesto rápido
   // Fora da tela que a abriu: um formulário dentro de outro recarregaria a página ao salvar
   return createPortal(<dialog ref={r} className={classe} onCancel={e => { e.preventDefault(); e.stopPropagation(); tentaFechar() }} onClose={e => { if (e.target === e.currentTarget) some() /* o navegador pode fechar à força no segundo "voltar" */ }} onClick={e => { if (e.target === r.current && !protege) some() }} aria-label={titulo}><form onSubmit={vai} onChange={mudou} onKeyDown={tecla} noValidate>
     <div className="alca" onPointerDown={e => { if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return; y0.current = { y: e.clientY, em: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={puxa} onPointerUp={solta} onPointerCancel={solta}><h2>{titulo}</h2><button type="button" className="bt" aria-label="Fechar" onClick={tentaFechar}><Icone n="x" /></button></div>
     {etapas && <Seg<number> rotulo="Etapas" v={passo} muda={vaiPara} itens={etapas.map((t, i) => [i, `${i + 1}. ${t}`])} />}
-    <Alterado.Provider value={marca}><Errado.Provider value={falta}><Passo.Provider value={etapas ? passo : null}>{children}</Passo.Provider></Errado.Provider></Alterado.Provider>{enviar || etapas || perguntando ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}{duvidas.length > 0 && <div className="nota" role="alert"><b>Confira antes de salvar</b>{duvidas.map(a => <p key={a}>{a}</p>)}</div>}{perguntando ? <div className="nota pilha" role="alert" style={{ gap: 10 }}><b>Descartar o que você preencheu?</b><div className="linha"><button type="button" className="bt forte" style={{ flex: 1 }} onClick={() => setPerguntando(false)}>Continuar</button><button type="button" className="bt" style={{ color: 'var(--ruim)' }} onClick={some}>Descartar</button></div></div>
+    <Alterado.Provider value={marca}><Errado.Provider value={faltas}><Passo.Provider value={etapas ? passo : null}>{children}</Passo.Provider></Errado.Provider></Alterado.Provider>{enviar || etapas || perguntando ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}{faltas.length > 1 && <p className="erro" role="alert">{faltas.length} campos para corrigir{emEtapas.length ? `, em ${emEtapas.length > 1 ? emEtapas.slice(0, -1).join(', ') + ' e ' : ''}${emEtapas.at(-1)}` : ''}.</p>}{duvidas.length > 0 && <div className="nota" role="alert"><b>Confira antes de salvar</b>{duvidas.map(a => <p key={a}>{a}</p>)}</div>}{perguntando ? <div className="nota pilha" role="alert" style={{ gap: 10 }}><b>Descartar o que você preencheu?</b><div className="linha"><button type="button" className="bt forte" style={{ flex: 1 }} onClick={() => setPerguntando(false)}>Continuar</button><button type="button" className="bt" style={{ color: 'var(--ruim)' }} onClick={some}>Descartar</button></div></div>
       : <>{(avanca || enviar || passo > 0) && <div className="linha passos">{passo > 0 && antes !== 'principal' && <button key="voltar" type="button" className="bt" onClick={() => vaiPara(passo - 1)}>Voltar</button>}
         {avanca ? <button key="continuar" type="button" className="bt forte" onClick={() => vaiPara(passo + 1)}>Continuar</button> : enviar && <button key="salvar" className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : duvidas.length ? 'Está certo, salvar' : acao}</button>}</div>}
         {avanca && antes === 'atalho' && enviar && <button key="atalho" className="bt txt">{indo && <span className="gira" />}{duvidas.length ? 'Está certo, salvar' : 'Salvar sem preencher o resto'}</button>}</>}</div> : <div />}</form></dialog>, onde)
@@ -157,10 +180,12 @@ export function Recolhido({ titulo, aberto = false, children }: { titulo: string
   const [ab, setAb] = useState(aberto)
   return <details className="recolhe" open={ab} onToggle={e => setAb(e.currentTarget.open)}><summary>{titulo}</summary>{ab && children}</details>
 }
+/** Identificadores dos campos, mesmo embrulhados (a cidade, com a lista de sugestões, por exemplo). */
+const idsDe = (n: ReactNode): string[] => Children.toArray(n).flatMap(x => { if (!isValidElement(x)) return []; const p = x.props as { id?: string; children?: ReactNode }; return [...(p.id ? [p.id] : []), ...idsDe(p.children)] })
 /** i: ícone de explicação. Fica fora do label, para o toque no nome continuar levando ao campo. */
 export const Campo = ({ r, dica, i, children }: { r: string; dica?: ReactNode; i?: ReactNode; children: ReactNode }) => {
-  const e = useContext(Errado), aqui = !!e && Children.toArray(children).some(x => isValidElement(x) && (x.props as { id?: string }).id === e.campo)
-  const c = <label className="campo"><span>{r}</span>{children}{aqui && <small className="erro-campo" role="alert">{e!.curto}</small>}{dica && <small>{dica}</small>}</label>
+  const ids = idsDe(children), e = useContext(Errado).find(f => ids.includes(f.campo))
+  const c = <label className="campo"><span>{r}</span>{children}{e && <small className="erro-campo" data-de={e.campo} role="alert">{e.curto}</small>}{dica && <small>{dica}</small>}</label>
   return i ? <div className="com-i">{c}{i}</div> : c
 }
 

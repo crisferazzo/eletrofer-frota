@@ -6,7 +6,7 @@ import type { Caminhao, CompraDiesel, Deposito, Maquina, MovimentoDeposito } fro
 import { reduzir } from '../foto'
 import { rotuloMaq } from '../maquina'
 import { branda, cabe, horimetro, kmPainel } from '../dominio/plausivel'
-import { Campo, Icone, Janela, Num, Seg, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
+import { Campo, Icone, Janela, junta, Falta, Num, Seg, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Tabela, useLargo } from '../web'
 import { nomeDe } from './viagens'
 
@@ -23,11 +23,13 @@ export function AbastecerDeposito({ cams, maqs, fechar, deposito }: { cams: Cami
   if (!ds.length || !vei) return <Janela titulo="Depósito da empresa" fechar={fechar}><p>{ds.length ? 'Nenhum veículo está com você agora. Fale com o escritório.' : 'Nenhum depósito ativo. Fale com o escritório.'}</p></Janela>
   return <Janela titulo="Depósito da empresa" acao="Registrar abastecimento" fechar={fechar} enviar={async confira => {
     if (!dep) throw new Error('Escolha o depósito.')
-    const litros = f.num('litros', 'Litros', .1, 3000), bomba = uma(f.num('bomba', 'Número embaixo da bomba', 0, 99999999)), km = c ? Math.round(f.num('km', 'Km do painel', 1)) : null, em = new Date(f.v.em)
-    const hori = f.v.hori.trim() ? uma(f.num('hori', 'Horímetro', 0, 999999)) : null
+    const em = new Date(f.v.em), { litros, bomba, km, hori } = junta({
+      em: () => { if (isNaN(+em) || +em > Date.now() + 6e5) throw new Falta('f-em', 'Confira a data e a hora.') },
+      litros: () => f.num('litros', 'Litros', .1, 3000), bomba: () => uma(f.num('bomba', 'Número embaixo da bomba', 0, 99999999)),
+      km: () => c ? Math.round(f.num('km', 'Km do painel', 1)) : null, hori: () => f.v.hori.trim() ? uma(f.num('hori', 'Horímetro', 0, 999999)) : null,
+    })
     const conta = () => [...(c ? [...kmPainel(km!, c.km_atual), ...cabe(litros, c.tanque_litros)] : []), ...(hori != null && m ? horimetro(hori, Number(m.horimetro), 500) : [])]
     confira(mot ? conta() : branda(conta))
-    if (isNaN(+em) || +em > Date.now() + 6e5) throw new Error('Confira a data e a hora.')
     // Viagem e obra só para aparecer no aparelho até subir: quem decide é o servidor
     const base = { ...vazio(dep, 'saida'), viagem_id: c ? d.viagens.find(v => v.caminhao_id === c.id && v.status === 'em_andamento')?.id ?? null : null, obra_maquina_id: m ? d.obraItens.find(i => i.maquina_id === m.id && d.obras.some(o => o.id === i.obra_id && o.status === 'em_andamento'))?.id ?? null : null }, b = foto ? await reduzir(foto) : null
     await fazer(() => api.abastecerDeposito({ ...base, em: em.toISOString(), litros, bomba, km, horimetro: hori, caminhao_id: c?.id ?? null, maquina_id: m?.id ?? null, motorista_id: mot ? s.motorista_id : f.v.quem || null, tanque_cheio: !!c && cheio, foto: foto ? `${s.motorista_id ?? 'escritorio'}/${base.id}.jpg` : null }, b), 'Abastecimento registrado')
@@ -48,9 +50,13 @@ export function AbastecerDeposito({ cams, maqs, fechar, deposito }: { cams: Cami
 function Entrada({ x, fechar }: { x: Deposito; fechar(): void }) {
   const { d, s, api, fazer } = useApp(), adm = s.papel === 'admin', f = useForm({ litros: '', em: agora(), fornecedor: '', nota: '', valor: '', vence: '' }), sit = situacaoDeposito(d, x), n = ler(f.v.litros), pr = ler(f.v.valor) / n
   return <Janela titulo={`Chegou diesel: ${nomeDeposito(x)}`} acao="Registrar entrada" fechar={fechar} enviar={async () => {
-    const em = new Date(f.v.em); if (isNaN(+em) || +em > Date.now() + 6e5) throw new Error('Confira a data e a hora.')
-    const m: MovimentoDeposito = { ...vazio(x.id, 'entrada'), em: em.toISOString(), litros: f.num('litros', 'Litros', 1, 100000), fornecedor: f.v.fornecedor.trim() || null, nota: f.v.nota.trim() || null }
-    const compra: CompraDiesel | null = adm && f.v.valor.trim() ? { movimento_id: m.id, valor: f.num('valor', 'Valor da compra', .01), vencimento: f.v.vence || null, pago_em: null } : null
+    const em = new Date(f.v.em)
+    const v = junta({
+      em: () => { if (isNaN(+em) || +em > Date.now() + 6e5) throw new Falta('f-em', 'Confira a data e a hora.') },
+      litros: () => f.num('litros', 'Litros', 1, 100000), valor: () => adm && f.v.valor.trim() ? f.num('valor', 'Valor da compra', .01) : null,
+    })
+    const m: MovimentoDeposito = { ...vazio(x.id, 'entrada'), em: em.toISOString(), litros: v.litros, fornecedor: f.v.fornecedor.trim() || null, nota: f.v.nota.trim() || null }
+    const compra: CompraDiesel | null = v.valor != null ? { movimento_id: m.id, valor: v.valor, vencimento: f.v.vence || null, pago_em: null } : null
     await fazer(() => api.receberDiesel(m, compra), 'Entrada registrada')
   }}>
     <div className="duas"><Campo r="Litros recebidos" dica={sit.cabe != null && n > sit.cabe + 1 ? <b>Pela conta, só cabem {nu(sit.cabe)} litros. Confira.</b> : sit.cabe != null ? `Cabem ${nu(sit.cabe)} litros.` : null}><Num {...f.liga('litros')} auto /></Campo><Campo r="Data e hora"><input type="datetime-local" max={agora()} {...f.liga('em')} /></Campo><Campo r="Fornecedor (opcional)"><input {...f.liga('fornecedor')} maxLength={80} /></Campo><Campo r="Número da nota (opcional)"><input {...f.liga('nota')} maxLength={60} /></Campo></div>
@@ -62,9 +68,12 @@ function Entrada({ x, fechar }: { x: Deposito; fechar(): void }) {
 function Configurar({ x, fechar }: { x?: Deposito; fechar(): void }) {
   const { api, fazer } = useApp(), f = useForm({ nome: x?.nome ?? '', cap: escreve(x?.capacidade), min: escreve(x?.minimo_litros ?? 1000), saldo: escreve(x?.saldo_inicial), bomba: escreve(x?.bomba_inicial), em: x?.saldo_em ? local(x.saldo_em) : agora() }), [produto, setProduto] = useState<Deposito['produto']>(x?.produto ?? 's10'), [ativo, setAtivo] = useState(x?.ativo ?? true)
   return <Janela titulo={x ? `Configurar ${x.nome}` : 'Novo depósito'} fechar={fechar} enviar={async () => {
-    const saldo = f.v.saldo.trim() ? f.num('saldo', 'Litros no tanque', 0, 999999) : null, em = new Date(f.v.em)
-    if (saldo != null && (isNaN(+em) || +em > Date.now() + 6e5)) throw new Error('Confira a data da medição.')
-    await fazer(() => api.salvarDeposito({ id: x?.id ?? crypto.randomUUID(), nome: f.txt('nome', 'Nome').slice(0, 60), produto, capacidade: f.opc('cap', 'Capacidade'), minimo_litros: f.num('min', 'Avisar quando chegar a', 0, 999999), saldo_inicial: saldo, bomba_inicial: saldo != null && f.v.bomba.trim() ? f.num('bomba', 'Número da bomba', 0, 99999999) : null, saldo_em: saldo != null ? em.toISOString() : null, ativo }), 'Depósito salvo')
+    const em = new Date(f.v.em), medido = !!f.v.saldo.trim(), v = junta({
+      nome: () => f.txt('nome', 'Nome'), cap: () => f.opc('cap', 'Capacidade'), min: () => f.num('min', 'Avisar quando chegar a', 0, 999999),
+      saldo: () => medido ? f.num('saldo', 'Litros no tanque', 0, 999999) : null, bomba: () => medido && f.v.bomba.trim() ? f.num('bomba', 'Número da bomba', 0, 99999999) : null,
+      em: () => { if (medido && (isNaN(+em) || +em > Date.now() + 6e5)) throw new Falta('f-em', 'Confira a data da medição.') },
+    })
+    await fazer(() => api.salvarDeposito({ id: x?.id ?? crypto.randomUUID(), nome: v.nome.slice(0, 60), produto, capacidade: v.cap, minimo_litros: v.min, saldo_inicial: v.saldo, bomba_inicial: v.bomba, saldo_em: v.saldo != null ? em.toISOString() : null, ativo }), 'Depósito salvo')
   }}>
     <div className="duas"><Campo r="Nome"><input {...f.liga('nome')} maxLength={60} /></Campo><Campo r="Quantos litros cabem"><Num {...f.liga('cap')} /></Campo></div>
     <div className="pilha" style={{ gap: 6 }}><span className="rot">Diesel</span><Seg<Deposito['produto']> rotulo="Diesel" v={produto} muda={setProduto} itens={[['s10', 'S10'], ['s500', 'S500']]} /></div>
@@ -79,8 +88,10 @@ function Configurar({ x, fechar }: { x?: Deposito; fechar(): void }) {
 function Ajuste({ x, fechar }: { x: Deposito; fechar(): void }) {
   const { d, api, fazer } = useApp(), saldo = situacaoDeposito(d, x).saldo ?? 0, f = useForm({ medido: '', obs: '' }), dif = uma(ler(f.v.medido) - saldo)
   return <Janela titulo={`Acertar saldo: ${x.nome}`} acao="Registrar diferença" fechar={fechar} enviar={async () => {
-    const n = uma(f.num('medido', 'Litros medidos', 0, 999999) - saldo); if (!n) throw new Error('A medição é igual ao saldo. Não há o que acertar.')
-    const obs = f.txt('obs', 'Motivo').slice(0, 400); if (obs.length < 3) throw new Error('Escreva o motivo.')
+    const { n, obs } = junta({
+      n: () => { const n = uma(f.num('medido', 'Litros medidos', 0, 999999) - saldo); if (!n) throw new Falta('f-medido', 'A medição é igual ao saldo. Não há o que acertar.'); return n },
+      obs: () => { const o = f.txt('obs', 'Motivo').slice(0, 400); if (o.length < 3) throw new Falta('f-obs', 'Escreva o motivo.'); return o },
+    })
     await fazer(() => api.salvarMovimento({ ...vazio(x.id, 'ajuste'), em: new Date().toISOString(), litros: n, obs }), 'Saldo acertado')
   }}><p>Pela conta do app, há <b className="num">{nu(saldo)} litros</b>.</p><Campo r="Litros medidos agora" dica={f.v.medido.trim() && dif ? `${dif > 0 ? 'Sobram' : 'Faltam'} ${nu(Math.abs(dif), 1)} litros.` : null}><Num {...f.liga('medido')} auto /></Campo><Campo r="Motivo"><input {...f.liga('obs')} maxLength={400} placeholder="Ex.: medição com régua no fim do mês" /></Campo></Janela>
 }
@@ -93,9 +104,14 @@ function Movimento({ m, fechar }: { m: MovimentoDeposito; fechar(): void }) {
   const f = useForm({ litros: escreve(m.litros), bomba: escreve(m.bomba), km: escreve(m.km), hori: escreve(m.horimetro), em: local(m.em), obs: m.obs ?? '', valor: escreve(compra?.valor), vence: compra?.vencimento ?? '' }), linha = (a: string, b: ReactNode) => b ? <tr key={a}><td>{a}</td><td className="dir">{b}</td></tr> : null
   useEffect(() => { if (m.foto) void api.linkComprovante(m.foto).then(setFoto, () => {}) }, [m.foto, api])
   return <Janela titulo={titulo(d, m)} acao="Salvar correção" fechar={fechar} enviar={adm ? async () => {
-    const em = new Date(f.v.em); if (isNaN(+em) || +em > Date.now() + 6e5) throw new Error('Confira a data e a hora.')
-    const n: MovimentoDeposito = { ...m, em: f.v.em === local(m.em) ? m.em : em.toISOString(), litros: m.tipo === 'ajuste' ? m.litros : f.num('litros', 'Litros', .1, 100000), bomba: m.tipo === 'saida' ? f.num('bomba', 'Número da bomba', 0, 99999999) : m.bomba, km: m.caminhao_id ? Math.round(f.num('km', 'Km', 1)) : m.km, horimetro: f.v.hori.trim() ? f.num('hori', 'Horímetro', 0, 999999) : null, obs: m.tipo === 'ajuste' ? f.txt('obs', 'Motivo') : f.v.obs.trim() || null }
-    const valor = m.tipo === 'entrada' && f.v.valor.trim() ? f.num('valor', 'Valor da compra', .01) : null
+    const em = new Date(f.v.em)
+    const v = junta({
+      litros: () => m.tipo === 'ajuste' ? m.litros : f.num('litros', 'Litros', .1, 100000), bomba: () => m.tipo === 'saida' ? f.num('bomba', 'Número da bomba', 0, 99999999) : m.bomba,
+      km: () => m.caminhao_id ? Math.round(f.num('km', 'Km', 1)) : m.km, hori: () => f.v.hori.trim() ? f.num('hori', 'Horímetro', 0, 999999) : null,
+      obs: () => m.tipo === 'ajuste' ? f.txt('obs', 'Motivo') : f.v.obs.trim() || null, valor: () => m.tipo === 'entrada' && f.v.valor.trim() ? f.num('valor', 'Valor da compra', .01) : null,
+      em: () => { if (isNaN(+em) || +em > Date.now() + 6e5) throw new Falta('f-em', 'Confira a data e a hora.') },
+    }), valor = v.valor
+    const n: MovimentoDeposito = { ...m, em: f.v.em === local(m.em) ? m.em : em.toISOString(), litros: v.litros, bomba: v.bomba, km: v.km, horimetro: v.hori, obs: v.obs }
     await fazer(async () => { await api.salvarMovimento(n); if (valor) await api.salvarCompra({ movimento_id: m.id, valor, vencimento: f.v.vence || null, pago_em: compra?.pago_em ?? null }) }, 'Correção salva')
   } : undefined}>
     <p className="suave">{nomeDeposito(x)}, {quando(m.em)}{m.motorista_id && `, ${nomeDe(d, m.motorista_id)}`}</p>
@@ -124,7 +140,7 @@ export function Depositos({ abas }: { abas: ReactNode }) {
       <p className="p">{recado(q, x)}{q.comprar && q.cabe ? ` Cabem ${nu(q.cabe)} litros.` : ''}</p>
       <p className="suave p">{q.mediaDia > 0 && `Saem ${nu(q.mediaDia)} litros por dia. `}{adm && q.saldo != null && `Custo de ${rs2(custo)} por litro, ${rs(Math.max(0, q.saldo) * custo)} em estoque.`}</p>
       {div.length > 0 && <button type="button" className="nota forte" style={{ border: 0, textAlign: 'left', cursor: 'pointer' }} onClick={() => setAb(div.at(-1)!.m.id)}><b>{q.semRegistro > 0 ? `${nu(q.semRegistro, 1)} litros passaram na bomba sem registro` : 'O número da bomba não confere'}</b><p>{div.length === 1 ? '1 abastecimento para conferir.' : `${div.length} abastecimentos para conferir.`} Toque para ver.</p></button>}
-      <div className="acoes-l">{x.ativo && <><button className="bt forte" onClick={() => setTela({ t: 'entrada', x })}>Chegou diesel</button><button className="bt" onClick={() => setTela({ t: 'saida', x })}>Abastecer</button></>}{adm && <>{q.saldo != null && <button className="bt" onClick={() => setTela({ t: 'ajuste', x })}>Acertar saldo</button>}<button className="bt" onClick={() => setTela({ t: 'config', x })}>Configurar</button></>}</div></section>)}</div>
+      <div className="acoes-l">{x.ativo && <><button className="bt" onClick={() => setTela({ t: 'entrada', x })}>Chegou diesel</button><button className="bt" onClick={() => setTela({ t: 'saida', x })}>Abastecer</button></>}{adm && <>{q.saldo != null && <button className="bt" onClick={() => setTela({ t: 'ajuste', x })}>Acertar saldo</button>}<button className="bt" onClick={() => setTela({ t: 'config', x })}>Configurar</button></>}</div></section>)}</div>
     {!ds.length && <p className="papel suave">Nenhum depósito cadastrado.</p>}
     <section className={largo ? 'quadro' : 'papel entra'}><div className={largo ? 'filtros' : 'pilha'}><h2>Entradas e saídas</h2>{ds.length > 1 && <Seg<string> rotulo="Depósito" v={qual} muda={setQual} itens={[['', 'Todos'], ...ds.map(y => [y.x.id, y.x.nome] as [string, string])]} />}</div>
       {largo ? <Tabela key={qual} nome="Entradas e saídas" xs={ms} id={y => y.id} abrir={y => setAb(y.id)} vazio="Nada registrado ainda." cols={[{ t: 'Quando', o: y => y.em, v: y => <span className="nq">{quando(y.em)}</span> }, { t: 'Depósito', o: y => dep(y.deposito_id)?.nome, v: y => dep(y.deposito_id)?.nome }, { t: 'Veículo', o: y => titulo(d, y), v: y => <b>{titulo(d, y)}</b> }, { t: 'Quem', o: y => y.motorista_id && nomeDe(d, y.motorista_id), v: y => y.motorista_id ? nomeDe(d, y.motorista_id) : <span className="suave">Escritório</span> }, { t: 'Km', dir: true, o: y => y.km, v: y => y.km != null ? nu(y.km) : '–' }, { t: 'Horímetro', dir: true, o: y => y.horimetro, v: y => y.horimetro != null ? nu(y.horimetro, 1) : '–' }, { t: 'Bomba', dir: true, o: y => y.bomba, v: y => y.bomba != null ? nu(y.bomba, 1) : '–' }, { t: 'Litros', dir: true, o: y => y.litros, v: litros }, { t: '', v: alerta }]} />

@@ -6,7 +6,6 @@ import laranja from './icones3d/laranja.webp'
 import materiais from './icones3d/materiais.webp'
 import neutroC from './icones3d/neutro-claro.webp'
 import neutroE from './icones3d/neutro-escuro.webp'
-import selecionado from './icones3d/selecionado.webp'
 import { Icone } from './icones'
 
 /* Estilo dos ícones dos menus e dos botões de gasto, à escolha de cada pessoa. O padrão é o traço.
@@ -24,8 +23,8 @@ const chave = (email: string) => 'frota:icones:' + email.toLowerCase()
 const usar = (e: Estilo) => {
   atual = e; falhou = false
   if (e !== 'traco') {
-    const raiz = document.documentElement.style, fs = [...FOLHA[e], selecionado].map(u => new URL(u, document.baseURI).href);
-    ['--i3-claro', '--i3-escuro', '--i3-sel'].forEach((v, i) => raiz.setProperty(v, `url("${fs[i]}")`))
+    const raiz = document.documentElement.style, fs = FOLHA[e].map(u => new URL(u, document.baseURI).href);
+    ['--i3-claro', '--i3-escuro'].forEach((v, i) => raiz.setProperty(v, `url("${fs[i]}")`))
     // Sem sinal e sem a imagem guardada: volta para o traço em vez de deixar o menu sem ícone
     for (const f of new Set(fs)) { const i = new Image(); i.onerror = () => { if (atual === e && !falhou) { falhou = true; avisa() } }; i.src = f }
   }
