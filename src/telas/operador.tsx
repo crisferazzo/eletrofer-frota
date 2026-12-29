@@ -4,6 +4,7 @@ import { hoje } from '../dados/api'
 import { MOTIVOS, aberta, diaAberto, horas, nomeMotivo, trabalhadas } from '../dominio/obras'
 import { nomeMaquina } from '../dominio/maquinas'
 import { nomesOleo } from '../dominio/oleo'
+import { diesel, horimetro, jornada, valorGasto } from '../dominio/plausivel'
 import { AbastecerDeposito } from './deposito'
 import { EscolheOleos } from './oleo'
 import type { GastoObra, HorasMaquina, Obra, ObraItem, Oleo, Pagador } from '../dominio/tipos'
@@ -23,10 +24,11 @@ function Dia({ i, h, fechar, encerrou }: { i: ObraItem; h?: HorasMaquina; fechar
   const { d, s, api, fazer } = useApp(), m = d.maquinas.find(x => x.id === i.maquina_id), [foto, setFoto] = useState<File | null>(null), [motivo, setMotivo] = useState<string>('chuva')
   const f = useForm({ n: '', parada: '', obs: '' }), lido = ler(f.v.n), fez = h ? uma(lido - h.inicial) : 0
   const ultimo = Math.max(0, ...d.obraHoras.filter(x => x.final != null && d.obraItens.find(y => y.id === x.obra_maquina_id)?.maquina_id === i.maquina_id).map(x => Number(x.final)))
-  return <Janela titulo={h ? 'Encerrar o dia' : 'Começar o dia'} acao={h ? 'Encerrar o dia' : 'Começar o dia'} fechar={fechar} enviar={async () => {
+  return <Janela titulo={h ? 'Encerrar o dia' : 'Começar o dia'} acao={h ? 'Encerrar o dia' : 'Começar o dia'} fechar={fechar} enviar={async confira => {
     const n = uma(f.num('n', 'Horímetro agora', 0, 999999)), menos = h ? Number(h.inicial) : ultimo
     if (n < menos) throw new Error(`O horímetro não pode ser menor que ${nu(menos, 1)}, ${h ? 'o do começo do dia' : 'o último registro'}.`)
     if (h && n - h.inicial > 24) throw new Error('São mais de 24 horas em um dia. Confira o horímetro.')
+    confira(h ? jornada(uma(n - h.inicial)) : horimetro(n, Math.max(ultimo, Number(m?.horimetro ?? 0))))
     const parada = h && f.v.parada.trim() ? uma(f.num('parada', 'Horas paradas', 0, 24)) : 0, id = h?.id ?? crypto.randomUUID(), arq = foto ? `${s.motorista_id}/${id}-${h ? 'fim' : 'inicio'}.jpg` : null, b = foto ? await reduzir(foto) : null
     await fazer(() => h ? api.encerrarDia({ ...h, final: n, parada_horas: parada, parada_motivo: parada ? motivo : null, obs: f.v.obs.trim() || null, foto_final: arq }, b)
       : api.comecarDia({ id, obra_maquina_id: i.id, motorista_id: s.motorista_id!, data: hoje(), inicial: n, final: null, parada_horas: 0, parada_motivo: null, obs: null, foto_inicial: arq, foto_final: null }, b), h ? 'Dia encerrado' : 'Bom trabalho!')
@@ -44,12 +46,15 @@ function Dia({ i, h, fechar, encerrou }: { i: ObraItem; h?: HorasMaquina; fechar
 const TIPOS_OBRA: [GastoObra['tipo'], string][] = [['combustivel', 'Diesel'], ['mecanica', 'Mecânica'], ['pneus', 'Pneus e esteira'], ['alimentacao', 'Alimentação'], ['limpeza', 'Limpeza'], ['arla', 'ARLA 32'], ['estacionamento', 'Estacionamento'], ['descarga', 'Descarga'], ['triagem', 'Triagem'], ['outros', 'Outro gasto']]
 function LancarObra({ tipo, itens, fechar }: { tipo: GastoObra['tipo']; itens: ObraItem[]; fechar(): void }) {
   const { d, s, api, fazer } = useApp(), comb = tipo === 'combustivel', [qual, setQual] = useState(itens[0].id), [quem, setQuem] = useState<Pagador>(comb ? 'empresa' : 'motorista'), [foto, setFoto] = useState<File | null>(null), f = useForm({ valor: '', litros: '', hori: '', descricao: '', data: hoje() }), preco = ler(f.v.valor) / ler(f.v.litros), mec = tipo === 'mecanica', [oleo, setOleo] = useState(false), [oleos, setOleos] = useState<Oleo[]>([])
-  return <Janela titulo={nomeGasto(tipo)} acao="Lançar gasto" fechar={fechar} enviar={async () => {
+  return <Janela titulo={nomeGasto(tipo)} acao="Lançar gasto" fechar={fechar} enviar={async confira => {
     if (!f.v.data || f.v.data > hoje()) throw new Error('A data não pode ser no futuro.')
     if (mec && oleo && !oleos.length) throw new Error('Marque qual óleo foi trocado.')
     if (mec && oleo && !f.v.hori.trim()) throw new Error('Na troca de óleo, informe o horímetro.')
     const id = crypto.randomUUID(), litros = comb ? f.num('litros', 'Litros', .1, 9999) : null
-    const g: GastoObra = { id, obra_maquina_id: qual, motorista_id: s.motorista_id, tipo, data: f.v.data, valor: comb && !f.v.valor.trim() ? 0 : f.num('valor', 'Valor pago', .01), litros, horimetro: f.v.hori.trim() ? uma(f.num('hori', 'Horímetro', 0, 999999)) : null, descricao: f.v.descricao.trim().slice(0, 200) || null, comprovante: foto ? `${s.motorista_id}/${id}.jpg` : null, pago_por: quem, ...(mec && oleo ? { oleos } : {}) }
+    const valor = comb && !f.v.valor.trim() ? 0 : f.num('valor', 'Valor pago', .01), hori = f.v.hori.trim() ? uma(f.num('hori', 'Horímetro', 0, 999999)) : null
+    confira([...(valor ? valorGasto(valor, tipo) : []), ...(comb ? valor ? diesel(valor, litros!, d.parametros.preco_diesel) : litros! > 1000 ? [`São ${nu(litros!)} litros de uma vez.`] : [] : []),
+      ...(hori != null ? horimetro(hori, Number(d.maquinas.find(m => m.id === itens.find(i => i.id === qual)?.maquina_id)?.horimetro ?? 0), 500) : [])])
+    const g: GastoObra = { id, obra_maquina_id: qual, motorista_id: s.motorista_id, tipo, data: f.v.data, valor, litros, horimetro: hori, descricao: f.v.descricao.trim().slice(0, 200) || null, comprovante: foto ? `${s.motorista_id}/${id}.jpg` : null, pago_por: quem, ...(mec && oleo ? { oleos } : {}) }
     const b = foto ? await reduzir(foto) : null
     await fazer(() => api.lancarObra(g, b), 'Gasto lançado')
   }}>

@@ -86,6 +86,9 @@ export interface Api {
   iniciarViagem(id: string, km: number): Promise<void>
   concluirViagem(id: string, km: number): Promise<void>
   sincronizar(): Promise<number>
+  /** Os recusados pelo servidor: tentar de novo (todos, sem id) ou apagar do aparelho. */
+  reenviar(id?: string): Promise<void>
+  descartar(id: string): Promise<void>
   excluirLancamento(id: string): Promise<void>
   estadoAvisos(): Promise<EstadoPush>
   /** Chamar só por um toque: pede a permissão do aparelho. */
@@ -104,6 +107,8 @@ export interface Api {
   /** null: os alertas não foram ligados neste app. A resposta não pode ser guardada. */
   transito(linha: string, pos: Ponto | null, caminhao: string): Promise<Transito | null>
 }
+/** Aviso para a tela: um registro da fila acabou de ser recusado. */
+export const RECUSOU = 'frota:recusou'
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const hoje = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do aparelho
 export const vazio = (): Dados => ({ depositos: [], movimentos: [], compras: [], trocas: [], gastosDe: [], maquinas: [], maquinaValores: [], obras: [], obraItens: [], obraHoras: [], obraGastos: [], maquinaCustos: [], medicoes: [], obraAssinaturas: [], rascunhos: [], motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })

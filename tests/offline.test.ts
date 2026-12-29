@@ -58,6 +58,18 @@ it('recusa do servidor vira erro na hora e não fica reenviando', async () => {
   await expect(api.lancar(l('b'), null)).rejects.toThrow('permissão')
   recusa = ''; expect(await api.sincronizar()).toBe(0)
 })
+it('recusado depois de ficar sem sinal: aparece em não enviados, dá para tentar de novo e descartar', async () => {
+  await api.carregar(s); sinal = false
+  await api.lancar(l('n'), null)
+  sinal = true; recusa = 'O preço por litro não faz sentido.'
+  expect(await api.sincronizar()).toBe(0)
+  let d = await api.carregar(s)
+  expect(d.lancamentos).toHaveLength(0); expect(d.recusados).toMatchObject([{ id: 'n', titulo: 'Pedágio, R$ 10,00', erro: 'O preço por litro não faz sentido.' }])
+  recusa = ''; await api.reenviar('n'); d = await api.carregar(s)
+  expect(d.recusados).toEqual([]); expect(chegou.some(c => c.url.includes('lancamentos'))).toBe(true)
+  sinal = false; await api.lancar(l('m'), null); sinal = true; recusa = 'Não.'; await api.sincronizar()
+  await api.descartar('m'); expect((await api.carregar(s)).recusados).toEqual([])
+})
 it('abre sem internet com os últimos dados e limpa tudo ao sair', async () => {
   await api.carregar(s); sinal = false
   const d = await api.carregar(s); expect(d.viagens).toHaveLength(1); expect(d.cargas).toMatchObject([{ id: 'f1', valor: null }])

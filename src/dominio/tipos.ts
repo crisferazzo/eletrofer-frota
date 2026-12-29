@@ -125,7 +125,11 @@ export interface ObraValores { valor_hora: number; minimo_horas: number; transpo
 export interface HorasMaquina { id: string; obra_maquina_id: string; motorista_id: string; data: string; inicial: number; final: number | null; parada_horas: number; parada_motivo: string | null; obs: string | null; foto_inicial: string | null; foto_final: string | null; /** Já cobrado: não muda mais. */ medicao_id?: string | null; pendente?: boolean }
 export interface GastoObra { id: string; obra_maquina_id: string; motorista_id: string | null; tipo: Exclude<TipoLancamento, 'pedagio'>; data: string; valor: number; litros: number | null; horimetro: number | null; descricao: string | null; comprovante: string | null; pago_por: Pagador; criado_em?: string; oleos?: Oleo[] | null; deposito_id?: string; pendente?: boolean }
 
+/** Lançamento feito sem sinal que o servidor recusou. Fica no aparelho até a pessoa decidir. */
+export interface Recusado { id: string; titulo: string; detalhe: string; erro: string; criado: number }
 export interface Dados {
+  /** Só no aparelho de quem lançou. */
+  recusados?: Recusado[]
   depositos: Deposito[]; movimentos: MovimentoDeposito[]; compras: CompraDiesel[]; trocas: TrocaOleo[]; gastosDe: GastosDaViagem[]
   maquinas: Maquina[]; maquinaValores: MaquinaValores[]; obras: Obra[]; obraItens: ObraItem[]; obraHoras: HorasMaquina[]; obraGastos: GastoObra[]; maquinaCustos: MaquinaCustos[]; medicoes: Medicao[]; obraAssinaturas: Assinatura[]; rascunhos: Rascunho[]
   motoristas: Motorista[]; motoristaCustos: MotoristaCustos[]; caminhoes: Caminhao[]; caminhaoCustos: CaminhaoCustos[]; financiamentos: Financiamento[]

@@ -77,10 +77,11 @@ export function FormViagem({ v, base: base0, de, cliente, rota: rota0, r, fechar
   // Pedágio ninguém digita: o app prevê e depois vale o que o motorista lançar
   const n = (k: string) => Math.max(0, ler(f.v[k]) || 0), feita = rota?.chave === chave ? rota.o : null, pedagio = !cam ? 0 : base?.pedagio && chave === chave0.current ? Math.max(0, ler(base.pedagio) || 0) : pedagioDaViagem(d, { cam, origem: f.v.origem, destino: f.v.destino, km: n('km'), vazio: n('vazio'), rota: feita, v })
   const bate = choques(d, { id: v?.id, caminhao: f.v.caminhao, motorista: f.v.motorista, saida: f.v.data, dias: n('dias') }, hoje())
-  return <><Janela titulo={v ? `Editar viagem ${v.numero}` : de ? `Repetir viagem ${de.numero}` : 'Nova viagem'} acao={v ? 'Salvar' : 'Criar viagem'} fechar={fechar} enviar={async () => {
+  return <><Janela titulo={v ? `Editar viagem ${v.numero}` : de ? `Repetir viagem ${de.numero}` : 'Nova viagem'} acao={v ? 'Salvar' : 'Criar viagem'} fechar={fechar} rascunho={!v} enviar={async confira => {
     if (!f.v.caminhao || !f.v.motorista) throw new Error('Cadastre um caminhão e um motorista antes.')
     const x: Viagem = { ...(v ?? { id: crypto.randomUUID(), numero: 0, data_chegada: null, km_inicial: null, km_final: null }), caminhao_id: f.v.caminhao, motorista_id: f.v.motorista, origem: f.txt('origem', 'Cidade de saída'), destino: f.txt('destino', 'Cidade de destino'), carga: f.v.carga.trim() || null, status: f.v.status as Viagem['status'], data_saida: f.txt('data', 'Data de saída'), dias_previstos: Math.round(f.num('dias', 'Dias', 1, 90)), km_previsto: Math.round(f.num('km', 'Ida com carga', 1, 20000)), km_vazio: Math.round(f.num('vazio', 'Volta sem carga', 0, 20000)), pedagio_previsto: pedagio }
     const fs = lerFretes(fretes, x.id, x.origem, x.destino)
+    if (x.status === 'cancelada' && v && v.status !== 'cancelada') confira([`A viagem ${v.numero}, para ${x.destino}, será cancelada e sai das listas do escritório e do motorista.`])
     const novos = [...new Map(fretes.flatMap(l => l.cliente && fs.some(y => y.id === l.id) && !d.clientes.some(c => c.id === l.cliente!.id) ? [[l.cliente.id, l.cliente] as const] : [])).values()]
     await fazer(async () => { for (const c of novos) await api.salvarCliente({ id: c.id, nome: c.nome, telefone: null, prazo_dias: null, ativo: true }); await api.salvarViagem(x, fs, rota?.chave === chave ? paraViagem(rota.o, x.id) : undefined); await rasc.concluir() }, v ? 'Viagem salva' : 'Viagem criada')
   }}>

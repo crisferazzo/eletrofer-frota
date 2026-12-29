@@ -8,6 +8,13 @@ const soma = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x),
 export const diasAte = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 864e5)
 export const cidade = (s: string) => s.split(',')[0].trim()
 
+/** Viagens já concluídas em que um gasto desta data ainda pode entrar: deste motorista e caminhão, sem acerto fechado.
+    Sem isto, o que é lançado depois de concluir fica fora do acerto sem ninguém perceber. */
+export function viagensParaGasto(d: Pick<Dados, 'viagens' | 'acertos'>, motorista: string | null | undefined, caminhao: string, data: string): Viagem[] {
+  return d.viagens.filter(v => v.status === 'concluida' && v.motorista_id === motorista && v.caminhao_id === caminhao && !d.acertos.some(a => a.viagem_id === v.id)
+    && data >= v.data_saida && data <= maisDias(v.data_chegada ?? v.data_saida, 3)).sort((a, b) => (b.data_chegada ?? b.data_saida).localeCompare(a.data_chegada ?? a.data_saida))
+}
+
 /* A receber ----------------------------------------------------------------------------------------------------------- */
 export interface AReceber { f: Frete; v: Viagem; cliente: Cliente | null; aberto: number; vence: string; situacao: 'atrasado' | 'avencer' | 'rodando' }
 const fim = (v: Viagem) => v.data_chegada ?? maisDias(v.data_saida, v.dias_previstos - 1)

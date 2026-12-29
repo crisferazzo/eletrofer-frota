@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { CaixaAvisos, ConviteAvisos } from '../avisos'
 import { Cabecalho, TopoWeb } from '../cabecalho'
+import { NaoEnviados } from '../nao-enviados'
 import { hoje } from '../dados/api'
 import { agenda, semLancar, voltaDe } from '../dominio/atendimento'
 import { fretesDe } from '../dominio/custos'
@@ -79,5 +80,5 @@ function Viagens() {
 export function AppAtendimento() {
   const { pathname } = useLocation(), largo = useLargo()
   return <div className="adm">{largo ? <Lateral /> : <Cabecalho />}{largo ? <TopoWeb /> : <Nav itens={[['/', 'Captar', 'alvo', '/captar'], ['/acompanhar', 'Acompanhar', 'painel'], ['/viagens', 'Serviços', 'servico', '/obras'], ['/clientes', 'Clientes', 'clientes'], ['/frota', 'Frota', 'viagem', ROTAS_FROTA]]} />}
-    <main className="miolo" key={pathname}>{pathname === '/' && <ConviteAvisos />}<Routes><Route path="/" element={<Captar />} /><Route path="/captar" element={<Captar />} /><Route path="/acompanhar" element={<Acompanhar />} /><Route path="/clientes" element={<ClientesAtende />} /><Route path="/frota" element={<Caminhoes />} /><Route path="/maquinas" element={<Maquinas abas={<AbasFrota />} />} /><Route path="/depositos" element={<Depositos abas={<AbasFrota />} />} /><Route path="/oleo" element={<OleoFrota abas={<AbasFrota />} />} /><Route path="/oficinas" element={<Oficinas abas={<AbasFrota />} />} /><Route path="/postos" element={<Postos abas={<AbasFrota />} />} /><Route path="/viagens" element={<Viagens />} /><Route path="/obras" element={<Obras />} /><Route path="/motoristas" element={<Motoristas />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main><CaixaAvisos /></div>
+    <main className="miolo" key={pathname}><NaoEnviados />{pathname === '/' && <ConviteAvisos />}<Routes><Route path="/" element={<Captar />} /><Route path="/captar" element={<Captar />} /><Route path="/acompanhar" element={<Acompanhar />} /><Route path="/clientes" element={<ClientesAtende />} /><Route path="/frota" element={<Caminhoes />} /><Route path="/maquinas" element={<Maquinas abas={<AbasFrota />} />} /><Route path="/depositos" element={<Depositos abas={<AbasFrota />} />} /><Route path="/oleo" element={<OleoFrota abas={<AbasFrota />} />} /><Route path="/oficinas" element={<Oficinas abas={<AbasFrota />} />} /><Route path="/postos" element={<Postos abas={<AbasFrota />} />} /><Route path="/viagens" element={<Viagens />} /><Route path="/obras" element={<Obras />} /><Route path="/motoristas" element={<Motoristas />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></main><CaixaAvisos /></div>
 }

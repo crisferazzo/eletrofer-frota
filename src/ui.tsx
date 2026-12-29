@@ -88,21 +88,41 @@ export function Nav({ itens }: { itens: [string, string, string, string?][] }) {
   return <nav className="nav" style={{ '--n': itens.length, '--i': i } as CSSProperties}>{i >= 0 && <i><b key={i} /></i>}{itens.map(([p, n, ic], k) => <Link key={p} to={p} className={k === i ? 'on' : ''} aria-current={k === i ? 'page' : undefined} onClick={() => lado(k)}><IconeMenu n={ic} />{n}</Link>)}</nav>
 }
 
+/** Antes de gravar um número estranho, a janela mostra o aviso e espera a pessoa confirmar. */
+export type Confira = (avisos: string[]) => void
+class Duvida extends Error { constructor(readonly avisos: string[]) { super(avisos.join(' ')) } }
+
+/** Para o que se preenche por toque (escolher da lista), que não dispara o onChange do formulário. */
+export const Alterado = createContext<() => void>(() => {})
+
 /** Folha que sobe no celular (arraste para baixo para fechar) e gaveta à direita no computador. */
-export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', classe }: { classe?: string; titulo: string; fechar(): void; children: ReactNode; enviar?: () => Promise<void>; acao?: string }) {
+export function Janela({ titulo, fechar, children, enviar, acao = 'Salvar', classe, rascunho, alterado }: { classe?: string; /** Há conteúdo que não veio de um campo, como a assinatura. */ alterado?: boolean; /** O que foi digitado já fica guardado: fechar não pergunta. */ rascunho?: boolean; titulo: string; fechar(): void; children: ReactNode; enviar?: (confira: Confira) => Promise<void>; acao?: string }) {
+  // aceitos: avisos que a pessoa já viu. Qualquer mudança no formulário zera, e o app pergunta de novo.
+  const aceitos = useRef(new Set<string>()), [duvidas, setDuvidas] = useState<string[]>([]), desde = useRef(0)
+  const confira: Confira = avisos => { const novos = avisos.filter(a => !aceitos.current.has(a)); if (novos.length) throw new Duvida(novos) }
+  // sujo: a pessoa digitou algo. perguntando: tentou fechar assim, e o app pede para confirmar o descarte.
+  const sujo = useRef(false), [perguntando, setPerguntando] = useState(false)
+  const mudou = (e: FormEvent) => {
+    if (!e.currentTarget.contains(e.target as Node)) return // veio de uma janela aberta por cima desta
+    sujo.current = true; setPerguntando(false); if (aceitos.current.size) { aceitos.current.clear(); setDuvidas([]) }
+  }
   const r = useRef<HTMLDialogElement>(null), [erro, setErro] = useState(''), [indo, setIndo] = useState(false), y0 = useRef<{ y: number; em: number } | null>(null), mov = useRef<ReturnType<typeof nascer>>(null)
   // .adm: no computador do escritório, a janela é uma gaveta à direita
   const [onde] = useState(() => document.querySelector('.adm') ?? document.body)
   useEffect(() => { document.documentElement.style.setProperty('--rol', scrollY + innerHeight / 2 + 'px'); r.current!.showModal(); mov.current = nascer(r.current!); document.documentElement.style.overflow = 'hidden'; return () => { mov.current?.desfazer(); if (!document.querySelector('dialog[open]')) document.documentElement.style.overflow = '' } }, [])
   const indoEmbora = useRef(false), some = () => { if (indoEmbora.current) return; indoEmbora.current = true; setTimeout(fechar, mov.current?.fechar() ?? 0) }
-  const vai = async (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); if (indo) return; setErro(''); setIndo(true); try { await enviar?.(); some() } catch (x) { setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
+  // Os 700 ms evitam que um toque duplo confirme o aviso sem a pessoa ler
+  const marca = () => { sujo.current = true }
+  const tentaFechar = () => { if ((sujo.current || alterado) && enviar && !rascunho) { setPerguntando(true); return false } some(); return true }
+  const volta = () => { const j = r.current!; j.style.transition = 'transform .2s var(--mola)'; j.style.transform = ''; setTimeout(() => { if (r.current) r.current.style.transition = '' }, 210) }
+  const vai = async (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); if (indo || Date.now() - desde.current < 700) return; setErro(''); setIndo(true); try { await enviar?.(confira); some() } catch (x) { if (x instanceof Duvida) { x.avisos.forEach(a => aceitos.current.add(a)); setDuvidas(d => [...d, ...x.avisos]); desde.current = Date.now() } else setErro((x as Error).message); setIndo(false); navigator.vibrate?.([30, 40, 30]) } }
   const puxa = (e: PointerEvent) => { if (y0.current != null) r.current!.style.transform = `translateY(${Math.max(0, e.clientY - y0.current.y)}px)` }
-  const solta = (e: PointerEvent) => { if (y0.current == null) return; const d = e.clientY - y0.current.y, v = d / Math.max(1, e.timeStamp - y0.current.em); y0.current = null; if (d > 110 || (d > 24 && v > .55)) some(); // passou do ponto ou foi um gesto rápido
-    else { r.current!.style.transition = 'transform .2s var(--mola)'; r.current!.style.transform = ''; setTimeout(() => { if (r.current) r.current.style.transition = '' }, 210) } }
+  const solta = (e: PointerEvent) => { if (y0.current == null) return; const d = e.clientY - y0.current.y, v = d / Math.max(1, e.timeStamp - y0.current.em); y0.current = null; if (!(d > 110 || (d > 24 && v > .55)) || !tentaFechar()) volta() } // fecha se passou do ponto ou foi um gesto rápido
   // Fora da tela que a abriu: um formulário dentro de outro recarregaria a página ao salvar
-  return createPortal(<dialog ref={r} className={classe} onCancel={e => { e.preventDefault(); e.stopPropagation(); some() }} onClick={e => { if (e.target === r.current && !enviar) some() }} aria-label={titulo}><form onSubmit={vai} noValidate>
-    <div className="alca" onPointerDown={e => { if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return; y0.current = { y: e.clientY, em: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={puxa} onPointerUp={solta} onPointerCancel={solta}><h2>{titulo}</h2><button type="button" className="bt" aria-label="Fechar" onClick={some}><Icone n="x" /></button></div>
-    {children}{enviar ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : acao}</button></div> : <div />}</form></dialog>, onde)
+  return createPortal(<dialog ref={r} className={classe} onCancel={e => { e.preventDefault(); e.stopPropagation(); tentaFechar() }} onClose={e => { if (e.target === e.currentTarget) some() /* o navegador pode fechar à força no segundo "voltar" */ }} onClick={e => { if (e.target === r.current && !enviar) some() }} aria-label={titulo}><form onSubmit={vai} onChange={mudou} noValidate>
+    <div className="alca" onPointerDown={e => { if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return; y0.current = { y: e.clientY, em: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={puxa} onPointerUp={solta} onPointerCancel={solta}><h2>{titulo}</h2><button type="button" className="bt" aria-label="Fechar" onClick={tentaFechar}><Icone n="x" /></button></div>
+    <Alterado.Provider value={marca}>{children}</Alterado.Provider>{enviar ? <div className="pe pilha" style={{ gap: 10 }}>{erro && <p className="erro" role="alert">{erro}</p>}{duvidas.length > 0 && <div className="nota" role="alert"><b>Confira antes de salvar</b>{duvidas.map(a => <p key={a}>{a}</p>)}</div>}{perguntando ? <div className="nota pilha" role="alert" style={{ gap: 10 }}><b>Descartar o que você preencheu?</b><div className="linha"><button type="button" className="bt forte" style={{ flex: 1 }} onClick={() => setPerguntando(false)}>Continuar</button><button type="button" className="bt" style={{ color: 'var(--ruim)' }} onClick={some}>Descartar</button></div></div>
+      : <button className="bt forte g">{indo && <span className="gira" />}{indo ? 'Salvando' : duvidas.length ? 'Está certo, salvar' : acao}</button>}</div> : <div />}</form></dialog>, onde)
 }
 /** i: ícone de explicação. Fica fora do label, para o toque no nome continuar levando ao campo. */
 export const Campo = ({ r, dica, i, children }: { r: string; dica?: ReactNode; i?: ReactNode; children: ReactNode }) => {

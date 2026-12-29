@@ -3,7 +3,9 @@ import { Info } from '../ajuda'
 import { hoje } from '../dados/api'
 import { maisDias } from '../dominio/analise'
 import { estranhos } from '../dominio/dinheiro'
+import { precoDiesel } from '../dominio/custos'
 import { nomeTipo } from '../dominio/gastos'
+import { branda, diesel, kmPainel, valorGasto } from '../dominio/plausivel'
 import { ehTrocaDeOleo, nomesOleo } from '../dominio/oleo'
 import type { Lancamento, Oleo, Pagador } from '../dominio/tipos'
 import { Campo, Icone, Janela, Num, Seg, dt, escreve, nu, rs2, useApp, useForm } from '../ui'
@@ -19,13 +21,18 @@ export function Gasto({ l, fechar }: { l: Lancamento; fechar(): void }) {
   const [foto, setFoto] = useState<string | null | undefined>(l.comprovante ? undefined : null), [certeza, setCerteza] = useState(false), [erro, setErro] = useState(''), avisos = adm ? estranhos(l, d) : []
   useEffect(() => { if (l.comprovante) void api.linkComprovante(l.comprovante).then(setFoto, () => setFoto(null)) }, [l.comprovante, api])
   const faz = async (g: () => Promise<void>, m: string) => { setErro(''); try { await fazer(g, m); fechar() } catch (e) { setErro((e as Error).message) } }
-  return <Janela titulo={dep ? l.descricao ?? 'Depósito da empresa' : servico ?? nomeTipo(l.tipo)} fechar={fechar} acao="Salvar correção" enviar={pode ? async () => {
+  return <Janela titulo={dep ? l.descricao ?? 'Depósito da empresa' : servico ?? nomeTipo(l.tipo)} fechar={fechar} acao="Salvar correção" enviar={pode ? async confira => {
     const km = f.v.km.trim() ? Math.round(f.num('km', 'Km do painel', 1)) : null
     if (comb && km == null) throw new Error('Confira o campo "Km do painel".')
     if (ehTrocaDeOleo(servico) && !oleos.length) throw new Error('Marque qual óleo foi trocado.')
     if (!f.v.data || f.v.data > hoje()) throw new Error('Confira a data.')
     if (quem === 'empresa' && f.v.vence && f.v.vence < f.v.data) throw new Error('O vencimento não pode ser antes da compra.')
-    await fazer(() => api.corrigirLancamento({ ...l, oleos: oleos.length ? oleos : null, valor: f.num('valor', 'Valor', .01), litros: comb ? f.num('litros', 'Litros', .1, 5000) : null, km, tanque_cheio: comb && cheio, descricao: f.v.descricao.trim() || null, data: f.v.data, pago_por: quem, vencimento: quem === 'empresa' && f.v.vence || null }), 'Gasto corrigido')
+    const valor = f.num('valor', 'Valor', .01), litros = comb ? f.num('litros', 'Litros', .1, 5000) : null
+    // Só confere o que mudou: corrigir a descrição de um gasto antigo não esbarra no km de hoje
+    const conta = () => [...(valor !== l.valor || litros !== l.litros ? [...valorGasto(valor, l.tipo), ...(comb ? diesel(valor, litros!, precoDiesel(d.lancamentos.filter(x => x.id !== l.id && x.caminhao_id === l.caminhao_id), d.parametros.preco_diesel), c?.tanque_litros) : [])] : []),
+      ...(km != null && km !== l.km && c && km > c.km_atual ? kmPainel(km, c.km_atual) : [])]
+    confira(adm ? branda(conta) : conta())
+    await fazer(() => api.corrigirLancamento({ ...l, oleos: oleos.length ? oleos : null, valor, litros, km, tanque_cheio: comb && cheio, descricao: f.v.descricao.trim() || null, data: f.v.data, pago_por: quem, vencimento: quem === 'empresa' && f.v.vence || null }), 'Gasto corrigido')
   } : undefined}>
     <p className="suave">{c?.placa}, {dt(l.data)}{adm && l.motorista_id && `, ${d.motoristas.find(m => m.id === l.motorista_id)?.nome}`}{l.prestador_id && `, ${d.prestadores.find(p => p.id === l.prestador_id)?.nome}`}</p>
     {avisos.length > 0 && <div className="nota"><div className="linha" style={{ gap: 0, flexWrap: 'nowrap' }}><b>Confira este gasto</b><Info k="conferir" /></div>{avisos.map(a => <p key={a}>{a}.</p>)}<button type="button" className="bt" style={{ marginTop: 10 }} onClick={() => faz(() => api.conferirGasto(l.id), 'Marcado como certo')}><Icone n="ok" />Está certo</button></div>}

@@ -5,6 +5,7 @@ import { FOLGA_BOMBA, PRODUTO, custoLitro, divergencias, leituras, nomeDeposito,
 import type { Caminhao, CompraDiesel, Deposito, Maquina, MovimentoDeposito } from '../dominio/tipos'
 import { reduzir } from '../foto'
 import { rotuloMaq } from '../maquina'
+import { branda, cabe, horimetro, kmPainel } from '../dominio/plausivel'
 import { Campo, Icone, Janela, Num, Seg, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Tabela, useLargo } from '../web'
 import { nomeDe } from './viagens'
@@ -20,14 +21,16 @@ export function AbastecerDeposito({ cams, maqs, fechar, deposito }: { cams: Cami
   const { d, s, api, fazer } = useApp(), mot = s.papel === 'motorista', ds = d.depositos.filter(x => x.ativo), [dep, setDep] = useState(deposito ?? (ds.length === 1 ? ds[0].id : '')), [vei, setVei] = useState(cams[0] ? 'c' + cams[0].id : maqs[0] ? 'q' + maqs[0].id : ''), [cheio, setCheio] = useState(true), [foto, setFoto] = useState<File | null>(null)
   const f = useForm({ litros: '', bomba: '', km: '', hori: '', em: agora(), quem: '' }), c = cams.find(x => 'c' + x.id === vei), m = maqs.find(x => 'q' + x.id === vei), previa = useMemo(() => foto ? URL.createObjectURL(foto) : '', [foto])
   if (!ds.length || !vei) return <Janela titulo="Depósito da empresa" fechar={fechar}><p>{ds.length ? 'Nenhum veículo está com você agora. Fale com o escritório.' : 'Nenhum depósito ativo. Fale com o escritório.'}</p></Janela>
-  return <Janela titulo="Depósito da empresa" acao="Registrar abastecimento" fechar={fechar} enviar={async () => {
+  return <Janela titulo="Depósito da empresa" acao="Registrar abastecimento" fechar={fechar} enviar={async confira => {
     if (!dep) throw new Error('Escolha o depósito.')
     const litros = f.num('litros', 'Litros', .1, 3000), bomba = uma(f.num('bomba', 'Número embaixo da bomba', 0, 99999999)), km = c ? Math.round(f.num('km', 'Km do painel', 1)) : null, em = new Date(f.v.em)
-    if (c && km! < c.km_atual - 3000) throw new Error(`O km parece baixo. O último registro do caminhão foi ${nu(c.km_atual)}.`)
+    const hori = f.v.hori.trim() ? uma(f.num('hori', 'Horímetro', 0, 999999)) : null
+    const conta = () => [...(c ? [...kmPainel(km!, c.km_atual), ...cabe(litros, c.tanque_litros)] : []), ...(hori != null && m ? horimetro(hori, Number(m.horimetro), 500) : [])]
+    confira(mot ? conta() : branda(conta))
     if (isNaN(+em) || +em > Date.now() + 6e5) throw new Error('Confira a data e a hora.')
     // Viagem e obra só para aparecer no aparelho até subir: quem decide é o servidor
     const base = { ...vazio(dep, 'saida'), viagem_id: c ? d.viagens.find(v => v.caminhao_id === c.id && v.status === 'em_andamento')?.id ?? null : null, obra_maquina_id: m ? d.obraItens.find(i => i.maquina_id === m.id && d.obras.some(o => o.id === i.obra_id && o.status === 'em_andamento'))?.id ?? null : null }, b = foto ? await reduzir(foto) : null
-    await fazer(() => api.abastecerDeposito({ ...base, em: em.toISOString(), litros, bomba, km, horimetro: f.v.hori.trim() ? uma(f.num('hori', 'Horímetro', 0, 999999)) : null, caminhao_id: c?.id ?? null, maquina_id: m?.id ?? null, motorista_id: mot ? s.motorista_id : f.v.quem || null, tanque_cheio: !!c && cheio, foto: foto ? `${s.motorista_id ?? 'escritorio'}/${base.id}.jpg` : null }, b), 'Abastecimento registrado')
+    await fazer(() => api.abastecerDeposito({ ...base, em: em.toISOString(), litros, bomba, km, horimetro: hori, caminhao_id: c?.id ?? null, maquina_id: m?.id ?? null, motorista_id: mot ? s.motorista_id : f.v.quem || null, tanque_cheio: !!c && cheio, foto: foto ? `${s.motorista_id ?? 'escritorio'}/${base.id}.jpg` : null }, b), 'Abastecimento registrado')
   }}>
     <div className="pilha" style={{ gap: 6 }}><span className="rot">Qual depósito</span><Seg<string> rotulo="Qual depósito" v={dep} muda={setDep} itens={ds.map(x => [x.id, nomeDeposito(x)])} /></div>
     {cams.length + maqs.length > 1 ? <Campo r="Veículo"><select value={vei} onChange={e => setVei(e.target.value)}>{cams.map(x => <option key={x.id} value={'c' + x.id}>{x.placa} {x.modelo}</option>)}{maqs.map(x => <option key={x.id} value={'q' + x.id}>{rotuloMaq(x)}</option>)}</select></Campo> : <p><b>{c ? `${c.placa} ${c.modelo}` : rotuloMaq(m)}</b></p>}

@@ -2,7 +2,7 @@ import './estilo.css'
 import { Component, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, MemoryRouter } from 'react-router-dom'
-import { DEMO, type Api } from './dados/api'
+import { DEMO, RECUSOU, type Api } from './dados/api'
 import { vigia } from './dominio/auditoria'
 import { naFila } from './dominio/obras'
 import { PAPEIS, type Dados, type Papel, type Sessao } from './dominio/tipos'
@@ -42,13 +42,15 @@ function App({ api, modo, recado, sairDaqui }: { api: Api; modo?: Modo; recado?:
     if (!s || s === 'sem_acesso') return
     const sobe = async () => { try { const n = await api.sincronizar(); if (n) avisar(n === 1 ? '1 registro enviado' : `${n} registros enviados`); setD(await api.carregar(s)) } catch { /* tenta de novo depois */ } }
     if (!api.demo) void sobe()
+    const recusou = () => { avisar('Um registro foi recusado. Veja em Não enviados.', 'atencao'); void sobe() }
+    if (!api.demo) addEventListener(RECUSOU, recusou)
     const volta = () => { if (document.visibilityState === 'visible' && !api.demo) void sobe() }
     const cada = api.demo ? 0 : window.setInterval(() => { if (navigator.onLine) void api.sincronizar().then(n => { if (n) void sobe() }).catch(() => {}) }, 60000)
     // Notificação que chegou com o app aberto (atualiza a lista) ou foi tocada (abre a tela dela)
     const recado = (e: MessageEvent) => { if (e.data?.ir) location.hash = '#' + e.data.ir; if (e.data?.aviso || e.data?.ir) void sobe() }
     navigator.serviceWorker?.addEventListener('message', recado)
     addEventListener('online', sobe); document.addEventListener('visibilitychange', volta)
-    return () => { clearInterval(cada); navigator.serviceWorker?.removeEventListener('message', recado); removeEventListener('online', sobe); document.removeEventListener('visibilitychange', volta) }
+    return () => { clearInterval(cada); removeEventListener(RECUSOU, recusou); navigator.serviceWorker?.removeEventListener('message', recado); removeEventListener('online', sobe); document.removeEventListener('visibilitychange', volta) }
   }, [s, api, avisar])
   // Registro de auditoria: o administrador é avisado se algo gravado antes mudou por fora do app
   const [mexeram, setMexeram] = useState(false), admin = !!s && s !== 'sem_acesso' && s.papel === 'admin'

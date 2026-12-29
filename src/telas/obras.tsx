@@ -9,6 +9,7 @@ import { nomesOleo } from '../dominio/oleo'
 import type { Dados, GastoObra, HorasMaquina, Obra, ObraItem, Rascunho } from '../dominio/tipos'
 import { Maq, rotuloMaq } from '../maquina'
 import { zap } from '../pdf'
+import { branda, horimetro, jornada } from '../dominio/plausivel'
 import { Campo, Icone, Janela, Num, Seg, dt, dtAno, escreve, ler, nu, rs, rs2, useApp, useForm } from '../ui'
 import { Rascunhos, useRascunho } from '../rascunho'
 import { Tabela, useLargo } from '../web'
@@ -42,7 +43,7 @@ export function FormObra({ o, r, base, fechar }: { o?: Obra; r?: Rascunho; base?
   const num = (t: string, nome: string, max: number) => { if (!t.trim()) return 0; const n = ler(t); if (!(n >= 0 && n <= max)) throw new Error(`Confira o campo "${nome}".`); return n }
   const prontas = d.maquinas.filter(m => !m.rascunho).length
   if (!prontas || !operadores.length) return <Janela titulo="Nova obra" fechar={fechar}><p>Para criar uma obra, é preciso ter {[!prontas && 'uma máquina', !operadores.length && 'um operador'].filter(Boolean).join(' e ')} no cadastro.{!prontas && d.maquinas.length > 0 && ' As máquinas que estão como rascunho precisam ser completadas antes.'}</p><p className="suave p">Máquinas ficam em Frota. Para o operador, abra Equipe e marque o que a pessoa faz.</p></Janela>
-  return <Janela titulo={o ? `Editar obra ${o.numero}` : 'Nova obra'} acao={o ? 'Salvar' : 'Criar obra'} fechar={fechar} enviar={async () => {
+  return <Janela titulo={o ? `Editar obra ${o.numero}` : 'Nova obra'} acao={o ? 'Salvar' : 'Criar obra'} fechar={fechar} rascunho={!o} enviar={async confira => {
     const n: Obra = { id: o?.id ?? crypto.randomUUID(), numero: o?.numero ?? 0, cliente_id: cliente?.id ?? null, nome: f.txt('nome', 'Nome da obra').slice(0, 120), local: f.txt('local', 'Local').slice(0, 160), status: f.v.status as Obra['status'], inicio: f.txt('inicio', 'Início'), fim_previsto: f.v.fim || null, encerrada_em: o?.encerrada_em ?? null, obs: f.v.obs.trim().slice(0, 600) || null }
     if (!cliente) throw new Error('Informe o cliente que pediu o serviço.')
     const doc = cad?.documento ?? limpaDoc(f.v.doc), fone = f.v.fone.trim().slice(0, 40) || null
@@ -54,6 +55,7 @@ export function FormObra({ o, r, base, fechar }: { o?: Obra; r?: Rascunho; base?
     if (xs.some(l => !l.maquina || !l.operador)) throw new Error('Escolha a máquina e o operador.')
     if (new Set(xs.map(l => l.maquina)).size < xs.length) throw new Error('A mesma máquina aparece duas vezes nesta obra.')
     const itens: ObraItem[] = xs.map(l => ({ id: l.id, obra_id: n.id, maquina_id: l.maquina, motorista_id: l.operador, valores: { valor_hora: num(l.valor, 'Valor da hora', 99999), minimo_horas: num(l.minimo, 'Mínimo de horas', 9999), transporte: num(l.transporte, 'Transporte da máquina', 999999), diesel_cliente: l.diesel, cobra_espera: l.espera } }))
+    if (n.status === 'cancelada' && o && o.status !== 'cancelada') confira([`A obra ${o.numero}, ${n.nome}, será cancelada e sai das listas do escritório e do operador.`])
     await fazer(async () => { if (!cad) await api.salvarCliente({ id: cliente.id, nome: cliente.nome, telefone: fone, prazo_dias: null, ativo: true, documento: doc }); else if (!cad.documento) await api.completarCliente(cad.id, doc, fone); await api.salvarObra(n, itens); await rasc.concluir() }, o ? 'Obra salva' : 'Obra criada')
   }}>
     <Escolha r="Cliente" dica="Buscar ou incluir" itens={ordena(d.clientes)} todos={d.clientes} v={cliente} muda={x => { setCliente(x); f.setV(v => ({ ...v, doc: '', fone: '' })) }} incluir="s" />
@@ -79,11 +81,12 @@ export function FormObra({ o, r, base, fechar }: { o?: Obra; r?: Rascunho; base?
 function FormDia({ h, itens, fechar }: { h?: HorasMaquina; itens: ObraItem[]; fechar(): void }) {
   const { d, api, fazer } = useApp(), [certeza, setCerteza] = useState(false), [erro, setErro] = useState('')
   const f = useForm({ item: h?.obra_maquina_id ?? itens[0].id, data: h?.data ?? hoje(), inicial: escreve(h?.inicial ?? maqDe(d, itens[0].maquina_id)?.horimetro), final: escreve(h?.final), parada: escreve(h?.parada_horas || null), motivo: h?.parada_motivo ?? 'chuva', obs: h?.obs ?? '' })
-  return <Janela titulo={h ? 'Corrigir dia' : 'Incluir dia'} fechar={fechar} enviar={async () => {
+  return <Janela titulo={h ? 'Corrigir dia' : 'Incluir dia'} fechar={fechar} enviar={async confira => {
     const i = itens.find(x => x.id === f.v.item)!, ini = Math.round(f.num('inicial', 'Horímetro no começo', 0, 999999) * 10) / 10, fim = f.v.final.trim() || !h ? Math.round(f.num('final', 'Horímetro no fim', 0, 999999) * 10) / 10 : null
     if (!f.v.data || f.v.data > hoje()) throw new Error('Confira a data.')
     if (fim != null && (fim < ini || fim - ini > 24)) throw new Error(fim < ini ? 'O horímetro do fim não pode ser menor que o do começo.' : 'São mais de 24 horas em um dia. Confira o horímetro.')
     const parada = f.v.parada.trim() ? f.num('parada', 'Horas paradas', 0, 24) : 0
+    confira([...(ini !== Number(h?.inicial) ? branda(() => horimetro(ini, Number(maqDe(d, i.maquina_id)?.horimetro ?? 0))) : []), ...(fim != null ? jornada(Math.round((fim - ini) * 10) / 10) : [])])
     await fazer(() => api.salvarDia({ foto_inicial: null, foto_final: null, ...h, id: h?.id ?? crypto.randomUUID(), obra_maquina_id: i.id, motorista_id: h?.motorista_id ?? i.motorista_id, data: f.v.data, inicial: ini, final: fim, parada_horas: parada, parada_motivo: parada ? f.v.motivo : null, obs: f.v.obs.trim() || null }), h ? 'Dia corrigido' : 'Dia incluído')
   }}>
     {!h && itens.length > 1 && <Campo r="Máquina"><select {...f.liga('item')} onChange={e => { const i = itens.find(x => x.id === e.target.value)!; f.setV(v => ({ ...v, item: i.id, inicial: escreve(maqDe(d, i.maquina_id)?.horimetro) })) }}>{itens.map(i => <option key={i.id} value={i.id}>{rotuloMaq(maqDe(d, i.maquina_id))}</option>)}</select></Campo>}

@@ -47,7 +47,7 @@ export function Assinar({ h, fechar }: { h: HorasMaquina; fechar(): void }) {
   // Uma assinatura cobre todos os dias deste operador na obra que ainda estão sem ela
   const [dias] = useState(() => semAssinatura(d, i?.obra_id ?? '').filter(x => x.motorista_id === h.motorista_id).sort((a, b) => a.data.localeCompare(b.data) || a.inicial - b.inicial)), soma = dias.reduce((s, x) => s + trabalhadas(x), 0)
   useEffect(() => () => { if (u) URL.revokeObjectURL(u) }, [u])
-  return <Janela titulo="Assinatura do cliente" acao="Confirmar assinatura" fechar={fechar} enviar={async () => {
+  return <Janela titulo="Assinatura do cliente" acao="Confirmar assinatura" fechar={fechar} alterado={!!t || !!foto} enviar={async () => {
     if (!c) throw new Error('Esta obra está sem cliente. Peça ao escritório para completar o cadastro.')
     if (!t) throw new Error('Falta a assinatura.')
     if (!foto) throw new Error('Falta a selfie de quem assinou.')

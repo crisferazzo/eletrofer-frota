@@ -1,4 +1,5 @@
-import type { Assinatura, Dados, GastoObra, HorasMaquina, Lancamento, MovimentoDeposito, Oficina, PostoNovo } from '../dominio/tipos'
+import { nomeTipo } from '../dominio/gastos'
+import type { Recusado, Assinatura, Dados, GastoObra, HorasMaquina, Lancamento, MovimentoDeposito, Oficina, PostoNovo } from '../dominio/tipos'
 
 export type Acao =
   | { tipo: 'lancar'; id: string; user: string; l: Lancamento; foto: Blob | null; oficina?: Oficina; posto?: PostoNovo }
@@ -28,9 +29,22 @@ export const guardar = (a: Item) => op('readwrite', s => s.put(a))
 export const remover = (id: string) => op('readwrite', s => s.delete(id))
 export const listar = async (user: string) => (await op<Item[]>('readonly', s => s.getAll())).filter(i => i.user === user).sort((a, b) => a.criado - b.criado)
 
+const nu = (n: number, c = 0) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c })
+const dia = (s: string) => s.split('-').reverse().join('/')
+/** O que foi digitado, para a pessoa poder lançar de novo se precisar. */
+function resumo(i: Item): Recusado {
+  const [titulo, ...d] = i.tipo === 'lancar' ? [`${nomeTipo(i.l.tipo)}, R$ ${nu(i.l.valor, 2)}`, i.l.litros && `${nu(i.l.litros, 1)} litros`, i.l.km && `km ${nu(i.l.km)}`, i.l.descricao, dia(i.l.data)]
+    : i.tipo === 'gasto_obra' ? [`${nomeTipo(i.g.tipo)} da obra, R$ ${nu(i.g.valor, 2)}`, i.g.litros && `${nu(i.g.litros, 1)} litros`, i.g.horimetro && `horímetro ${nu(i.g.horimetro, 1)}`, i.g.descricao, dia(i.g.data)]
+    : i.tipo === 'iniciar' || i.tipo === 'concluir' ? [i.tipo === 'iniciar' ? 'Início de viagem' : 'Conclusão de viagem', `km ${nu(i.km)}`, dia(i.data)]
+    : i.tipo === 'comecar' || i.tipo === 'encerrar' ? [i.tipo === 'comecar' ? 'Começo do dia' : 'Fim do dia', `horímetro ${nu((i.tipo === 'comecar' ? i.h.inicial : i.h.final)!, 1)}`, dia(i.h.data)]
+    : i.tipo === 'abastecer' ? ['Abastecimento no depósito', `${nu(i.m.litros, 1)} litros`, i.m.km && `km ${nu(i.m.km)}`, i.m.bomba != null && `bomba ${nu(i.m.bomba, 1)}`]
+    : ['Assinatura do cliente', 'as' in i && (i.as.length === 1 ? '1 dia' : `${i.as.length} dias`)]
+  return { id: i.id, titulo: titulo as string, detalhe: d.filter(Boolean).join(', '), erro: i.erro!, criado: i.criado }
+}
+
 /** Aplica o que ainda não subiu sobre os dados do servidor, para o motorista ver o que acabou de fazer. */
 export function aplicar(d: Dados, fila: Item[]): Dados {
-  const r = { ...d, viagens: d.viagens.map(v => ({ ...v })), lancamentos: [...d.lancamentos], prestadores: [...d.prestadores], servicos: [...d.servicos], oficina: [...d.oficina], postos: [...d.postos], movimentos: [...d.movimentos], obras: d.obras.map(o => ({ ...o })), obraHoras: [...d.obraHoras], obraGastos: [...d.obraGastos], obraAssinaturas: [...d.obraAssinaturas] }
+  const r = { ...d, viagens: d.viagens.map(v => ({ ...v })), lancamentos: [...d.lancamentos], prestadores: [...d.prestadores], servicos: [...d.servicos], oficina: [...d.oficina], postos: [...d.postos], movimentos: [...d.movimentos], obras: d.obras.map(o => ({ ...o })), obraHoras: [...d.obraHoras], obraGastos: [...d.obraGastos], obraAssinaturas: [...d.obraAssinaturas], recusados: fila.filter(i => i.erro).map(resumo) }
   for (const i of fila) {
     if (i.erro) continue
     if (i.tipo === 'lancar') { if (!r.lancamentos.some(l => l.id === i.l.id)) { r.lancamentos.unshift({ ...i.l, pendente: true }); if (i.oficina) anotar(r, i.l, i.oficina); if (i.posto) anotarPosto(r, i.l, i.posto) } }

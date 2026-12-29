@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { Info } from '../ajuda'
 import { hoje } from '../dados/api'
 import { avaliar, haQuanto, retornos, semAcento, ultimaVez } from '../dominio/oficina'
 import type { Prestador, Servico } from '../dominio/tipos'
-import { Campo, Icone, Janela, Num, Seg, dt, escreve, nu, rs, useApp, useForm } from '../ui'
+import { Alterado, Campo, Icone, Janela, Num, Seg, dt, escreve, nu, rs, useApp, useForm } from '../ui'
 
 export interface Item { id: string; nome: string }
 const vezes = (n: number) => n === 1 ? '1 vez' : `${n} vezes`
@@ -11,9 +11,9 @@ const conta = (x: { fez: number; voltou: number }) => !x.fez ? 'Ainda não fez e
 
 /** Escolher entre os cadastrados ou incluir um novo, digitando. */
 export function Escolha({ r, dica, itens, todos, v, muda, sub, incluir }: { r: string; dica: string; itens: Item[]; todos: Item[]; v: Item | null; muda(x: Item | null): void; sub?: (x: Item) => ReactNode; incluir?: string }) {
-  const [q, setQ] = useState(''), [mais, setMais] = useState(false), k = semAcento(q)
+  const [q, setQ] = useState(''), [mais, setMais] = useState(false), k = semAcento(q), alterou = useContext(Alterado)
   const achou = itens.filter(i => semAcento(i.nome).includes(k)), igual = todos.find(i => semAcento(i.nome) === k), novo = incluir && k.length >= 2 && !achou.some(i => i === igual)
-  const pega = (x: Item) => { muda(x); setQ(''); setMais(false) }, inclui = () => pega(igual ?? { id: crypto.randomUUID(), nome: q.replace(/\s+/g, ' ').trim().slice(0, 80) })
+  const pega = (x: Item) => { alterou(); muda(x); setQ(''); setMais(false) }, inclui = () => pega(igual ?? { id: crypto.randomUUID(), nome: q.replace(/\s+/g, ' ').trim().slice(0, 80) })
   if (v) return <div className="campo"><span>{r}</span><button type="button" className="escolhido" onClick={() => muda(null)}><Icone n="ok" /><b>{v.nome}</b><span>Trocar</span></button></div>
   return <div className="campo"><span>{r}</span><input aria-label={r} placeholder={dica} value={q} autoComplete="off" maxLength={80} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); if (k && achou.length === 1) pega(achou[0]); else if (novo) inclui() }} />
     <div className="opcoes">{achou.slice(0, mais || k ? undefined : 5).map(i => <button type="button" key={i.id} onClick={() => pega(i)}>{i.nome}{sub?.(i)}</button>)}

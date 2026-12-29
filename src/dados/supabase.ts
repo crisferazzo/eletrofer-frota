@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Dados, Sessao, Pessoa } from '../dominio/tipos'
 import { comDeposito } from '../dominio/deposito'
-import { hoje, vazio, type Api } from './api'
+import { RECUSOU, hoje, vazio, type Api } from './api'
 import { assinar, estadoPush, pedirPermissao, prepararSemSinal, querAvisos, soltar } from './aparelho'
 import { aplicar, guardar, listar, remover, type Acao, type Item } from './fila'
 
@@ -302,11 +302,17 @@ export const api: Api = {
         const { criado: _c, erro: _e, ...a } = i
         const r = await enviar(a as Acao)
         if (r === 'depois') break
-        if (r === 'ok') { await remover(i.id); n++ } else await guardar({ ...i, erro: r })
+        if (r === 'ok') { await remover(i.id); n++ } else { await guardar({ ...i, erro: r }); globalThis.dispatchEvent?.(new Event(RECUSOU)) }
       }
       return n
     })().finally(() => { enviando = null })
   },
+  async reenviar(id) {
+    await enviando
+    for (const i of await listar(eu())) if (i.erro && (!id || i.id === id)) await guardar({ ...i, erro: undefined })
+    await api.sincronizar()
+  },
+  descartar: async id => { await remover(id) },
   async excluirLancamento(id) {
     if ((await listar(eu())).some(i => i.id === id)) return void await remover(id)
     const { data, error } = await sb.from('lancamentos').delete().eq('id', id).select('id')
