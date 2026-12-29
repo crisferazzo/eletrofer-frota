@@ -21,7 +21,7 @@ function TelaAssinatura({ pronto, fechar }: { pronto(t: string): void; fechar():
   const r = useRef<HTMLDialogElement>(null), p = useRef<SVGPathElement>(null), riscos = useRef<Ponto[][]>([]), dedo = useRef<number | null>(null), [tem, setTem] = useState(false)
   const [giro, setGiro] = useState(giroDe), solto = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
-    r.current!.showModal()
+    r.current!.showModal(); r.current!.focus({ preventScroll: true })
     const o = screen.orientation as (ScreenOrientation & { lock?(t: string): Promise<void> }) | undefined, ve = () => setGiro(giroDe())
     void o?.lock?.('portrait').then(ve, () => { /* só alguns aparelhos deixam */ })
     addEventListener('resize', ve); addEventListener('orientationchange', ve)
@@ -35,7 +35,7 @@ function TelaAssinatura({ pronto, fechar }: { pronto(t: string): void; fechar():
     pinta()
   }
   const solta = (e: PointerEvent) => { if (dedo.current !== e.pointerId) return; dedo.current = null; setTem(tamanho(riscos.current) > 60); solto.current = setTimeout(() => r.current?.classList.remove('riscando'), 350) }
-  return createPortal(<dialog ref={r} className="assina" data-giro={giro || undefined} aria-label="Assinatura do cliente" onCancel={e => { e.preventDefault(); e.stopPropagation(); fechar() }}>
+  return createPortal(<dialog ref={r} tabIndex={-1} className="assina" data-giro={giro || undefined} aria-label="Assinatura do cliente" onCancel={e => { e.preventDefault(); e.stopPropagation(); fechar() }}>
     <svg role="img" aria-label="Assine aqui, com o dedo" onPointerDown={e => { if (dedo.current != null) return; dedo.current = e.pointerId; clearTimeout(solto.current); r.current!.classList.add('riscando'); e.currentTarget.setPointerCapture(e.pointerId); riscos.current.push([]); anda(e) }} onPointerMove={anda} onPointerUp={solta} onPointerCancel={solta}><path ref={p} /></svg><i />
     <button type="button" className="sair" aria-label="Voltar sem assinar" onClick={fechar}><Icone n="x" /></button>
     <footer><button type="button" onClick={() => { riscos.current = []; dedo.current = null; pinta(); setTem(false) }}><span><Icone n="repetir" /></span>Refazer</button><button type="button" className="ok" disabled={!tem} onClick={() => pronto(enquadra(riscos.current))}><span><Icone n="ok" /></span>Confirmar</button></footer></dialog>, document.body)
