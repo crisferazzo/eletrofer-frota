@@ -9,11 +9,11 @@ import neutroE from './icones3d/neutro-escuro.webp'
 import { Icone } from './icones'
 
 /* Estilo dos ícones dos menus e dos botões de gasto, à escolha de cada pessoa. O padrão é o traço.
-   Cada estilo 3D é uma imagem com os 18 desenhos lado a lado, para fundo claro e para fundo escuro. */
+   Cada estilo 3D é uma imagem com os desenhos de ORDEM lado a lado, para fundo claro e para fundo escuro. */
 export type Estilo = 'traco' | 'colorido' | 'materiais' | 'laranja' | 'grafite' | 'neutro'
 const FOLHA: Record<Exclude<Estilo, 'traco'>, [claro: string, escuro: string]> = { colorido: [colorido, colorido], materiais: [materiais, materiais], laranja: [laranja, laranja], grafite: [grafiteC, grafiteE], neutro: [neutroC, neutroE] }
 export const ESTILOS: [Estilo, string, linhaClara: number, linhaEscura: number][] = [['traco', 'Traço', 0, 0], ['colorido', 'Colorido', 0, 0], ['materiais', 'Materiais', 1, 1], ['laranja', 'Laranja', 2, 2], ['grafite', 'Grafite', 3, 4], ['neutro', 'Neutro', 5, 6]]
-export const ORDEM = ['painel', 'rota', 'simular', 'dinheiro', 'outros', 'acerto', 'data', 'clientes', 'viagem', 'volante', 'mecanica', 'combustivel', 'ajustes', 'recolhe', 'pedagio', 'pneus', 'abre', 'servico']
+export const ORDEM = ['painel', 'rota', 'simular', 'dinheiro', 'outros', 'acerto', 'data', 'clientes', 'viagem', 'volante', 'mecanica', 'combustivel', 'ajustes', 'recolhe', 'pedagio', 'pneus', 'abre', 'servico', 'obra', 'maquina', 'deposito', 'oleo', 'escudo', 'alvo', 'arla', 'alimentacao', 'estacionamento', 'descarga', 'triagem', 'limpeza', 'menu']
 const AMOSTRAS = ['viagem', 'dinheiro', 'mecanica', 'combustivel']
 
 export const valido = (x: unknown): Estilo => ESTILOS.some(e => e[0] === x) ? x as Estilo : 'traco'
@@ -38,8 +38,8 @@ const useEstilo = () => useSyncExternalStore(ouve, () => atual), useVisivel = ()
 
 /** Ícone de menu e de botão de gasto: segue o estilo escolhido. Os demais ícones do app são sempre em traço. */
 export function IconeMenu({ n }: { n: string }) {
-  const e = useVisivel(), i = ORDEM.indexOf(n === 'lista' || n === 'menu' ? 'outros' : n)
-  return e === 'traco' || i < 0 ? <Icone n={n} /> : <i className="i3" aria-hidden style={{ backgroundPositionX: i / (ORDEM.length - 1) * 100 + '%' }} />
+  const e = useVisivel(), i = ORDEM.indexOf(n === 'lista' ? 'outros' : n)
+  return e === 'traco' || i < 0 ? <Icone n={n} /> : <i className="i3" aria-hidden style={{ backgroundSize: ORDEM.length * 100 + '% 100%', backgroundPositionX: i / (ORDEM.length - 1) * 100 + '%' }} />
 }
 export function EscolheIcones({ email }: { email: string }) {
   const e = useEstilo(), v = useVisivel(), nome = useId()
