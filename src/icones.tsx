@@ -69,4 +69,4 @@ export const I: Record<string, string> = {
 }
 // Sinais pequenos ficam mais grossos, para ler dentro de selos e botões
 const FORTE = new Set(['x', 'mais', 'ok', 'limite', 'ruim', 'sobe', 'cai', 'parado'])
-export const Icone = ({ n }: { n: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={FORTE.has(n) ? 2 : 1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={I[n]} /></svg>
+export const Icone = ({ n }: { n: string }) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={FORTE.has(n) ? 2 : 1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={I[n]} /></svg>
