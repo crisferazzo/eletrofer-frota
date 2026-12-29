@@ -91,7 +91,12 @@ O valor de cada frete nasce oculto do motorista. O administrador libera um a um.
 As contas estão em `src/dominio/dinheiro.ts`.
 
 - **A receber:** cada frete tem cliente e vencimento. Sem data, vale a chegada mais o prazo do cliente.
-- **A pagar:** compras a prazo e contas avulsas, com baixa. Gastos fora do padrão aparecem para conferir: repetido, acima do tanque ou diesel com preço distante do normal.
+- **Gastos** (`src/telas/lancar.tsx`): o administrador lança, corrige e apaga qualquer gasto de caminhão ou de máquina, inclusive seguro, IPVA e multa. Seguro e IPVA entram nas contas, mas não no custo por viagem, que já usa o valor anual do cadastro.
+- **Forma de pagamento:** obrigatória em todo gasto novo (boleto, PIX, cheque, transferência, dinheiro, cartão ou tag). Os antigos aparecem como "Falta a forma".
+- **Nota fiscal:** foto, PDF ou XML em qualquer gasto, só para administradores (tabela `notas_fiscais`, bucket privado `notas`, até 10 MB). O XML é lido no aparelho (`src/dominio/nota.ts`): número, chave e valor, com aviso se o valor for outro.
+- **A pagar** (`src/dominio/pagar.ts`): contas a prazo e parcelas de financiamento, por período e por forma, com PDF e planilha.
+- **Fim de semana e feriado:** "Hoje" vai até a véspera do próximo dia útil. Os feriados nacionais, o Carnaval e Corpus Christi são calculados (`src/dominio/feriados.ts`); os da cidade ficam em Ajustes.
+- **Compras a prazo:** com baixa. Gastos fora do padrão aparecem para conferir: repetido, acima do tanque ou diesel com preço distante do normal.
 - **Acerto:** ao fechar, os valores ficam congelados. O motorista confirma ou discorda pelo app, e o recibo sai em PDF. Enquanto o acerto está fechado, os gastos e fretes da viagem não mudam; para corrigir, reabra.
 - **Previsão de 30 dias:** saldo informado + fretes a vencer - contas, parcelas, salários e viagens planejadas. Frete atrasado fica de fora.
 - **Perguntas em português** (`src/dominio/perguntas.ts`): regras próprias, no aparelho. Sem custo por uso e sem enviar dados para fora.
@@ -107,7 +112,8 @@ Regras e textos ficam em `src/dominio/avisos.ts`; o ícone e o botão de ação 
 | Quando | Administradores | Motorista |
 |---|---|---|
 | Na hora | viagem iniciada; viagem concluída, dizendo se o frete pagou os custos; gasto que levou a viagem ao prejuízo; conserto, pneus e outros gastos; mesmo serviço de novo antes do prazo; tanque com consumo 20% pior que o esperado; gasto fora do padrão; motorista confirmou ou não concordou com o acerto; bomba do depósito não confere; depósito no mínimo | nova viagem; viagem alterada, cancelada ou passada a outro; troca de caminhão; adiantamento; valor de frete liberado; acerto fechado e acerto pago |
-| Às 8h | conta a prazo e parcela (3 dias antes e no dia); conta vencida; frete não recebido (1, 7, 15 e 30 dias); licenciamento, seguro, IPVA e tacógrafo; exame toxicológico; revisão por km; CNH (30 e 7 dias antes e vencida); viagem que não saiu, passou do prazo ou está sem frete; comprar diesel para o depósito; troca de óleo; resumo da semana, às segundas | viagem amanhã e hoje; iniciar ou concluir viagem esquecida; 2 dias sem lançar gastos; a própria CNH |
+| Às 8h | conta a prazo e parcela (3 dias antes); conta vencida; frete não recebido (1, 7, 15 e 30 dias); licenciamento, seguro, IPVA e tacógrafo; exame toxicológico; revisão por km; CNH (30 e 7 dias antes e vencida); viagem que não saiu, passou do prazo ou está sem frete; comprar diesel para o depósito; troca de óleo; resumo da semana, às segundas | viagem amanhã e hoje; iniciar ou concluir viagem esquecida; 2 dias sem lançar gastos; a própria CNH |
+| Na hora escolhida em Ajustes (padrão 7h30) | o que pagar no dia, por forma de pagamento, com o que vence no fim de semana ou feriado seguinte e o que está atrasado | |
 | À tarde | | viagem em andamento sem gasto lançado no dia; dia de máquina sem encerrar |
 
 - Diesel: ao iniciar a viagem, ao abastecer e às 8h da véspera e do dia, o motorista sabe em qual posto parar, se o tanque não der para a viagem.

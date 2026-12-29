@@ -1,7 +1,8 @@
 import { impedeConcluir } from '../dominio/obras'
 import { FORMAS, type Aviso, type Dados, type Frete, type Lancamento, type Papel, type PostoMapa, type RotaViagem, type Sessao, type Viagem } from '../dominio/tipos'
-import { daTarde, deEvento, doDia, type Evento, type NovoAviso } from '../dominio/avisos'
+import { daTarde, deEvento, doDia, doPagamento, type Evento, type NovoAviso } from '../dominio/avisos'
 import { acertar, valorParcela } from '../dominio/custos'
+import { maquinaDo } from '../dominio/pagar'
 import { decodifica, distKm, onde, type Alerta, type Ponto } from '../dominio/rota'
 import { hoje, vazio, type Api } from './api'
 import type { EstadoPush } from './aparelho'
@@ -25,7 +26,7 @@ const noKm = (linha: string, parte: number): Ponto => { const ps = decodifica(li
 const guardaRota = (d: Dados, r: RotaViagem) => { d.rotas = d.rotas.filter(x => x.viagem_id !== r.viagem_id).concat({ ...r, postos: [.07, .16, .27, .36, .49, .58, .69, .78, .9].map((k): PostoMapa => ['Posto', ...noKm(r.linha, k)]) }) }
 
 function criar(): Dados {
-  const d = vazio(); d.parametros = { dias_operacao_ano: 264, preco_diesel: 6.12, margem_alvo_pct: 15 }
+  const d = vazio(); d.parametros = { dias_operacao_ano: 264, preco_diesel: 6.12, margem_alvo_pct: 15, alerta_pagar: '07:30' }
   const nomes = ['Valdir Souza', 'Marcos Teixeira', 'Edson Prado', 'Jonas Ribeiro', 'Cleber Antunes', 'Rogério Lima']
   const frota: [string, string, number, number, number, number, number, number, number][] = [
     // placa, modelo, ano, eixos, km/l, ipva, seguro, jogo de pneus, manutenção/km
@@ -116,8 +117,20 @@ function criar(): Dados {
   Object.assign(d.caminhoes[0], { medidor_km: d.caminhoes[0].km_atual, medidor_litros: 260, medidor_em: new Date().toISOString() })
   comObras(d, dia)
   comDepositos(d)
+  comPagamentos(d)
   d.propostas = [{ id: 'proposta-exemplo', cliente_id: d.clientes[0]?.id ?? null, caminhao_id: d.caminhoes[2]?.id ?? null, origem: 'Curitiba, PR', destino: 'Joinville, SC', frete: 2900, valida_ate: dia(5), viagem_id: null, criada_em: new Date().toISOString(), dados: { carga: 'Estruturas metálicas', saida: dia(3), prazo: 20, forma: 'pix', vale: 0, dias: 1, km: 132, vazio: 132, pedagio: 0, piso_falta: 0 } }]
   return d
+}
+/** Forma de pagamento em cada gasto, contas para hoje e para os próximos dias, e um feriado da cidade. */
+function comPagamentos(d: Dados) {
+  const novo = (id: string, caminhao: number, tipo: Lancamento['tipo'], valor: number, compra: number, vence: number, descricao: string, forma: Lancamento['forma'], dados_pagamento: string | null = null) => d.lancamentos.push({ id, caminhao_id: 'c' + caminhao, motorista_id: null, viagem_id: null, tipo, data: dia(compra), valor, litros: null, km: null, tanque_cheio: false, descricao, comprovante: null, pago_por: 'empresa', vencimento: dia(vence), pago_em: null, forma, dados_pagamento })
+  novo('pg1', 0, 'seguro', 2041.67, -25, 0, 'Seguro da frota, parcela 3 de 12', 'boleto', '00190.00009 01234.567891 23456.789012 3 99990000204167'); novo('pg2', 3, 'pneus', 2600, -30, 0, 'Pneus Exemplo, 2 pneus', 'cheque', 'Cheque 000482')
+  novo('pg3', 2, 'mecanica', 780, -8, 0, 'Freios Paraná', 'pix', 'financeiro@exemplo.com'); novo('pg4', 1, 'multa', 195.23, -12, 3, 'Multa por excesso de velocidade', 'boleto'); novo('pg5', 5, 'ipva', 1100, -5, 18, 'IPVA, cota 1 de 3', 'pix')
+  d.obraGastos.push({ id: 'pg6', obra_maquina_id: null, maquina_id: 'q1', motorista_id: null, tipo: 'seguro', data: dia(-20), valor: 640, litros: null, horimetro: null, descricao: 'Seguro da máquina, parcela 2 de 10', comprovante: null, pago_por: 'empresa', vencimento: dia(2), pago_em: null, forma: 'boleto', dados_pagamento: null })
+  for (const l of d.lancamentos) l.forma ??= l.vencimento ? 'boleto' : l.pago_por === 'motorista' ? l.tipo === 'pedagio' ? 'dinheiro' : 'pix' : l.tipo === 'combustivel' ? 'cartao' : 'pix'
+  for (const g of d.obraGastos) g.forma ??= g.pago_por === 'motorista' ? 'dinheiro' : 'pix'
+  for (const c of d.compras) c.forma ??= 'boleto'
+  d.feriados = [{ id: 'fe1', data: `${hoje().slice(0, 4)}-09-08`, nome: 'Nossa Senhora da Luz dos Pinhais', anual: true }]
 }
 /** Dois tanques próprios. No S500, um abastecimento ficou sem registro: a bomba denuncia. */
 function comDepositos(d: Dados) {
@@ -138,11 +151,11 @@ function comDepositos(d: Dados) {
   const at = d.viagens.find(v => v.status === 'em_andamento')!, junto = { caminhao_id: at.caminhao_id, motorista_id: at.motorista_id, viagem_id: at.id, litros: null, km: null, tanque_cheio: false, comprovante: null, vencimento: null, pago_por: 'motorista' as const, data: at.data_saida }
   d.lancamentos.push({ ...junto, id: 'lx1', tipo: 'alimentacao', valor: 48.9, descricao: 'Almoço' }, { ...junto, id: 'lx2', tipo: 'arla', valor: 96, descricao: '20 litros' }, { ...junto, id: 'lx3', tipo: 'descarga', valor: 120, descricao: null })
 }
-const trocasDe = (d: Dados): TrocaOleo[] => [...d.lancamentos.filter(l => l.oleos?.length).map(l => ({ id: l.id, caminhao_id: l.caminhao_id, maquina_id: null, oleos: l.oleos!, data: l.data, marca: l.km })), ...d.obraGastos.filter(g => g.oleos?.length).map(g => ({ id: g.id, caminhao_id: null, maquina_id: d.obraItens.find(i => i.id === g.obra_maquina_id)?.maquina_id ?? null, oleos: g.oleos!, data: g.data, marca: g.horimetro }))]
+const trocasDe = (d: Dados): TrocaOleo[] => [...d.lancamentos.filter(l => l.oleos?.length).map(l => ({ id: l.id, caminhao_id: l.caminhao_id, maquina_id: null, oleos: l.oleos!, data: l.data, marca: l.km })), ...d.obraGastos.filter(g => g.oleos?.length).map(g => ({ id: g.id, caminhao_id: null, maquina_id: maquinaDo(d, g)?.id ?? null, oleos: g.oleos!, data: g.data, marca: g.horimetro }))]
 const gastosDe = (d: Dados) => d.viagens.map(v => { const xs = [...d.lancamentos, ...d.movimentos.map(m => ({ viagem_id: m.viagem_id, data: m.em.slice(0, 10) }))].filter(l => l.viagem_id === v.id).map(l => l.data).sort(); return { viagem_id: v.id, n: xs.length, ultimo: xs.at(-1) ?? null } })
 
 /* Auditoria de exemplo: em vez de um banco, compara os dados antes e depois de cada ação. Vale até fechar a página. */
-const LISTAS: [keyof Dados, string, string[]][] = [['viagens', 'viagens', ['id']], ['fretes', 'viagem_fretes', ['id']], ['lancamentos', 'lancamentos', ['id']], ['adiantamentos', 'adiantamentos', ['id']], ['acertos', 'acertos', ['viagem_id']], ['motoristas', 'motoristas', ['id']], ['motoristaCustos', 'motorista_custos', ['motorista_id']], ['caminhoes', 'caminhoes', ['id']], ['clientes', 'clientes', ['id']], ['acessos', 'acessos', ['email']], ['obras', 'obras', ['id']], ['obraHoras', 'obra_horas', ['id']], ['obraGastos', 'obra_gastos', ['id']], ['maquinas', 'maquinas', ['id']], ['medicoes', 'medicoes', ['id']], ['depositos', 'depositos', ['id']], ['movimentos', 'deposito_movimentos', ['id']], ['compras', 'deposito_compras', ['movimento_id']], ['documentos', 'documentos', ['caminhao_id', 'tipo']], ['postos', 'postos', ['id']], ['prestadores', 'prestadores', ['id']]]
+const LISTAS: [keyof Dados, string, string[]][] = [['notas', 'notas_fiscais', ['id']], ['feriados', 'feriados', ['id']], ['viagens', 'viagens', ['id']], ['fretes', 'viagem_fretes', ['id']], ['lancamentos', 'lancamentos', ['id']], ['adiantamentos', 'adiantamentos', ['id']], ['acertos', 'acertos', ['viagem_id']], ['motoristas', 'motoristas', ['id']], ['motoristaCustos', 'motorista_custos', ['motorista_id']], ['caminhoes', 'caminhoes', ['id']], ['clientes', 'clientes', ['id']], ['acessos', 'acessos', ['email']], ['obras', 'obras', ['id']], ['obraHoras', 'obra_horas', ['id']], ['obraGastos', 'obra_gastos', ['id']], ['maquinas', 'maquinas', ['id']], ['medicoes', 'medicoes', ['id']], ['depositos', 'depositos', ['id']], ['movimentos', 'deposito_movimentos', ['id']], ['compras', 'deposito_compras', ['movimento_id']], ['documentos', 'documentos', ['caminhao_id', 'tipo']], ['postos', 'postos', ['id']], ['prestadores', 'prestadores', ['id']]]
 const registros: Registro[] = []
 const quemE = () => sessao?.nome ?? dados.motoristas.find(m => m.id === sessao?.motorista_id)?.nome ?? null
 function registrar(tabela: string, operacao: Registro['operacao'], chave: string | null, antes: Registro['antes'], depois: Registro['depois'], o: Partial<Registro> = {}) {
@@ -163,7 +176,7 @@ function comparar(a: Dados, b: Dados) {
     for (const [id, v] of x) if (!y.has(id)) registrar(tabela, 'apagou', id, v, null)
   }
 }
-const CH = 'frota-demo17-' + hoje()
+const CH = 'frota-demo18-' + hoje()
 let dados: Dados = (() => { try { const x = sessionStorage.getItem(CH); if (x) return JSON.parse(x) } catch { /* sem armazenamento */ } return criar() })()
 let sessao: Sessao | null = null
 // Avisos de cada pessoa, com as mesmas regras do servidor
@@ -177,7 +190,7 @@ function avisosDe(q: Sessao): Aviso[] {
   const at = dados.viagens.find(v => v.status === 'em_andamento')!, ult = dados.viagens.filter(v => v.status === 'concluida').sort((a, b) => b.data_chegada!.localeCompare(a.data_chegada!)), pior = dados.lancamentos.filter(l => l.tipo === 'mecanica').sort((a, b) => b.data.localeCompare(a.data))
   const ev = (tipo: Evento['tipo'], ref: string): Evento => ({ id: 0, tipo, ref, motorista_id: 'm0', autor: null })
   const xs: NovoAviso[] = q.papel === 'admin'
-    ? [ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id), ev('gasto', pior[0].id)].flatMap(e => deEvento(e, dia_)).concat(doDia(dia_, hoje())).filter(a => a.para === 'admins')
+    ? doPagamento(dia_, hoje()).concat([ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id), ev('gasto', pior[0].id)].flatMap(e => deEvento(e, dia_)).concat(doDia(dia_, hoje()))).filter(a => a.para === 'admins')
     : q.papel === 'atendimento' ? [ev('viagem_iniciada', at.id), ev('viagem_concluida', ult[0].id), ev('viagem_concluida', ult[1].id)].flatMap(e => deEvento(e, dia_)).concat(doDia(dia_, hoje()), daTarde(dia_, hoje())).filter(a => a.para === 'atendimento')
     : [ev('acerto', dados.acertos.find(a => a.motorista_id === 'm0' && a.concorda == null)?.viagem_id ?? ''), ev('frete_liberado', dados.fretes.find(f => f.visivel_motorista)!.id), ev('adiantamento', 'ad1'), ev('viagem_nova', dados.viagens.find(v => v.status === 'planejada')!.id)].flatMap(e => deEvento(e, dia_)).concat(doDia(dia_, hoje()), daTarde(dia_, hoje())).filter(a => a.para === q.motorista_id)
   const r = xs.map((a, i) => ({ id: 'av' + i, chave: a.chave, titulo: a.titulo, corpo: a.corpo, link: a.link, criado_em: new Date(Date.now() - (i * 47 + 3) * 6e4 * (1 + i / 3)).toISOString(), lido_em: i < 3 ? null : hoje() }))
@@ -243,7 +256,13 @@ export const api: Api = {
   assinarDias: (as, foto) => muda(() => { for (const a of as) por(dados.obraAssinaturas, a, x => x.dia_id === a.dia_id); fotos.set(as[0].selfie, URL.createObjectURL(foto)) }),
   completarCliente: (id, documento, telefone) => muda(() => { dados.clientes = dados.clientes.map(c => c.id === id ? { ...c, documento: c.documento || documento, telefone: c.telefone || telefone } : c) }),
   lancarObra: (g, foto) => muda(() => { dados.obraGastos.unshift(g); if (foto && g.comprovante) fotos.set(g.comprovante, URL.createObjectURL(foto)) }),
-  excluirGastoObra: id => muda(() => { dados.obraGastos = dados.obraGastos.filter(g => g.id !== id) }),
+  excluirGastoObra: id => muda(() => { dados.obraGastos = dados.obraGastos.filter(g => g.id !== id); dados.notas = dados.notas.filter(n => n.obra_gasto_id !== id) }),
+  salvarGastoObra: g => muda(() => { por(dados.obraGastos, g, x => x.id === g.id); const m = maquinaDo(dados, g); if (m && g.horimetro && g.horimetro > m.horimetro) m.horimetro = g.horimetro }),
+  anexarNota: (n, arquivo) => muda(() => { dados.notas.push({ ...n, criado_em: new Date().toISOString() }); fotos.set(n.arquivo, URL.createObjectURL(arquivo)) }),
+  excluirNota: n => muda(() => { dados.notas = dados.notas.filter(x => x.id !== n.id) }),
+  async linkNota(n) { return fotos.get(n.arquivo) ?? null },
+  async salvarFeriado(f) { if (dados.feriados.some(x => x.data === f.data && x.id !== f.id)) throw new Error('Já existe um feriado nesta data.'); await muda(() => por(dados.feriados, f, x => x.id === f.id)) },
+  excluirFeriado: id => muda(() => { dados.feriados = dados.feriados.filter(f => f.id !== id) }),
   async salvarCaminhao(c, k, f, docs) {
     if (dados.caminhoes.some(x => x.placa === c.placa && x.id !== c.id)) throw new Error('Já existe um caminhão com essa placa.')
     await muda(() => { por(dados.caminhoes, { ...dados.caminhoes.find(x => x.id === c.id), ...c }, x => x.id === c.id); if (k) { por(dados.caminhaoCustos, k, x => x.caminhao_id === c.id); dados.financiamentos = dados.financiamentos.filter(x => x.caminhao_id !== c.id); if (f) dados.financiamentos.push(f) }
@@ -273,7 +292,7 @@ export const api: Api = {
   }),
   receberDiesel: (m, compra) => muda(() => { dados.movimentos.push(m); if (compra) dados.compras.push(compra) }),
   salvarMovimento: m => muda(() => por(dados.movimentos, m, x => x.id === m.id)),
-  excluirMovimento: id => muda(() => { dados.movimentos = dados.movimentos.filter(x => x.id !== id); dados.compras = dados.compras.filter(x => x.movimento_id !== id) }),
+  excluirMovimento: id => muda(() => { dados.movimentos = dados.movimentos.filter(x => x.id !== id); dados.compras = dados.compras.filter(x => x.movimento_id !== id); dados.notas = dados.notas.filter(n => n.movimento_id !== id) }),
   salvarCompra: c => muda(() => por(dados.compras, c, x => x.movimento_id === c.movimento_id)),
   async auditoria(f) {
     historico(); const dia_ = (s: string) => new Date(s).toLocaleDateString('sv-SE')
@@ -301,7 +320,7 @@ export const api: Api = {
   salvarRascunho: r => muda(() => por(dados.rascunhos, r, x => x.id === r.id)),
   excluirRascunho: id => muda(() => { dados.rascunhos = dados.rascunhos.filter(r => r.id !== id) }),
   receberFrete: (id, recebido, recebido_em) => muda(() => { Object.assign(dados.fretes.find(f => f.id === id)!, { recebido, recebido_em }) }),
-  pagarConta: (id, pago_em) => muda(() => { if (id.startsWith('compra:')) return void Object.assign(dados.compras.find(c => 'compra:' + c.movimento_id === id)!, { pago_em }); Object.assign(dados.lancamentos.find(l => l.id === id)!, { pago_em }) }),
+  pagarConta: (id, pago_em) => muda(() => { if (id.startsWith('compra:')) return void Object.assign(dados.compras.find(c => 'compra:' + c.movimento_id === id)!, { pago_em }); if (id.startsWith('obra:')) return void Object.assign(dados.obraGastos.find(g => 'obra:' + g.id === id)!, { pago_em }); Object.assign(dados.lancamentos.find(l => l.id === id)!, { pago_em }) }),
   conferirGasto: id => muda(() => { Object.assign(dados.lancamentos.find(l => l.id === id)!, { conferido: true }) }),
   corrigirLancamento: l => muda(() => { Object.assign(dados.lancamentos.find(x => x.id === l.id)!, l) }),
   fecharAcerto: a => muda(() => { dados.acertos.push(a) }),
@@ -331,7 +350,7 @@ export const api: Api = {
   async sincronizar() { return 0 },
   async reenviar() {},
   async descartar() {},
-  excluirLancamento: id => muda(() => { dados.lancamentos = dados.lancamentos.filter(l => l.id !== id); dados.oficina = dados.oficina.filter(l => l.id !== id) }),
+  excluirLancamento: id => muda(() => { dados.lancamentos = dados.lancamentos.filter(l => l.id !== id); dados.oficina = dados.oficina.filter(l => l.id !== id); dados.notas = dados.notas.filter(n => n.lancamento_id !== id) }),
   async estadoAvisos() { return push },
   async ligarAvisos() { push = 'ligado' },
   async desligarAvisos() { push = 'desligado' },

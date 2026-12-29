@@ -37,8 +37,8 @@ export function pdf(cabeca: string, linhas: Linha[]): Uint8Array {
 
 const cancelou = (e: unknown) => (e as Error)?.name === 'AbortError'
 /** No celular abre o menu de compartilhar; no computador, baixa. */
-export async function entregar(bytes: Uint8Array, nome: string) {
-  const f = new File([bytes as BlobPart], nome, { type: 'application/pdf' })
+export async function entregar(bytes: Uint8Array, nome: string, type = 'application/pdf') {
+  const f = new File([bytes as BlobPart], nome, { type })
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) { try { return await navigator.share({ files: [f] }) } catch (e) { if (cancelou(e)) return } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }

@@ -15,7 +15,7 @@ export const useLargo = () => useSyncExternalStore(ouve, () => mq.matches)
 const MENU: [string, [string, string, string][]][] = [
   ['', [['/', 'Painel', 'painel'], ['/simular', 'Simular', 'simular']]],
   ['Serviços', [['/viagens', 'Fretes', 'rota'], ['/obras', 'Obras', 'obra']]],
-  ['Dinheiro', [['/dinheiro', 'A receber', 'dinheiro'], ['/pagar', 'A pagar', 'outros'], ['/acertos', 'Acertos', 'acerto'], ['/previsao', 'Previsão', 'data'], ['/clientes', 'Clientes', 'clientes']]],
+  ['Dinheiro', [['/dinheiro', 'A receber', 'dinheiro'], ['/pagar', 'A pagar', 'outros'], ['/gastos', 'Gastos', 'servico'], ['/acertos', 'Acertos', 'acerto'], ['/previsao', 'Previsão', 'data'], ['/clientes', 'Clientes', 'clientes']]],
   ['Frota', [['/frota', 'Caminhões', 'viagem'], ['/maquinas', 'Máquinas', 'maquina'], ['/motoristas', 'Equipe', 'volante'], ['/depositos', 'Depósitos', 'deposito'], ['/oleo', 'Troca de óleo', 'oleo'], ['/oficinas', 'Oficinas', 'mecanica'], ['/postos', 'Postos', 'combustivel']]],
 ]
 const MENU_ATENDE: typeof MENU = [['', [['/', 'Captar fretes', 'alvo'], ['/acompanhar', 'Acompanhar', 'painel'], ['/clientes', 'Clientes', 'clientes']]], MENU[1], MENU[3]]

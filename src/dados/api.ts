@@ -1,4 +1,4 @@
-import type { PlanoOleo, CompraDiesel, Conferencia, Deposito, FiltroAuditoria, MovimentoDeposito, Registro, Acesso, AcertoFechado, Assinatura, Adiantamento, Cliente, Documento, Empresa, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, GastoObra, HorasMaquina, Lancamento, Maquina, Medicao, Motorista, Obra, ObraItem, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Pessoa, Parametros, Posto, PostoNovo, Prestador, PropostaSalva, Rascunho, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
+import type { Feriado, NotaFiscal, PlanoOleo, CompraDiesel, Conferencia, Deposito, FiltroAuditoria, MovimentoDeposito, Registro, Acesso, AcertoFechado, Assinatura, Adiantamento, Cliente, Documento, Empresa, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, GastoObra, HorasMaquina, Lancamento, Maquina, Medicao, Motorista, Obra, ObraItem, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Pessoa, Parametros, Posto, PostoNovo, Prestador, PropostaSalva, Rascunho, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
 import type { Ponto, Transito } from '../dominio/rota'
 import type { EstadoPush } from './aparelho'
 
@@ -32,6 +32,14 @@ export interface Api {
   completarCliente(id: string, documento: string, telefone: string | null): Promise<void>
   lancarObra(g: GastoObra, foto: Blob | null): Promise<void>
   excluirGastoObra(id: string): Promise<void>
+  /** Só o administrador: lança e corrige gasto de máquina, com ou sem obra, à vista ou a prazo. */
+  salvarGastoObra(g: GastoObra): Promise<void>
+  /** Nota fiscal de um gasto: foto, PDF ou XML. Só o administrador. */
+  anexarNota(n: NotaFiscal, arquivo: Blob): Promise<void>
+  excluirNota(n: NotaFiscal): Promise<void>
+  linkNota(n: NotaFiscal): Promise<string | null>
+  salvarFeriado(f: Feriado): Promise<void>
+  excluirFeriado(id: string): Promise<void>
   /** Sem k, quem salva não vê custos: ficam como estão. */
   salvarCaminhao(c: Caminhao, k: CaminhaoCustos | null, f: Financiamento | null, docs: Documento[]): Promise<void>
   atribuir(caminhao: string, motorista: string | null): Promise<void>
@@ -69,7 +77,7 @@ export interface Api {
   salvarRascunho(r: Rascunho): Promise<void>
   excluirRascunho(id: string): Promise<void>
   receberFrete(id: string, recebido: number, em: string | null): Promise<void>
-  /** em nulo volta a ficar em aberto. */
+  /** em nulo volta a ficar em aberto. id como em pagar.ts: 'compra:…', 'obra:…' ou o do lançamento. */
   pagarConta(id: string, em: string | null): Promise<void>
   conferirGasto(id: string): Promise<void>
   corrigirLancamento(l: Lancamento): Promise<void>
@@ -115,4 +123,4 @@ export interface Api {
 export const RECUSOU = 'frota:recusou'
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const hoje = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do aparelho
-export const vazio = (): Dados => ({ depositos: [], movimentos: [], compras: [], trocas: [], gastosDe: [], maquinas: [], maquinaValores: [], obras: [], obraItens: [], obraHoras: [], obraGastos: [], maquinaCustos: [], medicoes: [], obraAssinaturas: [], rascunhos: [], propostas: [], motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })
+export const vazio = (): Dados => ({ notas: [], feriados: [], depositos: [], movimentos: [], compras: [], trocas: [], gastosDe: [], maquinas: [], maquinaValores: [], obras: [], obraItens: [], obraHoras: [], obraGastos: [], maquinaCustos: [], medicoes: [], obraAssinaturas: [], rascunhos: [], propostas: [], motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15, alerta_pagar: '07:30' } })

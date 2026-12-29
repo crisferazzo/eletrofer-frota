@@ -27,6 +27,7 @@ import { ehTrocaDeOleo, nomesOleo } from '../dominio/oleo'
 import { AbastecerDeposito } from './deposito'
 import { EscolheOleos } from './oleo'
 import { Gasto, TIPOS, nomeTipo } from './gasto'
+import { CampoForma, exigeForma } from './notas'
 import { Aviso, Consulta, Escolha, ordena, type Item } from './oficina'
 import { Comparar, paraViagem } from './rotas'
 
@@ -41,7 +42,7 @@ const Trajeto = ({ v }: { v: Viagem }) => <div className="trajeto"><i><b /></i><
 function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
   const { api, s, d, fazer } = useApp(), { atual, cams } = useMeu(), [qual, setQual] = useState(cams[0]?.id), cam = cams.find(c => c.id === qual) ?? cams[0], mec = tipo === 'mecanica'
   const [servico, setServico] = useState<Item | null>(null), [quem, setQuem] = useState<Item | null>(null), oleo = mec && ehTrocaDeOleo(servico?.nome), [oleos, setOleos] = useState<Oleo[]>([])
-  const f = useForm({ valor: '', litros: '', km: '', descricao: '', data: hoje(), vence: '' }), [quemPagou, setQuemPagou] = useState<Pagador>('motorista')
+  const f = useForm({ valor: '', litros: '', km: '', descricao: '', data: hoje(), vence: '', forma: '' }), [quemPagou, setQuemPagou] = useState<Pagador>('motorista')
   const [cheio, setCheio] = useState(true), [foto, setFoto] = useState<File | null>(null)
   const [posto, setPosto] = useState<Item | null>(null), [lugar, setLugar] = useState<[number, number] | null>(null), [gps, setGps] = useState<{ indo?: boolean; m?: string }>({})
   const previa = useMemo(() => foto ? URL.createObjectURL(foto) : '', [foto])
@@ -54,7 +55,7 @@ function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
   const feitas = daAtual ? [] : viagensParaGasto(d, s.motorista_id, cam!.id, f.v.data), viagem = daAtual ? atual!.id : escolhida === '' ? null : (feitas.find(v => v.id === escolhida) ?? feitas[0])?.id ?? null
   const outro = comb && preco > 3 && preco < 12 ? maisBarato(d, atual?.id ?? null, posto?.id, preco) : null
   return <Janela titulo={nomeTipo(tipo)} fechar={fechar} acao="Lançar gasto" enviar={async confira => {
-    const id = crypto.randomUUID(), { valor, km, litros } = junta({
+    const id = crypto.randomUUID(), { valor, km, litros, forma } = junta({
       valor: () => f.num('valor', 'Valor pago', .01),
       km: () => comb || rev || oleo || f.v.km.trim() ? Math.round(f.num('km', 'Km do painel', 1)) : null,
       litros: () => comb ? f.num('litros', 'Litros', .1, 2000) : null,
@@ -62,13 +63,13 @@ function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
       oleos: () => { if (oleo && !oleos.length) throw new Falta('f-oleos', 'Marque qual óleo foi trocado.') },
       quem: () => { if (mec && servico && !quem) throw new Falta('f-quem', 'Informe o mecânico ou a oficina.') },
       data: () => { if (f.v.data > hoje()) throw new Falta('f-data', 'A data não pode ser no futuro.') },
-      vence: () => { if (quemPagou === 'empresa' && f.v.vence && f.v.vence < f.v.data) throw new Falta('f-vence', 'O vencimento não pode ser antes da compra.') },
+      vence: () => { if (quemPagou === 'empresa' && f.v.vence && f.v.vence < f.v.data) throw new Falta('f-vence', 'O vencimento não pode ser antes da compra.') }, forma: () => exigeForma(f.v.forma),
     })
     const avisos = [...valorGasto(valor, tipo),
       ...(comb ? diesel(valor, litros!, precoDiesel(d.lancamentos.filter(x => x.caminhao_id === cam!.id), d.parametros.preco_diesel), cam!.tanque_litros) : []),
       ...(km != null ? kmPainel(km, cam!.km_atual) : [])]
     confira(avisos)
-    const l: Lancamento = { id, pago_por: quemPagou, vencimento: quemPagou === 'empresa' && f.v.vence || null, caminhao_id: cam!.id, motorista_id: s.motorista_id, viagem_id: viagem, tipo, data: f.v.data, valor, litros, km, tanque_cheio: comb && cheio, descricao: (comb ? posto?.nome : f.v.descricao.trim()) || null, comprovante: foto ? `${s.motorista_id}/${id}.jpg` : null, ...(mec ? { servico_id: servico!.id, prestador_id: quem!.id, oleos: oleo ? oleos : null } : {}) }
+    const l: Lancamento = { id, forma, pago_por: quemPagou, vencimento: quemPagou === 'empresa' && f.v.vence || null, caminhao_id: cam!.id, motorista_id: s.motorista_id, viagem_id: viagem, tipo, data: f.v.data, valor, litros, km, tanque_cheio: comb && cheio, descricao: (comb ? posto?.nome : f.v.descricao.trim()) || null, comprovante: foto ? `${s.motorista_id}/${id}.jpg` : null, ...(mec ? { servico_id: servico!.id, prestador_id: quem!.id, oleos: oleo ? oleos : null } : {}) }
     const b = foto ? await reduzir(foto) : null
     const cad = d.postos.find(p => p.id === posto?.id)
     await fazer(() => api.lancar(l, b, mec ? { oficina: { servico: servico!, prestador: quem! } } : posto ? { posto: { id: posto.id, nome: posto.nome, lat: cad?.lat ?? lugar?.[0] ?? null, lon: cad?.lon ?? lugar?.[1] ?? null } } : undefined), 'Gasto lançado')
@@ -89,6 +90,7 @@ function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
     <div className={comb ? '' : 'duas'}><Campo r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo>{!comb && <Campo r="Descrição (opcional)"><input {...f.liga('descricao')} /></Campo>}</div>
     <div className="com-i pilha" style={{ gap: 6 }}><Info k="quem_pagou" /><span className="rot">Quem pagou</span><Seg<Pagador> rotulo="Quem pagou" v={quemPagou} muda={setQuemPagou} itens={[['motorista', 'Eu paguei'], ['empresa', 'A empresa']]} /><small className="suave">{quemPagou === 'motorista' ? 'Com seu dinheiro ou com o adiantamento.' : tipo === 'pedagio' ? 'Inclui tag e vale-pedágio.' : 'Conta da empresa ou compra a prazo.'}</small></div>
     {quemPagou === 'empresa' && tipo !== 'pedagio' && <Campo r="Vencimento, se for a prazo"><input type="date" {...f.liga('vence')} /></Campo>}
+    <CampoForma forma={f.liga('forma')} />
     <label className="foto">{previa ? <img src={previa} alt="" /> : <Icone n="camera" />}<span>{foto ? 'Comprovante anexado. Trocar foto' : 'Fotografar comprovante (opcional)'}</span><input id="foto" type="file" accept="image/*" onChange={e => setFoto(e.target.files?.[0] ?? null)} /></label>
   </Janela>
 }

@@ -6,6 +6,7 @@ import { nomeMaquina } from '../dominio/maquinas'
 import { nomesOleo } from '../dominio/oleo'
 import { diesel, horimetro, jornada, valorGasto } from '../dominio/plausivel'
 import { AbastecerDeposito } from './deposito'
+import { CampoForma, exigeForma } from './notas'
 import { EscolheOleos } from './oleo'
 import type { GastoObra, HorasMaquina, Obra, ObraItem, Oleo, Pagador } from '../dominio/tipos'
 import { reduzir } from '../foto'
@@ -51,9 +52,10 @@ function Dia({ i, h, fechar, encerrou }: { i: ObraItem; h?: HorasMaquina; fechar
 
 const TIPOS_OBRA: [GastoObra['tipo'], string][] = [['combustivel', 'Diesel'], ['mecanica', 'Mecânica'], ['pneus', 'Pneus e esteira'], ['alimentacao', 'Alimentação'], ['limpeza', 'Limpeza'], ['arla', 'ARLA 32'], ['estacionamento', 'Estacionamento'], ['descarga', 'Descarga'], ['triagem', 'Triagem'], ['outros', 'Outro gasto']]
 function LancarObra({ tipo, itens, fechar }: { tipo: GastoObra['tipo']; itens: ObraItem[]; fechar(): void }) {
-  const { d, s, api, fazer } = useApp(), comb = tipo === 'combustivel', [qual, setQual] = useState(itens[0].id), [quem, setQuem] = useState<Pagador>(comb ? 'empresa' : 'motorista'), [foto, setFoto] = useState<File | null>(null), f = useForm({ valor: '', litros: '', hori: '', descricao: '', data: hoje() }), preco = ler(f.v.valor) / ler(f.v.litros), mec = tipo === 'mecanica', [oleo, setOleo] = useState(false), [oleos, setOleos] = useState<Oleo[]>([])
+  const { d, s, api, fazer } = useApp(), comb = tipo === 'combustivel', [qual, setQual] = useState(itens[0].id), [quem, setQuem] = useState<Pagador>(comb ? 'empresa' : 'motorista'), [foto, setFoto] = useState<File | null>(null), f = useForm({ valor: '', litros: '', hori: '', descricao: '', data: hoje(), forma: '' }), preco = ler(f.v.valor) / ler(f.v.litros), mec = tipo === 'mecanica', [oleo, setOleo] = useState(false), [oleos, setOleos] = useState<Oleo[]>([])
   return <Janela titulo={nomeGasto(tipo)} acao="Lançar gasto" fechar={fechar} enviar={async confira => {
-    const { litros, valor, hori } = junta({
+    const semValor = comb && !f.v.valor.trim(), { litros, valor, hori, forma } = junta({
+      forma: () => semValor ? null : exigeForma(f.v.forma),
       litros: () => comb ? f.num('litros', 'Litros', .1, 9999) : null,
       valor: () => comb && !f.v.valor.trim() ? 0 : f.num('valor', 'Valor pago', .01),
       hori: () => {
@@ -65,7 +67,7 @@ function LancarObra({ tipo, itens, fechar }: { tipo: GastoObra['tipo']; itens: O
     }), id = crypto.randomUUID()
     confira([...(valor ? valorGasto(valor, tipo) : []), ...(comb ? valor ? diesel(valor, litros!, d.parametros.preco_diesel) : litros! > 1000 ? [`São ${nu(litros!)} litros de uma vez.`] : [] : []),
       ...(hori != null ? horimetro(hori, Number(d.maquinas.find(m => m.id === itens.find(i => i.id === qual)?.maquina_id)?.horimetro ?? 0), 500) : [])])
-    const g: GastoObra = { id, obra_maquina_id: qual, motorista_id: s.motorista_id, tipo, data: f.v.data, valor, litros, horimetro: hori, descricao: f.v.descricao.trim().slice(0, 200) || null, comprovante: foto ? `${s.motorista_id}/${id}.jpg` : null, pago_por: quem, ...(mec && oleo ? { oleos } : {}) }
+    const g: GastoObra = { id, forma, obra_maquina_id: qual, motorista_id: s.motorista_id, tipo, data: f.v.data, valor, litros, horimetro: hori, descricao: f.v.descricao.trim().slice(0, 200) || null, comprovante: foto ? `${s.motorista_id}/${id}.jpg` : null, pago_por: quem, ...(mec && oleo ? { oleos } : {}) }
     const b = foto ? await reduzir(foto) : null
     await fazer(() => api.lancarObra(g, b), 'Gasto lançado')
   }}>
@@ -76,6 +78,7 @@ function LancarObra({ tipo, itens, fechar }: { tipo: GastoObra['tipo']; itens: O
     <div className="duas"><Campo r={mec && oleo ? 'Horímetro' : 'Horímetro (opcional)'}><Num {...f.liga('hori')} /></Campo><Campo r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo></div>
     <Campo r="Descrição (opcional)"><input {...f.liga('descricao')} maxLength={200} /></Campo>
     <div className="pilha" style={{ gap: 6 }}><span className="rot">Quem pagou</span><Seg<Pagador> rotulo="Quem pagou" v={quem} muda={setQuem} itens={[['motorista', 'Eu paguei'], ['empresa', 'A empresa']]} /></div>
+    {(!comb || !!f.v.valor.trim()) && <CampoForma forma={f.liga('forma')} />}
     <Foto f={foto} muda={setFoto} t="Fotografar comprovante (opcional)" />
   </Janela>
 }
@@ -104,10 +107,10 @@ const Espera = () => <span className="selo limite">Aguardando sinal</span>
 export function Registros() {
   const { d, api, fazer } = useApp(), [ab, setAb] = useState<GastoObra | null>(null), [assina, setAssina] = useState<HorasMaquina | null>(null), [certeza, setCerteza] = useState(false), [erro, setErro] = useState('')
   // Um bloco por obra; o total soma todos os dias encerrados dela, e não só os que aparecem
-  const idObra = (item: string) => d.obraItens.find(i => i.id === item)?.obra_id ?? '', nomeObra = (id: string) => d.obras.find(o => o.id === id)?.nome ?? 'Obra'
-  const porObra = <T extends { obra_maquina_id: string }>(xs: T[]) => [...xs.reduce((m, x) => m.set(idObra(x.obra_maquina_id), [...(m.get(idObra(x.obra_maquina_id)) ?? []), x]), new Map<string, T[]>())]
+  const idObra = (item: string | null) => d.obraItens.find(i => i.id === item)?.obra_id ?? '', nomeObra = (id: string) => d.obras.find(o => o.id === id)?.nome ?? 'Obra'
+  const porObra = <T extends { obra_maquina_id: string | null }>(xs: T[]) => [...xs.reduce((m, x) => m.set(idObra(x.obra_maquina_id), [...(m.get(idObra(x.obra_maquina_id)) ?? []), x]), new Map<string, T[]>())]
   const horasDa = (id: string) => d.obraHoras.filter(h => h.final != null && idObra(h.obra_maquina_id) === id).reduce((s, h) => s + trabalhadas(h), 0)
-  const obra = (item: string) => nomeObra(idObra(item)), hs = [...d.obraHoras].sort((a, b) => b.data.localeCompare(a.data) || b.inicial - a.inicial).slice(0, 40), gs = [...d.obraGastos].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 40)
+  const obra = (item: string | null) => nomeObra(idObra(item)), hs = [...d.obraHoras].sort((a, b) => b.data.localeCompare(a.data) || b.inicial - a.inicial).slice(0, 40), gs = [...d.obraGastos].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 40)
   const pode = ab && !ab.deposito_id && (ab.pendente || !ab.criado_em || Date.now() - Date.parse(ab.criado_em) < 864e5)
   return <><section className="papel entra"><h2 style={{ marginBottom: 6 }}>Horas</h2>{porObra(hs).map(([oid, xs]) => <Fragment key={oid}><h3 className="grupo-t"><span>{nomeObra(oid)}</span><span className="suave num">{horas(horasDa(oid))}</span></h3>{xs.map(h => <div className="dia" key={h.id}><div className="fila via"><div><h3>{dt(h.data)}</h3><p className="suave p">{nu(h.inicial, 1)} a {h.final == null ? 'agora' : nu(h.final, 1)}{h.parada_horas > 0 && `. Parada ${horas(h.parada_horas)}, ${nomeMotivo(h.parada_motivo).toLowerCase()}`}</p></div><div className="dir"><b className="num" style={{ fontSize: 19 }}>{h.final == null ? 'Aberto' : horas(trabalhadas(h))}</b>{h.pendente && <><br /><Espera /></>}</div></div><Ficha h={h} colher={() => setAssina(h)} /></div>)}</Fragment>)}{!hs.length && <p className="suave">Nenhum dia registrado ainda.</p>}{hs.length > 0 && <p className="suave p" style={{ marginTop: 10 }}>Algum número errado? Avise o escritório para corrigir.</p>}</section>
     <section className="papel entra"><h2 style={{ marginBottom: 6 }}>Gastos da obra</h2>{porObra(gs).map(([oid, xs]) => <Fragment key={oid}><h3 className="grupo-t"><span>{nomeObra(oid)}</span></h3>{xs.map(g => <button type="button" className="fila via" key={g.id} onClick={() => { setAb(g); setCerteza(false); setErro('') }}><div><h3>{g.deposito_id ? 'Depósito da empresa' : g.oleos?.length ? nomesOleo(g.oleos) : nomeGasto(g.tipo)}</h3><p className="suave p">{[dt(g.data), g.litros && `${nu(g.litros)} litros`, g.descricao, !g.deposito_id && g.pago_por === 'empresa' && 'pago pela empresa', g.comprovante && 'com foto'].filter(Boolean).join(', ')}</p></div><div className="dir"><b className="num" style={{ fontSize: 19 }}>{g.valor ? rs2(g.valor) : g.litros ? `${nu(g.litros)} L` : 'Sem valor'}</b>{g.pendente && <><br /><Espera /></>}</div></button>)}</Fragment>)}{!gs.length && <p className="suave">Nenhum gasto lançado ainda.</p>}</section>

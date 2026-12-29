@@ -39,10 +39,10 @@ it('conserto que voltou dentro do prazo vira um aviso só, com quem fez o anteri
 it('contas, parcelas e CNH avisam em etapas; dia sem rodar não perde a etapa', () => {
   const conta = (x: string) => doDia(base({ lancamentos: [l({ pago_por: 'empresa', vencimento: x })] }), H)
   expect(conta('2026-12-31')[0].titulo).toBe('Conta vence em 3 dias'); expect(conta('2026-12-30')[0]).toMatchObject({ titulo: 'Conta vence em 2 dias', chave: 'conta:l1:2026-12-30:3' })
-  expect(conta(H)[0].titulo).toBe('Conta vence hoje'); expect(conta('2027-01-01')).toEqual([]); expect(conta('2026-12-27')[0]).toMatchObject({ titulo: 'Conta venceu em 27 de dez', chave: 'conta:l1:2026-12-27:-1' })
+  expect(conta(H)).toEqual([]) /* no dia, quem avisa é o relatório do que pagar */; expect(conta('2027-01-01')).toEqual([]); expect(conta('2026-12-27')[0]).toMatchObject({ titulo: 'Conta venceu em 27 de dez', chave: 'conta:l1:2026-12-27:-1' })
   expect(doDia(base({ lancamentos: [l({ pago_por: 'empresa', vencimento: H, pago_em: '2026-12-20' })] }), H)).toEqual([])
   const parc = (p: string, restam = 40) => doDia(base({ financiamentos: [{ caminhao_id: 'c1', valor_total: 6000, parcelas_pagas: 20, parcelas_restantes: restam, proximo_vencimento: p }] }), H)
-  expect(parc(H)[0]).toMatchObject({ titulo: 'Parcela do ABC1D23 vence hoje', corpo: 'Parcela 21 de 60.' })
+  expect(parc(H)).toEqual([]); expect(parc('2026-12-29')[0]).toMatchObject({ titulo: 'Parcela do ABC1D23 vence amanhã', corpo: 'Parcela 21 de 60.' })
   expect(parc('2026-10-30')[0]).toMatchObject({ titulo: 'Parcela do ABC1D23 vence em 2 dias', corpo: 'Parcela 23 de 60.' }); expect(parc('2026-10-28', 2)).toEqual([])
   const cnh = (x: string) => doDia(base({ motoristas: [{ ...base().motoristas[0], cnh_validade: x }] }), H)
   expect(titulos(cnh('2027-01-20'), 'm1')).toEqual(['Sua CNH vence em 23 dias']); expect(cnh('2027-01-20')[0].chave).toMatch(/:30$/); expect(cnh('2027-01-02')[0].chave).toMatch(/:7$/)

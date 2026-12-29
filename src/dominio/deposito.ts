@@ -1,4 +1,4 @@
-import type { Dados, Deposito, GastoObra, Lancamento, MovimentoDeposito } from './tipos'
+import type { CompraDiesel, Dados, Deposito, GastoObra, Lancamento, MovimentoDeposito } from './tipos'
 
 /* Diesel próprio. O saldo é conta, não medição: o que havia no tanque, mais o que entrou, menos o que saiu. */
 export const PRODUTO = { s10: 'S10', s500: 'S500' } as const
@@ -70,8 +70,10 @@ export function comDeposito<T extends Dados>(d: T, semValor = false): T {
   return { ...d, lancamentos: [...d.lancamentos, ...ls].sort(novo), obraGastos: [...d.obraGastos, ...gs].sort(novo) }
 }
 
-/** Compra de diesel a prazo, no formato das outras contas. O custo dela já aparece em cada abastecimento: aqui é só o que falta pagar. */
-export const comprasAPagar = (d: Pick<Dados, 'compras' | 'movimentos' | 'depositos'>, pagas = false): Lancamento[] => d.compras.flatMap(c => {
+/** Uma compra de diesel no formato dos outros gastos. */
+export const compraComoGasto = (d: Pick<Dados, 'movimentos' | 'depositos'>, c: CompraDiesel): Lancamento[] => {
   const m = d.movimentos.find(x => x.id === c.movimento_id), x = d.depositos.find(y => y.id === m?.deposito_id)
-  return !m || !c.vencimento || !!c.pago_em !== pagas ? [] : [{ id: 'compra:' + c.movimento_id, caminhao_id: '', motorista_id: null, viagem_id: null, tipo: 'combustivel', data: diaDe(m.em), valor: Number(c.valor), litros: Number(m.litros), km: null, tanque_cheio: false, descricao: `Diesel do ${nomeDeposito(x)}${m.fornecedor ? `, ${m.fornecedor}` : ''}`, comprovante: null, pago_por: 'empresa', vencimento: c.vencimento, pago_em: c.pago_em, deposito_id: m.deposito_id }]
-})
+  return !m ? [] : [{ id: 'compra:' + c.movimento_id, caminhao_id: '', motorista_id: null, viagem_id: null, tipo: 'combustivel', data: diaDe(m.em), valor: Number(c.valor), litros: Number(m.litros), km: null, tanque_cheio: false, descricao: `Diesel do ${nomeDeposito(x)}${m.fornecedor ? `, ${m.fornecedor}` : ''}`, comprovante: null, pago_por: 'empresa', vencimento: c.vencimento, pago_em: c.pago_em, forma: c.forma, dados_pagamento: c.dados_pagamento, deposito_id: m.deposito_id }]
+}
+/** Compra de diesel a prazo, no formato das outras contas. O custo dela já aparece em cada abastecimento: aqui é só o que falta pagar. */
+export const comprasAPagar = (d: Pick<Dados, 'compras' | 'movimentos' | 'depositos'>, pagas = false): Lancamento[] => d.compras.filter(c => c.vencimento && !!c.pago_em === pagas).flatMap(c => compraComoGasto(d, c))

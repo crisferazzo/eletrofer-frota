@@ -2,7 +2,9 @@ import { aPagar, analisarViagem, arredonda, fretesDe, situacao, somaMeses, ultim
 import { medicoesDe, faturamento } from './medicao'
 import { maisDias, noPeriodo, type Janela } from './analise'
 import { semAcento } from './oficina'
+import { deQuem } from './pagar'
 import { DOCUMENTOS, type Cliente, type Dados, type FormaPagamento, type Frete, type Lancamento, type Medicao, type Obra, type Viagem } from './tipos'
+import { nomeFormaGasto } from './gastos'
 
 const soma = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0)
 export const diasAte = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 864e5)
@@ -76,7 +78,7 @@ export function previsao(d: Dados, hoje: string, dias = 30) {
   const bota = (m: Movimento) => { if (m.data <= ate && Math.abs(m.valor) >= .01) r.push({ ...m, data: m.data < hoje ? hoje : m.data }) }
   const rec = contas(d, hoje), atrasados = rec.filter(x => x.situacao === 'atrasado')
   for (const x of rec) if (x.situacao !== 'atrasado') bota({ id: 'f' + x.id, data: x.vence, valor: x.aberto, nome: x.cliente?.nome ?? (x.tipo === 'frete' ? `Frete ${x.nome}` : x.nome), sub: x.ref, tipo: 'receber', estimado: x.situacao === 'rodando', link: x.tipo === 'medir' ? `/obras?o=${x.o!.id}` : '/dinheiro' })
-  for (const l of aPagar(d)) bota({ id: 'l' + l.id, data: l.vencimento!, valor: -l.valor, nome: l.descricao || 'Conta a pagar', sub: placa(l.caminhao_id), tipo: 'pagar', estimado: false, link: '/pagar' })
+  for (const l of aPagar(d)) bota({ id: 'l' + l.id, data: l.vencimento!, valor: -l.valor, nome: l.descricao || 'Conta a pagar', sub: [deQuem(d, l), nomeFormaGasto(l.forma)?.toLowerCase()].filter(Boolean).join(', '), tipo: 'pagar', estimado: false, link: '/pagar' })
   for (const f of d.financiamentos) {
     const s = situacao(f, maisDias(hoje, -1))
     for (let i = 0; i < s.restantes && s.proximo && somaMeses(s.proximo, i) <= ate; i++) bota({ id: `p${f.caminhao_id}${i}`, data: somaMeses(s.proximo, i), valor: -s.parcela, nome: 'Parcela do caminhão', sub: placa(f.caminhao_id), tipo: 'parcela', estimado: false, link: '/frota' })
@@ -85,7 +87,9 @@ export function previsao(d: Dados, hoje: string, dias = 30) {
   for (let i = 0, x = hoje.slice(0, 8) + '05'; i < 3; i++, x = somaMeses(x, 1)) if (x >= hoje) bota({ id: 's' + x, data: x, valor: -salarios, nome: d.motoristaCustos.some(c => c.regime === 'pj' && c.salario_mensal > 0) ? 'Salários e contratos PJ' : 'Salários', sub: 'Dia 5, sem encargos', tipo: 'salario', estimado: true, link: '/motoristas' })
   for (const x of d.documentos) {
     const k = d.caminhaoCustos.find(c => c.caminhao_id === x.caminhao_id), v = x.tipo === 'seguro' ? k?.seguro_anual : x.tipo === 'ipva' ? k?.ipva_anual : 0
-    if (v && x.validade >= hoje) bota({ id: 'd' + x.caminhao_id + x.tipo, data: x.validade, valor: -v, nome: DOCUMENTOS.find(t => t[0] === x.tipo)![1], sub: `${placa(x.caminhao_id)}, valor do ano`, tipo: 'documento', estimado: true, link: '/frota' })
+    // A conta de verdade já foi lançada: a estimativa sai, para não contar duas vezes
+    const lancada = d.lancamentos.some(l => l.tipo === x.tipo && l.caminhao_id === x.caminhao_id && (l.vencimento ?? l.data) >= maisDias(x.validade, -90))
+    if (v && !lancada && x.validade >= hoje) bota({ id: 'd' + x.caminhao_id + x.tipo, data: x.validade, valor: -v, nome: DOCUMENTOS.find(t => t[0] === x.tipo)![1], sub: `${placa(x.caminhao_id)}, valor do ano`, tipo: 'documento', estimado: true, link: '/frota' })
   }
   for (const a of d.acertos) if (!a.pago_em) bota({ id: 'a' + a.viagem_id, data: hoje, valor: -a.saldo, nome: a.saldo > 0 ? 'Acerto a pagar' : 'Acerto a receber', sub: nome(a.motorista_id), tipo: 'acerto', estimado: false, link: '/acertos' })
   for (const v of d.viagens) if (v.status === 'planejada' || v.status === 'em_andamento') {
@@ -120,8 +124,8 @@ const nu = (n: number, c = 0) => n.toLocaleString('pt-BR', { minimumFractionDigi
 export function estranhos(l: Lancamento, d: Dados): string[] {
   if (l.conferido) return []
   const r: string[] = [], c = d.caminhoes.find(x => x.id === l.caminhao_id)
-  // Pedágio de ida e volta costuma ter o mesmo valor no mesmo dia: não é repetido
-  const igual = l.tipo !== 'pedagio' && d.lancamentos.find(x => x.id !== l.id && x.caminhao_id === l.caminhao_id && x.tipo === l.tipo && Math.abs(x.valor - l.valor) < .005 && x.litros === l.litros && Math.abs(diasAte(x.data, l.data)) <= 3)
+  // Pedágio de ida e volta costuma ter o mesmo valor no mesmo dia: não é repetido. Parcelas da mesma compra vencem em dias diferentes
+  const igual = l.tipo !== 'pedagio' && d.lancamentos.find(x => x.id !== l.id && x.caminhao_id === l.caminhao_id && x.tipo === l.tipo && Math.abs(x.valor - l.valor) < .005 && x.litros === l.litros && !(x.vencimento && l.vencimento && x.vencimento !== l.vencimento) && Math.abs(diasAte(x.data, l.data)) <= 3)
   if (igual) r.push('Parece repetido: há outro igual, com o mesmo valor e quase a mesma data')
   if (l.tipo === 'combustivel' && l.litros && c) {
     if (c.tanque_litros && l.litros > c.tanque_litros * 1.03) r.push(`${nu(l.litros)} litros, e o tanque leva ${nu(c.tanque_litros)}`)

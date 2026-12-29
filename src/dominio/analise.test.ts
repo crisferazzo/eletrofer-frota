@@ -4,6 +4,7 @@ import type { Dados, Viagem } from './tipos'
 
 const v = (id: string, saida: string, chegada: string, km: number, x: Partial<Viagem> = {}): Viagem => ({ id, numero: 1, caminhao_id: 'c', motorista_id: 'm', origem: 'A', destino: 'B', carga: null, status: 'concluida', data_saida: saida, data_chegada: chegada, dias_previstos: 1, km_previsto: km / 2, km_vazio: km / 2, pedagio_previsto: 0, km_inicial: 1000, km_final: 1000 + km, ...x })
 const dados = (): Dados => ({
+  notas: [], feriados: [],
   depositos: [], movimentos: [], compras: [], trocas: [], gastosDe: [],
   maquinas: [], maquinaValores: [], obras: [], obraItens: [], obraHoras: [], obraGastos: [], maquinaCustos: [], medicoes: [], obraAssinaturas: [], rascunhos: [], propostas: [],
   motoristas: [], acessos: [], prestadores: [], servicos: [], oficina: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, rotas: [], postos: [], clientes: [], documentos: [], acertos: [], motoristaCustos: [{ motorista_id: 'm', salario_mensal: 2640, encargos_pct: 0, comissao_pct: 0, diaria: 0 }],

@@ -1,12 +1,14 @@
 import { aPagar, analisarViagem, fretesDe, situacao, ultimoTanque } from './custos'
 import { aReceber, estranhos, revisao, vencimentos } from './dinheiro'
+import { fechado } from './feriados'
 import { dieselDaViagem, precoVale } from './diesel'
 import { retornos } from './oficina'
 import { diaDe, leituras, nomeDeposito, situacaoDeposito, FOLGA_BOMBA } from './deposito'
-import { nomeTipo } from './gastos'
+import { nomeFormaGasto, nomeTipo } from './gastos'
 import { mapaOleo } from './oleo'
 import { nomeMaquina } from './maquinas'
 import { decodifica, onde } from './rota'
+import { deQuem, pagarHoje, porForma } from './pagar'
 import { FORMAS, type AcertoFechado, type Dados, type Lancamento, type Papel, type Viagem } from './tipos'
 
 /** Regras e textos de todas as notificações. O servidor e a demonstração usam este mesmo arquivo. */
@@ -19,7 +21,7 @@ export interface Evento { id: number; tipo: TipoEvento; ref: string | null; moto
 export interface NovoAviso { para: string; chave: string; grupo: string; titulo: string; corpo: string; link: string; urgente: boolean; horas: number; mesmoAutor?: boolean }
 
 export const GRUPOS_AVISO: Record<Papel, [string, string, string][]> = {
-  admin: [['viagens', 'Viagens', 'Saída, chegada, atraso e frete não informado'], ['dinheiro', 'Dinheiro', 'Frete não recebido, prejuízo, acertos e contas'], ['oficina', 'Gastos e oficina', 'Conserto, pneus, óleo, revisão e gasto fora do normal'], ['diesel', 'Depósitos de diesel', 'Estoque baixo, compra a fazer e diferença na bomba'], ['documentos', 'Documentos', 'Licenciamento, seguro, IPVA, tacógrafo, CNH e exame'], ['resumo', 'Resumo da semana', 'Toda segunda-feira, às 8h']],
+  admin: [['viagens', 'Viagens', 'Saída, chegada, atraso e frete não informado'], ['dinheiro', 'Dinheiro', 'O que pagar no dia, frete não recebido, prejuízo e acertos'], ['oficina', 'Gastos e oficina', 'Conserto, pneus, óleo, revisão e gasto fora do normal'], ['diesel', 'Depósitos de diesel', 'Estoque baixo, compra a fazer e diferença na bomba'], ['documentos', 'Documentos', 'Licenciamento, seguro, IPVA, tacógrafo, CNH e exame'], ['resumo', 'Resumo da semana', 'Toda segunda-feira, às 8h']],
   atendimento: [['captacao', 'Captação de fretes', 'Caminhão voltando vazio ou parado sem carga'], ['viagens', 'Viagens', 'Saída, chegada e atraso'], ['lembretes', 'Lançamentos', 'Motorista há dias sem lançar gastos'], ['documentos', 'Documentos e óleo', 'Vencimentos dos caminhões e motoristas e trocas de óleo']],
   motorista: [['viagens', 'Viagens', 'Nova, alterada, cancelada e lembrete de saída'], ['dinheiro', 'Dinheiro', 'Acerto, adiantamento e frete liberado'], ['diesel', 'Diesel', 'Onde abastecer mais barato antes de o tanque baixar'], ['lembretes', 'Lembretes', 'Lançar gastos, concluir a viagem e encerrar o dia'], ['documentos', 'Documentos', 'Sua CNH e seu exame a vencer']],
 }
@@ -163,6 +165,20 @@ export function daTarde(d: Dados, hoje: string): NovoAviso[] {
   return r
 }
 
+/**
+ * Na hora que o administrador escolheu: o que pagar hoje, por forma de pagamento. Antes de fim de semana e feriado, já inclui o que vence neles.
+ * Só com conta atrasada, avisa em dia útil. Sem nada a pagar, não incomoda.
+ */
+export function doPagamento(d: Dados, hoje: string): NovoAviso[] {
+  const r = pagarHoje(d, hoje), n = r.itens.length, util = !fechado(hoje, d.feriados ?? [])
+  if (!r.deHoje.length && !r.nasFolgas.length && !(util && r.atrasadas.length)) return []
+  const contas = (k: number) => k === 1 ? '1 conta' : `${k} contas`, soma = (xs: typeof r.itens) => rs(xs.reduce((s, x) => s + x.valor, 0))
+  const formas = porForma(r.itens).map(x => `${x.forma === 'cheque' ? x.n === 1 ? 'Cheque a compensar' : 'Cheques a compensar' : x.nome}: ${rs(x.total)}${x.n > 1 ? ` (${x.n})` : ''}`)
+  const dias = [...new Set(r.nasFolgas.map(x => x.data))].map(x => `${dm(x)}, ${r.folgas.find(f => f.data === x)!.motivo}`)
+  const corpo = [formas.slice(0, 5).join('\n') + (formas.length > 5 ? `\ne mais ${formas.length - 5}` : ''), dias.length && `Inclui ${soma(r.nasFolgas)} que vence em ${dias.slice(0, 3).join('; ')}${dias.length > 3 ? ' e nos dias seguintes' : ''}.`, r.atrasadas.length && `${contas(r.atrasadas.length)} em atraso: ${soma(r.atrasadas)}.`].filter(Boolean).join('\n')
+  return [aviso('admins', 'dinheiro', `pagar:${hoje}`, `Pagar hoje: ${rs(r.total)} em ${contas(n)}`, corpo, '/pagar?hoje=1', { horas: 12 })]
+}
+
 /** Avisos do dia, às 8h. As etapas (30, 7, 3 dias, hoje) entram na chave: um dia sem rodar não perde nem repete nenhuma. */
 export function doDia(d: Dados, hoje: string): NovoAviso[] {
   const { placa, nome, rota } = ajuda(d), r: NovoAviso[] = [], hora = { horas: 20 }
@@ -171,8 +187,8 @@ export function doDia(d: Dados, hoje: string): NovoAviso[] {
   const etapa = (n: number, ...xs: number[]) => xs.find(x => n <= x)
 
   cada(() => aPagar(d), l => {
-    const n = faltam(hoje, l.vencimento!), e = n < 0 ? -1 : etapa(n, 0, 3)
-    if (n >= -30 && e != null) r.push(aviso('admins', 'dinheiro', `conta:${l.id}:${l.vencimento}:${e}`, n < 0 ? `Conta venceu em ${dm(l.vencimento!)}` : `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${l.descricao || nomeTipo(l.tipo)}${l.caminhao_id ? `, ${placa(l.caminhao_id)}` : ''}. ${n < 0 ? 'Se já pagou, marque como paga.' : ''}`.trim(), '/pagar', hora))
+    const n = faltam(hoje, l.vencimento!), e = n < 0 ? -1 : n === 0 ? null : etapa(n, 3) // no dia, quem avisa é o relatório do que pagar
+    if (n >= -30 && e != null) r.push(aviso('admins', 'dinheiro', `conta:${l.id}:${l.vencimento}:${e}`, n < 0 ? `Conta venceu em ${dm(l.vencimento!)}` : `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${l.descricao || nomeTipo(l.tipo)}${l.deposito_id ? '' : `, ${deQuem(d, l)}`}${l.forma ? `, ${nomeFormaGasto(l.forma)!.toLowerCase()}` : ''}. ${n < 0 ? 'Se já pagou, marque como paga.' : ''}`.trim(), '/pagar', hora))
   })
   // Frete combinado e não recebido: no dia seguinte e depois de 7, 15 e 30 dias
   cada(() => aReceber(d, hoje).filter(x => x.situacao === 'atrasado'), x => {
@@ -198,7 +214,7 @@ export function doDia(d: Dados, hoje: string): NovoAviso[] {
     if (n >= 2 && n <= 60) r.push(aviso('atendimento', 'captacao', `parado:${c.id}:${ult}:${Math.floor((n - 2) / 3)}`, `${c.placa} está parado há ${n} dias`, 'Sem viagem programada. Procure um frete para ele.', '/captar', hora))
   })
   cada(() => d.financiamentos, f => {
-    const s = situacao(f, somaDias(hoje, -1)), n = s.proximo ? faltam(hoje, s.proximo) : 99, e = etapa(n, 0, 3)
+    const s = situacao(f, somaDias(hoje, -1)), n = s.proximo ? faltam(hoje, s.proximo) : 99, e = n > 0 ? etapa(n, 3) : null
     if (e != null) r.push(aviso('admins', 'dinheiro', `parcela:${f.caminhao_id}:${s.proximo}:${e}`, `Parcela do ${placa(f.caminhao_id)} vence ${quando(n)}`, `Parcela ${s.pagas + 1} de ${s.total}.`, '/frota', hora))
   })
   cada(() => vencimentos(d), x => {

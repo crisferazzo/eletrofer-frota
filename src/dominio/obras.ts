@@ -25,7 +25,7 @@ export function contaItem(i: ObraItem, hs: HorasMaquina[]): ContaItem {
 export interface ContaObra { trabalhadas: number; paradas: number; valor: number; gastos: number; itens: { i: ObraItem; c: ContaItem }[] }
 export function contaObra(d: Dados, obra: string): ContaObra {
   const itens = itensDe(d, obra).map(i => ({ i, c: contaItem(i, d.obraHoras) })), ids = new Set(itens.map(x => x.i.id)), s = (f: (c: ContaItem) => number) => cent(itens.reduce((a, x) => a + f(x.c), 0))
-  return { itens, trabalhadas: s(c => c.trabalhadas), paradas: s(c => c.paradas), valor: s(c => c.valor), gastos: cent(d.obraGastos.filter(g => ids.has(g.obra_maquina_id)).reduce((a, g) => a + Number(g.valor), 0)) }
+  return { itens, trabalhadas: s(c => c.trabalhadas), paradas: s(c => c.paradas), valor: s(c => c.valor), gastos: cent(d.obraGastos.filter(g => ids.has(g.obra_maquina_id ?? '')).reduce((a, g) => a + Number(g.valor), 0)) }
 }
 
 /** Outra obra aberta com a mesma máquina ou o mesmo operador. Não impede: a máquina pode mudar de obra no meio do dia. */

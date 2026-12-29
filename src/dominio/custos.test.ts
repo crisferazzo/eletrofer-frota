@@ -63,7 +63,7 @@ describe('consumo e preço', () => {
 })
 describe('viagem', () => {
   const v: Viagem = { id: 'v', numero: 1, caminhao_id: 'c', motorista_id: 'm', origem: 'a', destino: 'b', carga: null, status: 'concluida', data_saida: '2026-01-01', data_chegada: '2026-01-02', dias_previstos: 1, km_previsto: 800, km_vazio: 200, pedagio_previsto: 300, km_inicial: 0, km_final: 1000 }
-  const d = (ls: Lancamento[], fretes: object[] = [{ viagem_id: 'v', valor: 6000, vale_pedagio: 0 }], adiantamentos: object[] = []) => ({ caminhoes: [{ id: 'c', consumo_kml: 2.5 }], caminhaoCustos: [caminhao], motoristaCustos: [motorista], fretes, adiantamentos, lancamentos: ls, parametros, financiamentos: [], compras: [], movimentos: [], depositos: [] }) as unknown as Dados
+  const d = (ls: Lancamento[], fretes: object[] = [{ viagem_id: 'v', valor: 6000, vale_pedagio: 0 }], adiantamentos: object[] = []) => ({ caminhoes: [{ id: 'c', consumo_kml: 2.5 }], caminhaoCustos: [caminhao], motoristaCustos: [motorista], fretes, adiantamentos, lancamentos: ls, parametros, financiamentos: [], obraGastos: [], maquinas: [], obraItens: [], compras: [], movimentos: [], depositos: [] }) as unknown as Dados
   it('hodômetro não soma o vazio de novo e pedágio não lançado usa o previsto', () => {
     const r = analisarViagem(v, d([])); expect(r.km).toBe(1000); expect(r.pedagioEstimado).toBe(true); expect(r.total).toBeCloseTo(4600)
   })

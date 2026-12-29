@@ -1,4 +1,5 @@
 import { comprasAPagar } from './deposito'
+import { maquinasAPagar } from './pagar'
 import { DESPESAS } from './gastos'
 import type { Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, Lancamento, MotoristaCustos, OpcaoRota, Parametros, Viagem } from './tipos'
 
@@ -160,9 +161,8 @@ export function acertar(v: Viagem, d: Dados): Acerto {
   return { frete, comissaoPct: Math.round(k.pct * 100) / 100, comissao, diarias, gastos, adiantado, recebido, saldo: arredonda(comissao + diarias + gastos - adiantado - recebido) }
 }
 
-/** Compras a prazo ainda não pagas, da que venceu há mais tempo para a mais distante. */
-/** Contas a prazo em aberto: gastos dos veículos e diesel comprado para os depósitos. */
-export const aPagar = (d: Dados) => [...d.lancamentos.filter(l => l.vencimento && l.pago_por === 'empresa' && !l.pago_em), ...comprasAPagar(d)].sort((a, b) => a.vencimento!.localeCompare(b.vencimento!))
+/** Contas a prazo em aberto, da que venceu há mais tempo para a mais distante: gastos dos caminhões e das máquinas e diesel comprado para os depósitos. */
+export const aPagar = (d: Dados) => [...d.lancamentos.filter(l => l.vencimento && l.pago_por === 'empresa' && !l.pago_em), ...maquinasAPagar(d), ...comprasAPagar(d)].sort((a, b) => a.vencimento!.localeCompare(b.vencimento!))
 
 /** Km por litro do último tanque: entre este abastecimento completo e o completo anterior. */
 export function ultimoTanque(l: Lancamento, d: Pick<Dados, 'lancamentos'>): number | null {

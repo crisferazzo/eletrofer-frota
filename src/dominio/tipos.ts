@@ -2,7 +2,7 @@ import type { Cabine, Carroceria } from './veiculo'
 export type Papel = 'admin' | 'atendimento' | 'motorista'
 export const PAPEIS: Record<Papel, string> = { admin: 'Administrador', atendimento: 'Atendimento', motorista: 'Motorista' }
 export type StatusViagem = 'planejada' | 'em_andamento' | 'concluida' | 'cancelada'
-export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'arla' | 'alimentacao' | 'estacionamento' | 'descarga' | 'triagem' | 'limpeza' | 'outros'
+export type TipoLancamento = 'combustivel' | 'pedagio' | 'mecanica' | 'pneus' | 'arla' | 'alimentacao' | 'estacionamento' | 'descarga' | 'triagem' | 'limpeza' | 'seguro' | 'ipva' | 'multa' | 'outros'
 /** Qual óleo foi trocado. */
 export type Oleo = 'motor' | 'caixa' | 'diferencial'
 /** De quanto em quanto troca (km no caminhão, horas na máquina) e a última troca anterior ao app. */
@@ -13,7 +13,16 @@ export interface TrocaOleo { id: string; caminhao_id?: string | null; maquina_id
 export interface Deposito { id: string; nome: string; produto: 's10' | 's500'; capacidade: number | null; minimo_litros: number; saldo_inicial: number | null; bomba_inicial: number | null; saldo_em: string | null; ativo: boolean }
 /** bomba: o número embaixo da bomba depois de abastecer. Não volta a zero. */
 export interface MovimentoDeposito { id: string; deposito_id: string; tipo: 'entrada' | 'saida' | 'ajuste'; em: string; litros: number; caminhao_id: string | null; maquina_id: string | null; obra_maquina_id?: string | null; motorista_id: string | null; viagem_id?: string | null; km: number | null; horimetro: number | null; tanque_cheio: boolean; bomba: number | null; foto: string | null; fornecedor?: string | null; nota?: string | null; obs?: string | null; criado_por?: string | null; criado_em?: string; pendente?: boolean }
-export interface CompraDiesel { movimento_id: string; valor: number; vencimento: string | null; pago_em: string | null }
+export interface CompraDiesel extends Pagamento { movimento_id: string; valor: number; vencimento: string | null; pago_em: string | null }
+/** Como um gasto é pago. Diferente da forma de receber frete: aqui há boleto, cartão e tag, e não há carta-frete. */
+export const FORMAS_GASTO = [['boleto', 'Boleto'], ['pix', 'PIX'], ['cheque', 'Cheque'], ['transferencia', 'Transferência'], ['dinheiro', 'Dinheiro'], ['cartao', 'Cartão'], ['tag', 'Tag de pedágio']] as const
+export type FormaGasto = (typeof FORMAS_GASTO)[number][0]
+/** forma nula: lançado antes de o app perguntar. dados_pagamento: linha do boleto, número do cheque ou chave PIX. */
+export interface Pagamento { forma?: FormaGasto | null; dados_pagamento?: string | null }
+/** Arquivo da nota fiscal de um gasto, de um gasto de máquina ou de uma compra de diesel. numero, chave e valor vêm do XML. */
+export interface NotaFiscal { id: string; lancamento_id: string | null; obra_gasto_id: string | null; movimento_id: string | null; arquivo: string; nome: string; tipo: 'imagem' | 'pdf' | 'xml'; numero: string | null; chave: string | null; valor: number | null; criado_em?: string }
+/** Feriado da cidade, do estado ou outro dia sem expediente. Os nacionais o app calcula (ver feriados.ts). */
+export interface Feriado { id: string; data: string; nome: string; anual: boolean }
 /** O que o atendimento sabe dos gastos: quantos e quando foi o último. */
 export interface GastosDaViagem { viagem_id: string; n: number; ultimo: string | null }
 /** Uma linha do registro de auditoria. */
@@ -48,7 +57,7 @@ export interface Viagem {
   status: StatusViagem; data_saida: string; data_chegada: string | null; dias_previstos: number
   km_previsto: number; km_vazio: number; pedagio_previsto: number; km_inicial: number | null; km_final: number | null
 }
-export interface Lancamento {
+export interface Lancamento extends Pagamento {
   id: string; caminhao_id: string; motorista_id: string | null; viagem_id: string | null; tipo: TipoLancamento; data: string
   valor: number; litros: number | null; km: number | null; tanque_cheio: boolean; descricao: string | null; comprovante: string | null
   prestador_id?: string | null; servico_id?: string | null; posto_id?: string | null
@@ -59,6 +68,8 @@ export interface Lancamento {
   oleos?: Oleo[] | null
   /** Abastecimento no tanque da empresa, montado a partir do movimento (ver deposito.ts). Não existe na tabela de gastos. */
   deposito_id?: string
+  /** Gasto de máquina, no formato das outras contas (ver pagar.ts). */
+  maquina_id?: string | null
   pendente?: boolean
 }
 export interface Prestador { id: string; nome: string; ativo: boolean }
@@ -68,7 +79,7 @@ export interface Servico { id: string; nome: string; retorno_dias: number | null
 export interface FeitoOficina { id: string; caminhao_id: string; prestador_id: string; servico_id: string; data: string; km: number | null }
 /** Nome vai junto do id: quem foi incluído sem sinal ainda não existe no servidor. */
 export interface Oficina { prestador: { id: string; nome: string }; servico: { id: string; nome: string } }
-export interface Parametros { dias_operacao_ano: number; preco_diesel: number; margem_alvo_pct: number; saldo_caixa?: number | null; saldo_em?: string | null; empresa?: Empresa | null }
+export interface Parametros { dias_operacao_ano: number; preco_diesel: number; margem_alvo_pct: number; saldo_caixa?: number | null; saldo_em?: string | null; empresa?: Empresa | null; /** Hora do alerta do que pagar, HH:MM. */ alerta_pagar?: string }
 /** Aparece nos documentos para o cliente. documento: CNPJ ou CPF, só os caracteres. */
 export interface Empresa { nome: string; documento: string; telefone: string; endereco: string }
 /** prazo_dias conta a partir da chegada. */
@@ -123,7 +134,8 @@ export interface ObraItem { id: string; obra_id: string; maquina_id: string; mot
 export interface ObraValores { valor_hora: number; minimo_horas: number; transporte: number; diesel_cliente: boolean; cobra_espera: boolean }
 /** Um dia de trabalho. final nulo: o dia ainda está aberto. */
 export interface HorasMaquina { id: string; obra_maquina_id: string; motorista_id: string; data: string; inicial: number; final: number | null; parada_horas: number; parada_motivo: string | null; obs: string | null; foto_inicial: string | null; foto_final: string | null; /** Já cobrado: não muda mais. */ medicao_id?: string | null; pendente?: boolean }
-export interface GastoObra { id: string; obra_maquina_id: string; motorista_id: string | null; tipo: Exclude<TipoLancamento, 'pedagio'>; data: string; valor: number; litros: number | null; horimetro: number | null; descricao: string | null; comprovante: string | null; pago_por: Pagador; criado_em?: string; oleos?: Oleo[] | null; deposito_id?: string; pendente?: boolean }
+/** Com obra, obra_maquina_id. Sem obra (seguro, conserto no pátio), maquina_id. */
+export interface GastoObra extends Pagamento { id: string; obra_maquina_id: string | null; maquina_id?: string | null; vencimento?: string | null; pago_em?: string | null; motorista_id: string | null; tipo: Exclude<TipoLancamento, 'pedagio'>; data: string; valor: number; litros: number | null; horimetro: number | null; descricao: string | null; comprovante: string | null; pago_por: Pagador; criado_em?: string; oleos?: Oleo[] | null; deposito_id?: string; pendente?: boolean }
 
 /** Lançamento feito sem sinal que o servidor recusou. Fica no aparelho até a pessoa decidir. */
 export interface Recusado { id: string; titulo: string; detalhe: string; erro: string; criado: number }
@@ -133,6 +145,7 @@ export interface PropostaSalva {
   dados: { carga: string; saida: string; prazo: number | null; forma: string; vale: number; dias: number; km: number; vazio: number; pedagio: number; piso_falta: number }
 }
 export interface Dados {
+  notas: NotaFiscal[]; feriados: Feriado[]
   propostas: PropostaSalva[]
   /** Só no aparelho de quem lançou. */
   recusados?: Recusado[]

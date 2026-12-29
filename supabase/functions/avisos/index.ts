@@ -109,10 +109,10 @@ function comDeposito(d, semValor = false) {
 		obraGastos: [...d.obraGastos, ...gs].sort(novo)
 	};
 }
-/** Compra de diesel a prazo, no formato das outras contas. O custo dela já aparece em cada abastecimento: aqui é só o que falta pagar. */
-const comprasAPagar = (d, pagas = false) => d.compras.flatMap((c) => {
+/** Uma compra de diesel no formato dos outros gastos. */
+const compraComoGasto = (d, c) => {
 	const m = d.movimentos.find((x) => x.id === c.movimento_id), x = d.depositos.find((y) => y.id === m?.deposito_id);
-	return !m || !c.vencimento || !!c.pago_em !== pagas ? [] : [{
+	return !m ? [] : [{
 		id: "compra:" + c.movimento_id,
 		caminhao_id: "",
 		motorista_id: null,
@@ -128,9 +128,150 @@ const comprasAPagar = (d, pagas = false) => d.compras.flatMap((c) => {
 		pago_por: "empresa",
 		vencimento: c.vencimento,
 		pago_em: c.pago_em,
+		forma: c.forma,
+		dados_pagamento: c.dados_pagamento,
 		deposito_id: m.deposito_id
 	}];
-});
+};
+/** Compra de diesel a prazo, no formato das outras contas. O custo dela já aparece em cada abastecimento: aqui é só o que falta pagar. */
+const comprasAPagar = (d, pagas = false) => d.compras.filter((c) => c.vencimento && !!c.pago_em === pagas).flatMap((c) => compraComoGasto(d, c));
+// src/dominio/rota.ts
+function decodifica(s) {
+	const r = [];
+	let i = 0, a = 0, b = 0;
+	const um = () => {
+		let v = 0, d = 0, c;
+		do {
+			c = s.charCodeAt(i++) - 63;
+			v |= (c & 31) << d;
+			d += 5;
+		} while (c >= 32 && i < s.length);
+		return v & 1 ? ~(v >> 1) : v >> 1;
+	};
+	while (i < s.length) {
+		a += um();
+		b += um();
+		r.push([a / 1e5, b / 1e5]);
+	}
+	return r;
+}
+const RAD = Math.PI / 180;
+function distKm(a, b) {
+	const x = Math.sin((b[0] - a[0]) * RAD / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin((b[1] - a[1]) * RAD / 2) ** 2;
+	return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+/** Ponto mais próximo em um pedaço da rota, em plano: entre dois pontos vizinhos a curva da Terra não pesa. */
+function noTrecho(p, a, b) {
+	const k = Math.cos(p[0] * RAD), bx = (b[1] - a[1]) * k, by = b[0] - a[0], px = (p[1] - a[1]) * k, py = p[0] - a[0], q = bx * bx + by * by;
+	const t = q ? Math.max(0, Math.min(1, (px * bx + py * by) / q)) : 0;
+	return {
+		t,
+		km: Math.hypot(px - t * bx, py - t * by) * 111.195
+	};
+}
+/** Onde este ponto cai na rota, quanto falta e a que distância dela ele está. */
+function onde(ps, p) {
+	let indice = 0, fora = 1e400, t = 0, falta = 0, total = 0;
+	for (let i = 0; i < ps.length - 1; i++) {
+		const x = noTrecho(p, ps[i], ps[i + 1]);
+		if (x.km < fora) {
+			fora = x.km;
+			indice = i;
+			t = x.t;
+		}
+	}
+	for (let i = 0; i < ps.length - 1; i++) {
+		const km = distKm(ps[i], ps[i + 1]);
+		total += km;
+		if (i > indice) falta += km;
+		else if (i === indice) falta += km * (1 - t);
+	}
+	return {
+		indice,
+		foraKm: fora,
+		faltaKm: falta,
+		feito: total ? 1 - falta / total : 0
+	};
+}
+// src/dominio/analise.ts
+const maisDias = (s, n) => {
+	const d = /* @__PURE__ */ new Date(s + "T12:00:00Z");
+	d.setUTCDate(d.getUTCDate() + n);
+	return d.toISOString().slice(0, 10);
+};
+// src/dominio/feriados.ts
+/** Domingo de Páscoa (Meeus). Carnaval, Sexta-feira Santa e Corpus Christi são contados a partir dele. */
+function pascoa(ano) {
+	const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+	return `${ano}-${String(Math.floor(n / 31)).padStart(2, "0")}-${String(n % 31 + 1).padStart(2, "0")}`;
+}
+const FIXOS = [
+	["01-01", "Confraternização Universal"],
+	["04-21", "Tiradentes"],
+	["05-01", "Dia do Trabalho"],
+	["09-07", "Independência"],
+	["10-12", "Nossa Senhora Aparecida"],
+	["11-02", "Finados"],
+	["11-15", "Proclamação da República"],
+	["11-20", "Consciência Negra"],
+	["12-25", "Natal"]
+];
+/** Feriados nacionais e os dias em que os bancos não abrem no país todo (Carnaval e Corpus Christi). */
+function nacionais(ano) {
+	const p = pascoa(ano), m = (n, nome) => ({
+		data: maisDias(p, n),
+		nome
+	});
+	return [
+		...FIXOS.map(([d, nome]) => ({
+			data: `${ano}-${d}`,
+			nome
+		})),
+		m(-48, "Carnaval"),
+		m(-47, "Carnaval"),
+		m(-2, "Sexta-feira Santa"),
+		m(60, "Corpus Christi")
+	].sort((a, b) => a.data.localeCompare(b.data));
+}
+/** Por que o dia não é útil: o nome do feriado, "sábado" ou "domingo". Nulo em dia útil. */
+function fechado(data, fs) {
+	return (fs.find((x) => x.data === data || x.anual && x.data.slice(5) === data.slice(5)) ?? nacionais(Number(data.slice(0, 4))).find((x) => x.data === data))?.nome ?? {
+		0: "domingo",
+		6: "sábado"
+	}[(/* @__PURE__ */ new Date(data + "T12:00:00Z")).getUTCDay()] ?? null;
+}
+/** Os dias não úteis logo depois desta data, até a véspera do próximo dia útil. */
+function folgas(hoje, fs) {
+	const r = [];
+	for (let x = maisDias(hoje, 1), m = fechado(x, fs); m && r.length < 30; x = maisDias(x, 1), m = fechado(x, fs)) r.push({
+		data: x,
+		motivo: m
+	});
+	return r;
+}
+// src/dominio/tipos.ts
+/** Como um gasto é pago. Diferente da forma de receber frete: aqui há boleto, cartão e tag, e não há carta-frete. */
+const FORMAS_GASTO = [
+	["boleto", "Boleto"],
+	["pix", "PIX"],
+	["cheque", "Cheque"],
+	["transferencia", "Transferência"],
+	["dinheiro", "Dinheiro"],
+	["cartao", "Cartão"],
+	["tag", "Tag de pedágio"]
+];
+const DOCUMENTOS = [
+	["licenciamento", "Licenciamento"],
+	["seguro", "Seguro"],
+	["ipva", "IPVA"],
+	["tacografo", "Tacógrafo"]
+];
+const FORMAS = [
+	["cheque", "Cheque"],
+	["pix", "Pix"],
+	["dinheiro", "Dinheiro"],
+	["carta_frete", "Carta-frete"]
+];
 // src/dominio/gastos.ts
 /** Todo gasto que se lança, na ordem em que aparece. Os seis últimos antes de "outros" são despesas da viagem, como o pedágio. */
 const TIPOS = [
@@ -146,7 +287,18 @@ const TIPOS = [
 	["limpeza", "Limpeza"],
 	["outros", "Outro gasto"]
 ];
-const nomeTipo = (t) => TIPOS.find((x) => x[0] === t)?.[1] ?? "Gasto";
+/** Só o escritório lança. Seguro e IPVA já pesam nas viagens pelo valor anual do cadastro: não entram de novo no custo. */
+const TIPOS_ESCRITORIO = [
+	["seguro", "Seguro"],
+	["ipva", "IPVA e licenciamento"],
+	["multa", "Multa"]
+];
+const TODOS_TIPOS = [
+	...TIPOS.slice(0, -1),
+	...TIPOS_ESCRITORIO,
+	...TIPOS.slice(-1)
+];
+const nomeTipo = (t) => TODOS_TIPOS.find((x) => x[0] === t)?.[1] ?? "Gasto";
 /** Entram na conta da viagem pelo valor lançado, no grupo "Pedágio e despesas". */
 const DESPESAS = [
 	"arla",
@@ -155,8 +307,137 @@ const DESPESAS = [
 	"descarga",
 	"triagem",
 	"limpeza",
+	"multa",
 	"outros"
 ];
+const nomeFormaGasto = (f) => FORMAS_GASTO.find((x) => x[0] === f)?.[1];
+// src/dominio/maquinas.ts
+const MAQUINAS = {
+	retroescavadeira: { nome: "Retroescavadeira" },
+	escavadeira: { nome: "Escavadeira hidráulica" },
+	miniescavadeira: { nome: "Miniescavadeira" },
+	escavadeira_pneus: { nome: "Escavadeira de pneus" },
+	trator_esteira: { nome: "Trator de esteira" },
+	minicarregadeira: { nome: "Minicarregadeira (Bobcat)" },
+	pa_carregadeira: { nome: "Pá carregadeira" },
+	motoniveladora: { nome: "Motoniveladora (patrol)" },
+	rolo_liso: { nome: "Rolo compactador liso" },
+	rolo_pe_carneiro: { nome: "Rolo pé de carneiro" },
+	rolo_pneus: { nome: "Rolo de pneus" },
+	scraper: { nome: "Motoscraper" },
+	valetadeira: { nome: "Valetadeira" },
+	trator_agricola: { nome: "Trator agrícola" },
+	manipulador: { nome: "Manipulador telescópico" },
+	empilhadeira: { nome: "Empilhadeira" },
+	guindaste: { nome: "Guindaste" },
+	plataforma: { nome: "Plataforma elevatória" },
+	perfuratriz: { nome: "Perfuratriz" },
+	bate_estaca: { nome: "Bate-estaca" },
+	rompedor: { nome: "Escavadeira com rompedor" },
+	fresadora: { nome: "Fresadora de asfalto" },
+	vibroacabadora: { nome: "Vibroacabadora de asfalto" },
+	recicladora: { nome: "Recicladora de solo" },
+	usina_britagem: { nome: "Britador móvel" },
+	compressor: { nome: "Compressor de ar" },
+	gerador: { nome: "Gerador" },
+	forrageira: { nome: "Forrageira (silagem)" },
+	colheitadeira: { nome: "Colheitadeira" },
+	caminhao_munck: { nome: "Caminhão munck" },
+	caminhao_prancha: { nome: "Caminhão prancha" },
+	caminhao_cacamba: { nome: "Caminhão caçamba" },
+	caminhao_tanque: { nome: "Caminhão tanque" },
+	outra: { nome: "Outra máquina" }
+};
+const nomeMaquina = (tipo) => MAQUINAS[tipo ?? ""]?.nome ?? "Máquina";
+// src/dominio/pagar.ts
+/** A máquina do gasto: direto nela ou pela obra. */
+const maquinaDo = (d, g) => d.maquinas.find((m) => m.id === (g.maquina_id ?? d.obraItens.find((i) => i.id === g.obra_maquina_id)?.maquina_id));
+/** Gasto de máquina no formato dos outros, para as telas de gasto e de contas. */
+const comoGasto = (d, g) => ({
+	id: "obra:" + g.id,
+	caminhao_id: "",
+	maquina_id: maquinaDo(d, g)?.id ?? null,
+	motorista_id: g.motorista_id,
+	viagem_id: null,
+	tipo: g.tipo,
+	data: g.data,
+	valor: Number(g.valor),
+	litros: g.litros,
+	km: null,
+	tanque_cheio: false,
+	descricao: g.descricao,
+	comprovante: g.comprovante,
+	pago_por: g.pago_por,
+	vencimento: g.vencimento ?? null,
+	pago_em: g.pago_em,
+	forma: g.forma,
+	dados_pagamento: g.dados_pagamento,
+	criado_em: g.criado_em,
+	oleos: g.oleos,
+	pendente: g.pendente,
+	...g.deposito_id && { deposito_id: g.deposito_id }
+});
+const maquinasAPagar = (d, pagas = false) => d.obraGastos.filter((g) => g.vencimento && g.pago_por === "empresa" && !!g.pago_em === pagas).map((g) => comoGasto(d, g));
+/** Placa, máquina ou depósito: de quem é a conta. */
+function deQuem(d, l) {
+	const m = d.maquinas.find((x) => x.id === l.maquina_id);
+	return d.caminhoes.find((c) => c.id === l.caminhao_id)?.placa ?? (m ? `${nomeMaquina(m.tipo)} ${m.identificacao ?? m.modelo}` : l.deposito_id ? "Depósito" : "Máquina");
+}
+/** A conta pelo id, paga ou não: 'compra:…' é diesel do depósito, 'obra:…' é gasto de máquina. */
+const contaDe = (d, id) => id.startsWith("compra:") ? d.compras.filter((c) => "compra:" + c.movimento_id === id).flatMap((c) => compraComoGasto(d, c))[0] : id.startsWith("obra:") ? d.obraGastos.filter((g) => "obra:" + g.id === id).map((g) => comoGasto(d, g))[0] : d.lancamentos.find((l) => l.id === id);
+/** Tudo que vence de uma data a outra. Sem "de", entram também as contas atrasadas. */
+function vencendo(d, hoje, de, ate) {
+	const cs = aPagar(d).filter((l) => (!de || l.vencimento >= de) && l.vencimento <= ate).map((l) => ({
+		id: l.id,
+		data: l.vencimento,
+		valor: Number(l.valor),
+		nome: l.descricao || nomeTipo(l.tipo),
+		sub: l.id.startsWith("compra:") ? "Compra de diesel" : `${nomeTipo(l.tipo)}, ${deQuem(d, l)}`,
+		forma: l.forma ?? null,
+		dados: l.dados_pagamento ?? null,
+		l
+	}));
+	const inicio = !de || de < hoje ? hoje : de, ps = d.financiamentos.flatMap((f) => {
+		const s = situacao(f, maisDias(inicio, -1)), r = [];
+		for (let i = 0; i < s.restantes && s.proximo && somaMeses(s.proximo, i) <= ate; i++) r.push({
+			id: `parcela:${f.caminhao_id}:${s.pagas + i}`,
+			data: somaMeses(s.proximo, i),
+			valor: arredonda(s.parcela),
+			nome: `Parcela ${s.pagas + i + 1} de ${s.total}`,
+			sub: `Financiamento, ${deQuem(d, f)}`,
+			forma: "parcela",
+			dados: null
+		});
+		return r;
+	});
+	return [...cs, ...ps].sort((a, b) => a.data.localeCompare(b.data) || b.valor - a.valor);
+}
+const nomeFormaPagar = (f) => f === "parcela" ? "Financiamento" : FORMAS_GASTO.find((x) => x[0] === f)?.[1] ?? "Sem forma";
+const total = (xs) => arredonda(xs.reduce((s, x) => s + x.valor, 0));
+/** Total de cada forma, da maior para a menor. O que está sem forma vai no fim: falta completar. */
+function porForma(xs) {
+	const m = /* @__PURE__ */ new Map();
+	for (const x of xs) m.set(x.forma, [...m.get(x.forma) ?? [], x]);
+	return [...m].map(([forma, itens]) => ({
+		forma,
+		nome: nomeFormaPagar(forma),
+		itens,
+		n: itens.length,
+		total: total(itens)
+	})).sort((a, b) => +!a.forma - +!b.forma || b.total - a.total);
+}
+function pagarHoje(d, hoje) {
+	const fs = folgas(hoje, d.feriados ?? []), ate = fs.at(-1)?.data ?? hoje, itens = vencendo(d, hoje, null, ate);
+	return {
+		ate,
+		folgas: fs,
+		itens,
+		atrasadas: itens.filter((x) => x.data < hoje),
+		deHoje: itens.filter((x) => x.data === hoje),
+		nasFolgas: itens.filter((x) => x.data > hoje),
+		total: total(itens)
+	};
+}
 // src/dominio/custos.ts
 const semCustoCaminhao = (id = "") => ({
 	caminhao_id: id,
@@ -311,9 +592,12 @@ function analisarViagem(v, d) {
 		})
 	};
 }
-/** Compras a prazo ainda não pagas, da que venceu há mais tempo para a mais distante. */
-/** Contas a prazo em aberto: gastos dos veículos e diesel comprado para os depósitos. */
-const aPagar = (d) => [...d.lancamentos.filter((l) => l.vencimento && l.pago_por === "empresa" && !l.pago_em), ...comprasAPagar(d)].sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+/** Contas a prazo em aberto, da que venceu há mais tempo para a mais distante: gastos dos caminhões e das máquinas e diesel comprado para os depósitos. */
+const aPagar = (d) => [
+	...d.lancamentos.filter((l) => l.vencimento && l.pago_por === "empresa" && !l.pago_em),
+	...maquinasAPagar(d),
+	...comprasAPagar(d)
+].sort((a, b) => a.vencimento.localeCompare(b.vencimento));
 /** Km por litro do último tanque: entre este abastecimento completo e o completo anterior. */
 function ultimoTanque(l, d) {
 	if (l.tipo !== "combustivel" || !l.tanque_cheio || l.km == null) return null;
@@ -321,70 +605,6 @@ function ultimoTanque(l, d) {
 	const antes = ls.filter((x) => x.tanque_cheio && x.km < l.km).sort((a, b) => b.km - a.km)[0];
 	return antes ? consumoReal(ls.filter((x) => x.km >= antes.km)) : null;
 }
-// src/dominio/rota.ts
-function decodifica(s) {
-	const r = [];
-	let i = 0, a = 0, b = 0;
-	const um = () => {
-		let v = 0, d = 0, c;
-		do {
-			c = s.charCodeAt(i++) - 63;
-			v |= (c & 31) << d;
-			d += 5;
-		} while (c >= 32 && i < s.length);
-		return v & 1 ? ~(v >> 1) : v >> 1;
-	};
-	while (i < s.length) {
-		a += um();
-		b += um();
-		r.push([a / 1e5, b / 1e5]);
-	}
-	return r;
-}
-const RAD = Math.PI / 180;
-function distKm(a, b) {
-	const x = Math.sin((b[0] - a[0]) * RAD / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin((b[1] - a[1]) * RAD / 2) ** 2;
-	return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
-}
-/** Ponto mais próximo em um pedaço da rota, em plano: entre dois pontos vizinhos a curva da Terra não pesa. */
-function noTrecho(p, a, b) {
-	const k = Math.cos(p[0] * RAD), bx = (b[1] - a[1]) * k, by = b[0] - a[0], px = (p[1] - a[1]) * k, py = p[0] - a[0], q = bx * bx + by * by;
-	const t = q ? Math.max(0, Math.min(1, (px * bx + py * by) / q)) : 0;
-	return {
-		t,
-		km: Math.hypot(px - t * bx, py - t * by) * 111.195
-	};
-}
-/** Onde este ponto cai na rota, quanto falta e a que distância dela ele está. */
-function onde(ps, p) {
-	let indice = 0, fora = 1e400, t = 0, falta = 0, total = 0;
-	for (let i = 0; i < ps.length - 1; i++) {
-		const x = noTrecho(p, ps[i], ps[i + 1]);
-		if (x.km < fora) {
-			fora = x.km;
-			indice = i;
-			t = x.t;
-		}
-	}
-	for (let i = 0; i < ps.length - 1; i++) {
-		const km = distKm(ps[i], ps[i + 1]);
-		total += km;
-		if (i > indice) falta += km;
-		else if (i === indice) falta += km * (1 - t);
-	}
-	return {
-		indice,
-		foraKm: fora,
-		faltaKm: falta,
-		feito: total ? 1 - falta / total : 0
-	};
-}
-// src/dominio/analise.ts
-const maisDias = (s, n) => {
-	const d = /* @__PURE__ */ new Date(s + "T12:00:00Z");
-	d.setUTCDate(d.getUTCDate() + n);
-	return d.toISOString().slice(0, 10);
-};
 // src/dominio/oficina.ts
 const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 /**
@@ -405,19 +625,6 @@ function retornos(d) {
 	}
 	return r;
 }
-// src/dominio/tipos.ts
-const DOCUMENTOS = [
-	["licenciamento", "Licenciamento"],
-	["seguro", "Seguro"],
-	["ipva", "IPVA"],
-	["tacografo", "Tacógrafo"]
-];
-const FORMAS = [
-	["cheque", "Cheque"],
-	["pix", "Pix"],
-	["dinheiro", "Dinheiro"],
-	["carta_frete", "Carta-frete"]
-];
 // src/dominio/dinheiro.ts
 const diasAte = (de, ate) => Math.round((Date.parse(ate) - Date.parse(de)) / 864e5);
 const fim = (v) => v.data_chegada ?? maisDias(v.data_saida, v.dias_previstos - 1);
@@ -448,7 +655,7 @@ const nu = (n, c = 0) => n.toLocaleString("pt-BR", {
 function estranhos(l, d) {
 	if (l.conferido) return [];
 	const r = [], c = d.caminhoes.find((x) => x.id === l.caminhao_id);
-	if (l.tipo !== "pedagio" && d.lancamentos.find((x) => x.id !== l.id && x.caminhao_id === l.caminhao_id && x.tipo === l.tipo && Math.abs(x.valor - l.valor) < .005 && x.litros === l.litros && Math.abs(diasAte(x.data, l.data)) <= 3)) r.push("Parece repetido: há outro igual, com o mesmo valor e quase a mesma data");
+	if (l.tipo !== "pedagio" && d.lancamentos.find((x) => x.id !== l.id && x.caminhao_id === l.caminhao_id && x.tipo === l.tipo && Math.abs(x.valor - l.valor) < .005 && x.litros === l.litros && !(x.vencimento && l.vencimento && x.vencimento !== l.vencimento) && Math.abs(diasAte(x.data, l.data)) <= 3)) r.push("Parece repetido: há outro igual, com o mesmo valor e quase a mesma data");
 	if (l.tipo === "combustivel" && l.litros && c) {
 		if (c.tanque_litros && l.litros > c.tanque_litros * 1.03) r.push(`${nu(l.litros)} litros, e o tanque leva ${nu(c.tanque_litros)}`);
 		const normal = precoDiesel(d.lancamentos.filter((x) => x.id !== l.id && x.caminhao_id === l.caminhao_id), d.parametros.preco_diesel), p = l.valor / l.litros;
@@ -694,44 +901,6 @@ function mapaOleo(d) {
 	})[x.situacao]));
 	return xs.sort((a, b) => peso(a.l) - peso(b.l));
 }
-// src/dominio/maquinas.ts
-const MAQUINAS = {
-	retroescavadeira: { nome: "Retroescavadeira" },
-	escavadeira: { nome: "Escavadeira hidráulica" },
-	miniescavadeira: { nome: "Miniescavadeira" },
-	escavadeira_pneus: { nome: "Escavadeira de pneus" },
-	trator_esteira: { nome: "Trator de esteira" },
-	minicarregadeira: { nome: "Minicarregadeira (Bobcat)" },
-	pa_carregadeira: { nome: "Pá carregadeira" },
-	motoniveladora: { nome: "Motoniveladora (patrol)" },
-	rolo_liso: { nome: "Rolo compactador liso" },
-	rolo_pe_carneiro: { nome: "Rolo pé de carneiro" },
-	rolo_pneus: { nome: "Rolo de pneus" },
-	scraper: { nome: "Motoscraper" },
-	valetadeira: { nome: "Valetadeira" },
-	trator_agricola: { nome: "Trator agrícola" },
-	manipulador: { nome: "Manipulador telescópico" },
-	empilhadeira: { nome: "Empilhadeira" },
-	guindaste: { nome: "Guindaste" },
-	plataforma: { nome: "Plataforma elevatória" },
-	perfuratriz: { nome: "Perfuratriz" },
-	bate_estaca: { nome: "Bate-estaca" },
-	rompedor: { nome: "Escavadeira com rompedor" },
-	fresadora: { nome: "Fresadora de asfalto" },
-	vibroacabadora: { nome: "Vibroacabadora de asfalto" },
-	recicladora: { nome: "Recicladora de solo" },
-	usina_britagem: { nome: "Britador móvel" },
-	compressor: { nome: "Compressor de ar" },
-	gerador: { nome: "Gerador" },
-	forrageira: { nome: "Forrageira (silagem)" },
-	colheitadeira: { nome: "Colheitadeira" },
-	caminhao_munck: { nome: "Caminhão munck" },
-	caminhao_prancha: { nome: "Caminhão prancha" },
-	caminhao_cacamba: { nome: "Caminhão caçamba" },
-	caminhao_tanque: { nome: "Caminhão tanque" },
-	outra: { nome: "Outra máquina" }
-};
-const nomeMaquina = (tipo) => MAQUINAS[tipo ?? ""]?.nome ?? "Máquina";
 // src/dominio/avisos.ts
 const DIA = 864e5;
 const somaDias = (s, n) => new Date(Date.parse(s) + n * DIA).toISOString().slice(0, 10);
@@ -917,6 +1086,23 @@ function daTarde(d, hoje) {
 	}
 	return r;
 }
+/**
+* Na hora que o administrador escolheu: o que pagar hoje, por forma de pagamento. Antes de fim de semana e feriado, já inclui o que vence neles.
+* Só com conta atrasada, avisa em dia útil. Sem nada a pagar, não incomoda.
+*/
+function doPagamento(d, hoje) {
+	const r = pagarHoje(d, hoje), n = r.itens.length, util = !fechado(hoje, d.feriados ?? []);
+	if (!r.deHoje.length && !r.nasFolgas.length && !(util && r.atrasadas.length)) return [];
+	const contas = (k) => k === 1 ? "1 conta" : `${k} contas`, soma = (xs) => rs(xs.reduce((s, x) => s + x.valor, 0));
+	const formas = porForma(r.itens).map((x) => `${x.forma === "cheque" ? x.n === 1 ? "Cheque a compensar" : "Cheques a compensar" : x.nome}: ${rs(x.total)}${x.n > 1 ? ` (${x.n})` : ""}`);
+	const dias = [...new Set(r.nasFolgas.map((x) => x.data))].map((x) => `${dm(x)}, ${r.folgas.find((f) => f.data === x).motivo}`);
+	const corpo = [
+		formas.slice(0, 5).join("\n") + (formas.length > 5 ? `\ne mais ${formas.length - 5}` : ""),
+		dias.length && `Inclui ${soma(r.nasFolgas)} que vence em ${dias.slice(0, 3).join("; ")}${dias.length > 3 ? " e nos dias seguintes" : ""}.`,
+		r.atrasadas.length && `${contas(r.atrasadas.length)} em atraso: ${soma(r.atrasadas)}.`
+	].filter(Boolean).join("\n");
+	return [aviso("admins", "dinheiro", `pagar:${hoje}`, `Pagar hoje: ${rs(r.total)} em ${contas(n)}`, corpo, "/pagar?hoje=1", { horas: 12 })];
+}
 /** Avisos do dia, às 8h. As etapas (30, 7, 3 dias, hoje) entram na chave: um dia sem rodar não perde nem repete nenhuma. */
 function doDia(d, hoje) {
 	const { placa, nome, rota } = ajuda(d), r = [], hora = { horas: 20 };
@@ -933,8 +1119,8 @@ function doDia(d, hoje) {
 	};
 	const etapa = (n, ...xs) => xs.find((x) => n <= x);
 	cada(() => aPagar(d), (l) => {
-		const n = faltam(hoje, l.vencimento), e = n < 0 ? -1 : etapa(n, 0, 3);
-		if (n >= -30 && e != null) r.push(aviso("admins", "dinheiro", `conta:${l.id}:${l.vencimento}:${e}`, n < 0 ? `Conta venceu em ${dm(l.vencimento)}` : `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${l.descricao || nomeTipo(l.tipo)}${l.caminhao_id ? `, ${placa(l.caminhao_id)}` : ""}. ${n < 0 ? "Se já pagou, marque como paga." : ""}`.trim(), "/pagar", hora));
+		const n = faltam(hoje, l.vencimento), e = n < 0 ? -1 : n === 0 ? null : etapa(n, 3);
+		if (n >= -30 && e != null) r.push(aviso("admins", "dinheiro", `conta:${l.id}:${l.vencimento}:${e}`, n < 0 ? `Conta venceu em ${dm(l.vencimento)}` : `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${l.descricao || nomeTipo(l.tipo)}${l.deposito_id ? "" : `, ${deQuem(d, l)}`}${l.forma ? `, ${nomeFormaGasto(l.forma).toLowerCase()}` : ""}. ${n < 0 ? "Se já pagou, marque como paga." : ""}`.trim(), "/pagar", hora));
 	});
 	cada(() => aReceber(d, hoje).filter((x) => x.situacao === "atrasado"), (x) => {
 		const n = -faltam(hoje, x.vence), e = [
@@ -975,7 +1161,7 @@ function doDia(d, hoje) {
 		if (n >= 2 && n <= 60) r.push(aviso("atendimento", "captacao", `parado:${c.id}:${ult}:${Math.floor((n - 2) / 3)}`, `${c.placa} está parado há ${n} dias`, "Sem viagem programada. Procure um frete para ele.", "/captar", hora));
 	});
 	cada(() => d.financiamentos, (f) => {
-		const s = situacao(f, somaDias(hoje, -1)), n = s.proximo ? faltam(hoje, s.proximo) : 99, e = etapa(n, 0, 3);
+		const s = situacao(f, somaDias(hoje, -1)), n = s.proximo ? faltam(hoje, s.proximo) : 99, e = n > 0 ? etapa(n, 3) : null;
 		if (e != null) r.push(aviso("admins", "dinheiro", `parcela:${f.caminhao_id}:${s.proximo}:${e}`, `Parcela do ${placa(f.caminhao_id)} vence ${quando(n)}`, `Parcela ${s.pagas + 1} de ${s.total}.`, "/frota", hora));
 	});
 	cada(() => vencimentos(d), (x) => {
@@ -1045,7 +1231,7 @@ const juntar = (xs) => xs.length === 1 ? xs[0] : {
 * se alguém já resolveu, no lugar dele aparece o que foi feito. O servidor usa a mesma conta para o botão da notificação no celular.
 */
 function sinalDe(a, d, papel, hoje) {
-	const [tipo, id = "", x2 = "", x3 = ""] = (a.chave ?? "").split(":"), adm = papel === "admin", mot = papel === "motorista";
+	const [tipo, id = "", x2 = "", x3 = ""] = (a.chave ?? "").replace(/^conta:(compra|obra):/, "conta:$1.").split(":"), adm = papel === "admin", mot = papel === "motorista";
 	const v = d.viagens.find((x) => x.id === id), l = d.lancamentos.find((x) => x.id === id), etapa = (e) => e === "-1" ? "ruim" : "atencao";
 	const s = (icone, tom, r = {}) => ({
 		icone,
@@ -1082,7 +1268,11 @@ function sinalDe(a, d, papel, hoje) {
 		case "gasto": return s(!l || l.tipo === "mecanica" ? "mecanica" : l.tipo === "pneus" ? "pneus" : "outros", "neutro");
 		case "estranho": return s("alerta", "atencao", !l ? {} : l.conferido ? feito("Conferido") : faz("Conferir gasto", `/pagar?g=${id}`));
 		case "prejuizo": return s("ruim", "ruim");
-		case "conta": return s("conta", etapa(x3), !l ? {} : l.pago_em ? feito("Conta paga") : faz("Marcar como paga", `/pagar?p=${id}`));
+		case "conta": {
+			const k = id.replace(".", ":"), c = contaDe(d, k);
+			return s("conta", etapa(x3), !c ? {} : c.pago_em ? feito("Conta paga") : faz("Marcar como paga", `/pagar?p=${k}`));
+		}
+		case "pagar": return s("conta", "atencao", id === hoje && !pagarHoje(d, hoje).itens.length ? feito("Tudo pago") : faz("Ver o que pagar", "/pagar?hoje=1"));
 		case "receber": return s("dinheiro", "ruim", !d.fretes.find((x) => x.id === id) ? {} : aReceber(d, hoje).some((x) => x.f.id === id) ? faz("Registrar recebimento", `/dinheiro?f=${id}`) : feito("Recebido"));
 		case "parcela": return s("conta", "atencao");
 		case "revisao": {
@@ -1255,7 +1445,7 @@ async function enviar(ap, dados, k, site, o, buscar = fetch) {
 }
 // servidor/avisos.ts
 const hojeEm = (t) => new Date(t).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-/** Transforma o que aconteceu (e, às 8h, o que vence; às 18h, os lembretes) em avisos e entrega nos celulares. Devolve null se a senha não confere. */
+/** Transforma o que aconteceu (e, às 8h, o que vence; às 18h, os lembretes; na hora marcada pelo administrador, o que pagar) em avisos e entrega nos celulares. Devolve null se a senha não confere. */
 async function rodar(rpc, segredo, quando, site, agora = Date.now(), buscar = fetch) {
 	const x = segredo ? await rpc("avisos_ler", { p_segredo: segredo }) : null;
 	if (!x) return null;
@@ -1293,10 +1483,18 @@ async function rodar(rpc, segredo, quando, site, agora = Date.now(), buscar = fe
 	for (const e of x.eventos) tenta(() => deEvento(e, x.dados, hojeEm(agora)).forEach((a) => para(a, e.autor)));
 	if (quando === "tarde") tenta(() => daTarde(x.dados, hojeEm(agora)).forEach((a) => para(a, null)));
 	if (quando === "dia") tenta(() => doDia(x.dados, hojeEm(agora)).forEach((a) => para(a, null)));
+	let pagou = quando === "pagar";
+	if (pagou) try {
+		doPagamento(x.dados, hojeEm(agora)).forEach((a) => para(a, null));
+	} catch (e) {
+		pagou = false;
+		console.error("alerta de pagamentos", String(e));
+	}
 	await rpc("avisos_gravar", {
 		p_avisos: novos,
 		p_eventos: x.eventos.map((e) => e.id)
 	});
+	if (pagou) await rpc("avisos_pagar_feito", { p_dia: hojeEm(agora) });
 	const pegos = await rpc("avisos_pegar"), falhas = [], mortos = [];
 	let entregues = 0;
 	await Promise.all([...Map.groupBy(pegos, (p) => p.email).values()].map(async (xs) => {
@@ -1349,8 +1547,8 @@ Deno.serve(async (req) => {
 			if (error) throw new Error(`${nome}: ${error.message}`);
 			return data;
 		};
-		const { dia, tarde } = await req.json().catch(() => ({}));
-		const r = await rodar(rpc, req.headers.get("x-segredo"), dia === true ? "dia" : tarde === true ? "tarde" : null, SITE);
+		const { dia, tarde, pagar } = await req.json().catch(() => ({}));
+		const r = await rodar(rpc, req.headers.get("x-segredo"), dia === true ? "dia" : tarde === true ? "tarde" : pagar === true ? "pagar" : null, SITE);
 		return r ? json(r) : json({ erro: "Não autorizado." }, 401);
 	} catch (e) {
 		console.error(e);

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Dados, Sessao, Pessoa } from '../dominio/tipos'
 import { comDeposito } from '../dominio/deposito'
+import { MIME } from '../dominio/nota'
 import { RECUSOU, hoje, vazio, type Api } from './api'
 import { acompanharVersao, assinar, estadoPush, pedirPermissao, prepararSemSinal, querAvisos, soltar } from './aparelho'
 import { aplicar, guardar, listar, remover, type Acao, type Item } from './fila'
@@ -23,6 +24,7 @@ const traduz = (m: string) => /duplicate key.*placa/.test(m) ? 'Já existe um ca
   : /duplicate key.*obra_dia_aberto/.test(m) ? 'Esta máquina já tem um dia aberto nesta obra.'
   : /duplicate key.*acessos/.test(m) ? 'Esse e-mail já está em uso por outro cadastro.'
   : /duplicate key.*deposito_nome/.test(m) ? 'Já existe um depósito com esse nome.'
+  : /duplicate key.*feriados/.test(m) ? 'Já existe um feriado nesta data.'
   : /duplicate key.*(prestador|servico|cliente)_nome/.test(m) ? 'Já existe um cadastro com esse nome.'
   : /row-level security/.test(m) ? 'Você não tem permissão para isso.'
   : /Token has expired or is invalid/.test(m) ? 'Código incorreto ou vencido. Peça um novo.'
@@ -44,6 +46,15 @@ async function tudo(tabela: string, ordem: string, desde?: [string, string]) {
   }
 }
 
+/** Tabela que ainda não existe no servidor (migração por aplicar): segue sem ela. Outra falha não é escondida. */
+const seHouver = (p: Promise<any[]>) => p.catch(e => { if (/find the table|does not exist/i.test(e.message)) return []; throw e })
+/** Apaga o gasto e, depois, os arquivos das notas dele: o banco só apaga o registro. */
+async function comNotas(coluna: 'lancamento_id' | 'obra_gasto_id' | 'movimento_id', id: string, apaga: () => Promise<void>) {
+  const { data } = await sb.from('notas_fiscais').select('arquivo').eq(coluna, id)
+  await apaga()
+  if (data?.length) await sb.storage.from('notas').remove(data.map(x => x.arquivo))
+}
+
 /** Sobe a foto. 'depois' | o caminho | nulo: foto recusada não pode impedir o registro de chegar. */
 async function sobeFoto(caminho: string | null, foto: Blob | null) {
   if (!foto || !caminho) return caminho
@@ -56,7 +67,7 @@ async function enviar(a: Acao): Promise<string> {
   if (!navigator.onLine) return 'depois'
   try {
     if (a.tipo === 'lancar') {
-      const { pendente: _, deposito_id: _d, ...l } = a.l
+      const { pendente: _, deposito_id: _d, maquina_id: _m, ...l } = a.l
       l.comprovante = await sobeFoto(l.comprovante, a.foto); if (l.comprovante === 'depois') return 'depois'
       if (a.oficina) {
         const o = a.oficina, x = await sb.rpc('resolver_oficina', { p_prestador: o.prestador.id, p_prestador_nome: o.prestador.nome, p_servico: o.servico.id, p_servico_nome: o.servico.nome })
@@ -183,8 +194,8 @@ export const api: Api = {
       d.rotas = (ro.data ?? []).map(({ viagens: _, ...r }) => r) // sem o mapa, o resto do app funciona igual
       const obras = lerObras(d, s.papel); obras.catch(() => { /* tratado no await abaixo */ })
       if (adm) {
-        const [co, tr, cl, dc, at, mc, cc, fi, f, ac, p] = await Promise.all([tudo('deposito_compras', 'movimento_id'), sb.rpc('trocas_de_oleo'), tudo('clientes', 'id'), tudo('documentos', 'caminhao_id'), tudo('acertos', 'viagem_id'), tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
-        Object.assign(d, { compras: co, trocas: tr.data ?? [], clientes: cl, documentos: dc, acertos: at, motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
+        const [nf, fe, co, tr, cl, dc, at, mc, cc, fi, f, ac, p] = await Promise.all([seHouver(tudo('notas_fiscais', 'id')), seHouver(tudo('feriados', 'data')), tudo('deposito_compras', 'movimento_id'), sb.rpc('trocas_de_oleo'), tudo('clientes', 'id'), tudo('documentos', 'caminhao_id'), tudo('acertos', 'viagem_id'), tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
+        Object.assign(d, { notas: nf, feriados: fe, compras: co, trocas: tr.data ?? [], clientes: cl, documentos: dc, acertos: at, motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
       } else {
         const [{ data }, cg, ma] = await Promise.all([sb.rpc('preco_diesel'), sb.rpc('minhas_cargas'), sb.rpc('meus_acertos')])
         if (cg.error) throw new Error(traduz(cg.error.message))
@@ -222,10 +233,22 @@ export const api: Api = {
   lancarObra: (g, foto) => agir({ tipo: 'gasto_obra', id: g.id, user: eu(), g, foto }),
   async excluirGastoObra(id) {
     if ((await listar(eu())).some(i => i.id === id)) return void await remover(id)
-    const { data, error } = await sb.from('obra_gastos').delete().eq('id', id).select('id')
-    if (error) throw new Error(traduz(error.message))
-    if (!data.length) throw new Error('Só dá para apagar nas primeiras 24 horas. Fale com o administrador.')
+    await comNotas('obra_gasto_id', id, async () => {
+      const { data, error } = await sb.from('obra_gastos').delete().eq('id', id).select('id')
+      if (error) throw new Error(traduz(error.message))
+      if (!data.length) throw new Error('Só dá para apagar nas primeiras 24 horas. Fale com o administrador.')
+    })
   },
+  salvarGastoObra: ({ pendente: _, deposito_id: _d, ...g }) => ok(sb.from('obra_gastos').upsert(g)),
+  async anexarNota({ criado_em: _, ...n }, arquivo) {
+    if (!navigator.onLine) throw new Error('Para anexar a nota, é preciso ter internet.')
+    await ok(sb.storage.from('notas').upload(n.arquivo, arquivo, { contentType: MIME[n.tipo][1] }))
+    try { await ok(sb.from('notas_fiscais').insert(n)) } catch (e) { await sb.storage.from('notas').remove([n.arquivo]).catch(() => {}); throw e }
+  },
+  async excluirNota(n) { await ok(sb.from('notas_fiscais').delete().eq('id', n.id)); await sb.storage.from('notas').remove([n.arquivo]).catch(() => {}) },
+  async linkNota(n) { return (await sb.storage.from('notas').createSignedUrl(n.arquivo, 300, n.tipo === 'xml' ? { download: n.nome } : undefined)).data?.signedUrl ?? null },
+  salvarFeriado: f => ok(sb.from('feriados').upsert(f)),
+  excluirFeriado: id => ok(sb.from('feriados').delete().eq('id', id)),
   async salvarCaminhao(c, k, f, docs) {
     await ok(sb.from('caminhoes').upsert(c))
     if (k) await ok(sb.from('caminhao_custos').upsert(k))
@@ -254,7 +277,7 @@ export const api: Api = {
   abastecerDeposito: (m, foto) => agir({ tipo: 'abastecer', id: m.id, user: eu(), m, foto }),
   async receberDiesel(m, compra) { await ok(sb.rpc('receber_diesel', { p: m })); if (compra) await ok(sb.from('deposito_compras').upsert(compra)) },
   salvarMovimento: ({ pendente: _, criado_em: _c, criado_por: _p, ...m }) => ok(sb.from('deposito_movimentos').upsert(m)),
-  excluirMovimento: id => ok(sb.from('deposito_movimentos').delete().eq('id', id)),
+  excluirMovimento: id => comNotas('movimento_id', id, () => ok(sb.from('deposito_movimentos').delete().eq('id', id))),
   salvarCompra: c => ok(sb.from('deposito_compras').upsert(c)),
   async auditoria(f) { const { data, error } = await sb.rpc('auditoria_ler', { p_antes: f.antes, p_quem: f.quem || undefined, p_tabela: f.tabela || undefined, p_de: f.de || undefined, p_ate: f.ate || undefined }); if (error) throw new Error(traduz(error.message)); return data },
   async conferirAuditoria(p_de) { const { data, error } = await sb.rpc('auditoria_conferir', { p_de }); if (error) throw new Error(traduz(error.message)); return data },
@@ -271,13 +294,13 @@ export const api: Api = {
   salvarRascunho: ({ id, tipo, dados }) => ok(sb.from('rascunhos').upsert({ id, tipo, dados })),
   excluirRascunho: id => ok(sb.from('rascunhos').delete().eq('id', id)),
   receberFrete: (id, recebido, recebido_em) => ok(sb.from('viagem_fretes').update({ recebido, recebido_em }).eq('id', id)),
-  pagarConta: (id, pago_em) => id.startsWith('compra:') ? ok(sb.from('deposito_compras').update({ pago_em }).eq('movimento_id', id.slice(7))) : ok(sb.from('lancamentos').update({ pago_em }).eq('id', id)),
+  pagarConta: (id, pago_em) => id.startsWith('compra:') ? ok(sb.from('deposito_compras').update({ pago_em }).eq('movimento_id', id.slice(7))) : id.startsWith('obra:') ? ok(sb.from('obra_gastos').update({ pago_em }).eq('id', id.slice(5))) : ok(sb.from('lancamentos').update({ pago_em }).eq('id', id)),
   conferirGasto: id => ok(sb.from('lancamentos').update({ conferido: true }).eq('id', id)),
   async corrigirLancamento(l) {
     const i = (await listar(eu())).find(x => x.id === l.id)
     if (i?.tipo === 'lancar') { const { pendente: _, ...n } = l; return void await guardar({ ...i, l: n, erro: undefined }) } // ainda não subiu: troca na fila
     if (!navigator.onLine) throw new Error('Este gasto já foi enviado. Para corrigir, é preciso ter internet.')
-    await ok(sb.rpc('corrigir_lancamento', { p_id: l.id, p_data: l.data, p_valor: l.valor, p_litros: l.litros, p_km: l.km, p_tanque_cheio: l.tanque_cheio, p_descricao: l.descricao, p_pago_por: l.pago_por, p_vencimento: l.vencimento, p_oleos: l.tipo === 'mecanica' ? l.oleos ?? [] : null }))
+    await ok(sb.rpc('corrigir_lancamento', { p_id: l.id, p_data: l.data, p_valor: l.valor, p_litros: l.litros, p_km: l.km, p_tanque_cheio: l.tanque_cheio, p_descricao: l.descricao, p_pago_por: l.pago_por, p_vencimento: l.vencimento, p_oleos: l.tipo === 'mecanica' ? l.oleos ?? [] : null, p_forma: l.forma ?? null, p_dados: l.dados_pagamento ?? '', p_tipo: l.tipo, p_caminhao: l.caminhao_id }))
   },
   fecharAcerto: ({ respondido_em: _r, concorda: _c, motivo: _m, ...a }) => ok(sb.from('acertos').insert(a)),
   reabrirAcerto: v => ok(sb.from('acertos').delete().eq('viagem_id', v)),
@@ -289,7 +312,7 @@ export const api: Api = {
   salvarSaldo: v => ok(sb.from('parametros').update({ saldo_caixa: v, saldo_em: v == null ? null : hoje() }).eq('id', 1)),
   marcarGuia: () => ok(sb.rpc('marcar_guia')),
   salvarEmpresa: empresa => ok(sb.from('parametros').update({ empresa }).eq('id', 1)),
-  salvarParametros: p => ok(sb.from('parametros').update({ dias_operacao_ano: p.dias_operacao_ano, preco_diesel: p.preco_diesel, margem_alvo_pct: p.margem_alvo_pct }).eq('id', 1)),
+  salvarParametros: p => ok(sb.from('parametros').update({ dias_operacao_ano: p.dias_operacao_ano, preco_diesel: p.preco_diesel, margem_alvo_pct: p.margem_alvo_pct, ...(p.alerta_pagar && { alerta_pagar: p.alerta_pagar }) }).eq('id', 1)),
   salvarAcesso: a => ok(sb.from('acessos').upsert({ email: a.email, papel: a.papel, motorista_id: a.motorista_id, ativo: a.ativo })),
 
   salvarPaineis: (email, paineis) => ok(sb.from('acessos').update({ paineis }).eq('email', email)),
@@ -320,9 +343,11 @@ export const api: Api = {
   descartar: async id => { await remover(id) },
   async excluirLancamento(id) {
     if ((await listar(eu())).some(i => i.id === id)) return void await remover(id)
-    const { data, error } = await sb.from('lancamentos').delete().eq('id', id).select('id')
-    if (error) throw new Error(traduz(error.message))
-    if (!data.length) throw new Error('Só dá para apagar nas primeiras 24 horas. Fale com o administrador.')
+    await comNotas('lancamento_id', id, async () => {
+      const { data, error } = await sb.from('lancamentos').delete().eq('id', id).select('id')
+      if (error) throw new Error(traduz(error.message))
+      if (!data.length) throw new Error('Só dá para apagar nas primeiras 24 horas. Fale com o administrador.')
+    })
   },
   estadoAvisos: estadoPush,
   async ligarAvisos(chave) {

@@ -7,6 +7,7 @@ import { nomeTipo } from '../dominio/gastos'
 import { proposta } from '../dominio/medicao'
 import { nomeMaquina } from '../dominio/maquinas'
 import { nomesOleo } from '../dominio/oleo'
+import { GastoMaquina } from './lancar'
 import type { Dados, GastoObra, HorasMaquina, Obra, ObraItem, Rascunho } from '../dominio/tipos'
 import { Maq, rotuloMaq } from '../maquina'
 import { zap } from '../pdf'
@@ -124,9 +125,9 @@ export function VerFoto({ c, t }: { c: string | null; t: string }) {
 const Fato = ({ n, v, i, forte }: { n: string; v: string; i?: 'cobrar_obra' | 'parada'; forte?: boolean }) => <div><span className="linha" style={{ gap: 2, flexWrap: 'nowrap' }}><span className="suave p">{n}</span>{i && <Info k={i} />}</span><b className="num" style={{ fontSize: forte ? 26 : 20 }}>{v}</b></div>
 
 function Detalhe({ o, fechar, editar }: { o: Obra; fechar(): void; editar(): void }) {
-  const { d, s } = useApp(), adm = s.papel === 'admin', c = contaObra(d, o.id), itens = c.itens.map(x => x.i), ids = new Set(itens.map(i => i.id)), [dia, setDia] = useState<HorasMaquina | 'novo' | null>(null), [n, setN] = useState(10), [assina, setAssina] = useState<HorasMaquina | null>(null), falta = o.status === 'em_andamento' ? semAssinatura(d, o.id).length : 0
+  const { d, s } = useApp(), adm = s.papel === 'admin', c = contaObra(d, o.id), itens = c.itens.map(x => x.i), ids = new Set(itens.map(i => i.id)), [dia, setDia] = useState<HorasMaquina | 'novo' | null>(null), [gasto, setGasto] = useState<GastoObra | null>(null), [n, setN] = useState(10), [assina, setAssina] = useState<HorasMaquina | null>(null), falta = o.status === 'em_andamento' ? semAssinatura(d, o.id).length : 0
   const aMedir = adm && (o.status === 'em_andamento' || o.status === 'concluida') ? proposta(d, o.id, '9999-12-31', true).valor : 0
-  const hs = d.obraHoras.filter(h => ids.has(h.obra_maquina_id)).sort((a, b) => b.data.localeCompare(a.data) || b.inicial - a.inicial), gs = d.obraGastos.filter(g => ids.has(g.obra_maquina_id)).sort((a, b) => b.data.localeCompare(a.data)), item = (id: string) => itens.find(i => i.id === id)!
+  const hs = d.obraHoras.filter(h => ids.has(h.obra_maquina_id)).sort((a, b) => b.data.localeCompare(a.data) || b.inicial - a.inicial), gs = d.obraGastos.filter(g => ids.has(g.obra_maquina_id ?? '')).sort((a, b) => b.data.localeCompare(a.data)), item = (id: string) => itens.find(i => i.id === id)!
   return <><Janela titulo={o.nome} fechar={fechar}>
     <div className="linha entre"><p className="suave">{[clienteDe(d, o), o.local].filter(Boolean).join(', ')}</p><span className={'sit ' + o.status}>{SITO[o.status]}</span></div>
     <p className="suave p">Obra {o.numero}. {o.status === 'planejada' ? 'Começa' : 'Começou'} {dtAno(o.inicio)}{o.encerrada_em ? `, terminou ${dtAno(o.encerrada_em)}` : o.fim_previsto ? `, término previsto ${dtAno(o.fim_previsto)}` : ''}.</p>
@@ -139,10 +140,10 @@ function Detalhe({ o, fechar, editar }: { o: Obra; fechar(): void; editar(): voi
     {falta > 0 && <p className="nota">Falta a assinatura com selfie do cliente em {falta} {falta === 1 ? 'dia' : 'dias'}. Sem ela, a obra não pode ser concluída.</p>}
     <section><h3>Dias registrados</h3>{hs.slice(0, n).map(h => { const x = <><div><h3>{dt(h.data)}{itens.length > 1 && <span className="suave p">, {maqDe(d, item(h.obra_maquina_id).maquina_id)?.modelo}</span>}</h3><p className="suave p">{nu(h.inicial, 1)} a {h.final == null ? 'agora' : nu(h.final, 1)}. {nomeDe(d, h.motorista_id)}</p>{(h.parada_horas > 0 || h.obs) && <p className="suave p">{[h.parada_horas > 0 && `${horas(h.parada_horas)} parada, ${nomeMotivo(h.parada_motivo).toLowerCase()}`, h.obs].filter(Boolean).join('. ')}</p>}</div><b className="num dir">{h.final == null ? 'Aberto' : horas(trabalhadas(h))}{adm && h.medicao_id && <small className="suave" style={{ display: 'block', fontWeight: 400 }}>medição {d.medicoes.find(m => m.id === h.medicao_id)?.numero}</small>}</b></>
       return <div key={h.id} className="dia">{!h.medicao_id ? <button type="button" className="fila via" onClick={() => setDia(h)}>{x}</button> : <div className="fila via">{x}</div>}{(h.foto_inicial || h.foto_final) && <div className="linha" style={{ gap: 10, paddingBottom: 12 }}><VerFoto c={h.foto_inicial} t="Começo" /><VerFoto c={h.foto_final} t="Fim" /></div>}<Ficha h={h} colher={() => setAssina(h)} /></div> })}{!hs.length && <p className="suave p">Nenhum dia registrado ainda. O operador começa pelo celular dele.</p>}{hs.length > n && <button type="button" className="bt" onClick={() => setN(n + 20)}>Mostrar mais</button>}</section>
-    {adm && gs.length > 0 && <section><h3>Gastos</h3>{gs.map(g => <div className="fila via" key={g.id}><div><h3>{g.oleos?.length ? nomesOleo(g.oleos) : nomeGasto(g.tipo)}</h3><p className="suave p">{[dt(g.data), g.litros && `${nu(g.litros)} litros`, g.descricao, g.motorista_id && nomeDe(d, g.motorista_id), g.pago_por === 'motorista' && 'operador pagou'].filter(Boolean).join(', ')}</p><VerFoto c={g.comprovante} t="Comprovante" /></div><b className="num dir">{g.valor ? rs2(g.valor) : 'Tanque próprio'}</b></div>)}</section>}
+    {adm && gs.length > 0 && <section><h3>Gastos</h3>{gs.map(g => <div className="fila via" key={g.id}><div><h3>{g.oleos?.length ? nomesOleo(g.oleos) : nomeGasto(g.tipo)}</h3><p className="suave p">{[dt(g.data), g.litros && `${nu(g.litros)} litros`, g.descricao, g.motorista_id && nomeDe(d, g.motorista_id), g.pago_por === 'motorista' && 'operador pagou'].filter(Boolean).join(', ')}</p><VerFoto c={g.comprovante} t="Comprovante" />{!g.deposito_id && <button type="button" className="bt txt na-linha" onClick={() => setGasto(g)}>Corrigir ou anexar nota</button>}</div><b className="num dir">{g.valor ? rs2(g.valor) : 'Tanque próprio'}</b></div>)}</section>}
     {adm && <><Medicoes o={o} /><Resultado o={o} /></>}
     {o.obs && <p className="suave p">Para o operador: {o.obs}</p>}
-  </Janela>{dia && <FormDia h={dia === 'novo' ? undefined : dia} itens={itens} fechar={() => setDia(null)} />}{assina && <Assinar h={assina} fechar={() => setAssina(null)} />}</>
+  </Janela>{dia && <FormDia h={dia === 'novo' ? undefined : dia} itens={itens} fechar={() => setDia(null)} />}{assina && <Assinar h={assina} fechar={() => setAssina(null)} />}{gasto && <GastoMaquina g={gasto} fechar={() => setGasto(null)} />}</>
 }
 
 export function Obras() {

@@ -2,6 +2,7 @@ import { aReceber, revisao } from './dinheiro'
 import { fretesDe } from './custos'
 import { saldoDe } from './deposito'
 import { oleosDe } from './oleo'
+import { contaDe, pagarHoje } from './pagar'
 import type { Dados, Papel } from './tipos'
 
 /** O que falta fazer. link: tela que já abre no ponto certo. falar: motorista a chamar no WhatsApp. */
@@ -13,7 +14,7 @@ export interface Sinal { icone: string; tom: 'bom' | 'ruim' | 'atencao' | 'neutr
  * se alguém já resolveu, no lugar dele aparece o que foi feito. O servidor usa a mesma conta para o botão da notificação no celular.
  */
 export function sinalDe(a: { chave?: string; titulo: string }, d: Dados, papel: Papel, hoje: string): Sinal {
-  const [tipo, id = '', x2 = '', x3 = ''] = (a.chave ?? '').split(':'), adm = papel === 'admin', mot = papel === 'motorista'
+  const [tipo, id = '', x2 = '', x3 = ''] = (a.chave ?? '').replace(/^conta:(compra|obra):/, 'conta:$1.').split(':'), adm = papel === 'admin', mot = papel === 'motorista'
   const v = d.viagens.find(x => x.id === id), l = d.lancamentos.find(x => x.id === id), etapa = (e: string) => e === '-1' ? 'ruim' as const : 'atencao' as const
   const s = (icone: string, tom: Sinal['tom'], r: Pick<Sinal, 'acao' | 'feito'> = {}): Sinal => ({ icone, tom, ...r })
   const faz = (rotulo: string, link: string) => ({ acao: { rotulo, link } }), feito = (t: string) => ({ feito: t })
@@ -39,7 +40,8 @@ export function sinalDe(a: { chave?: string; titulo: string }, d: Dados, papel: 
     case 'gasto': return s(!l || l.tipo === 'mecanica' ? 'mecanica' : l.tipo === 'pneus' ? 'pneus' : 'outros', 'neutro')
     case 'estranho': return s('alerta', 'atencao', !l ? {} : l.conferido ? feito('Conferido') : faz('Conferir gasto', `/pagar?g=${id}`))
     case 'prejuizo': return s('ruim', 'ruim')
-    case 'conta': return s('conta', etapa(x3), !l ? {} : l.pago_em ? feito('Conta paga') : faz('Marcar como paga', `/pagar?p=${id}`))
+    case 'conta': { const k = id.replace('.', ':'), c = contaDe(d, k); return s('conta', etapa(x3), !c ? {} : c.pago_em ? feito('Conta paga') : faz('Marcar como paga', `/pagar?p=${k}`)) }
+    case 'pagar': return s('conta', 'atencao', id === hoje && !pagarHoje(d, hoje).itens.length ? feito('Tudo pago') : faz('Ver o que pagar', '/pagar?hoje=1'))
     case 'receber': { const f = d.fretes.find(x => x.id === id); return s('dinheiro', 'ruim', !f ? {} : aReceber(d, hoje).some(x => x.f.id === id) ? faz('Registrar recebimento', `/dinheiro?f=${id}`) : feito('Recebido')) }
     case 'parcela': return s('conta', 'atencao')
     case 'revisao': { const c = d.caminhoes.find(x => x.id === id), r = c && revisao(d, c); return s('mecanica', x3 === '0' ? 'ruim' : 'atencao', !r ? {} : r.proxima > Number(x2) ? feito('Revisão feita') : faz('Registrar revisão', `/frota?c=${id}`)) }
