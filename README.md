@@ -22,7 +22,7 @@ React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos, no
 
 ## Colocar no ar
 
-1. **Banco: feito em 25/12/2026.** Para recriar em outro projeto, rode `supabase/instalar.sql` no SQL Editor (não rode de novo neste). Atualizações: rode só o arquivo novo de `supabase/migrations`. **Falta a migração 22** (`20270105000022_faixas_plausiveis.sql`): tetos para km de início de viagem, horímetro, preço do litro e valor de gasto. **Publique o app primeiro, espere os celulares atualizarem e só então rode a migração**: o app antigo não mostra o que o banco recusa depois de ficar sem sinal. **Falta a migração 23** (`20270106000023_propostas.sql`): a tabela das propostas guardadas. **Rode antes de publicar o app que a usa**; sem ela o app abre normal, mas avisa erro ao guardar uma proposta. O teste `tests/instalar.test.ts` confere que o arquivo tem todas as migrações.
+1. **Banco: feito em 25/12/2026.** Para recriar em outro projeto, rode `supabase/instalar.sql` no SQL Editor (não rode de novo neste). Atualizações: rode só o arquivo novo de `supabase/migrations`. **Migrações 22 e 23 rodadas em 29/12/2026** (faixas plausíveis e propostas guardadas). O teste `tests/instalar.test.ts` confere que o arquivo tem todas as migrações.
 2. **Administradores: feito.** Os demais são cadastrados pelo app.
 3. **GitHub: feito.** Cada envio para `main` testa e publica em https://crisferazzo.github.io/eletrofer-frota/.
 4. **Endereço do app: feito.** Está em *Authentication > URL Configuration > Site URL* do Supabase.
