@@ -39,7 +39,7 @@ export function Gasto({ l, fechar }: { l: Lancamento; fechar(): void }) {
     {foto ? <a href={foto} target="_blank" rel="noreferrer"><img src={foto} alt="Comprovante" style={{ width: '100%', maxHeight: 360, objectFit: 'contain', borderRadius: 12, background: 'var(--chao)' }} /></a> : <p className="suave p">{!l.comprovante ? 'Sem foto do comprovante.' : foto === undefined ? 'Abrindo o comprovante…' : 'Comprovante indisponível sem internet.'}</p>}
     {pode ? <><div className="duas"><Campo r="Valor pago"><Num {...f.liga('valor')} rs /></Campo>{comb && <Campo r="Litros"><Num {...f.liga('litros')} /></Campo>}<Campo r={comb ? 'Km do painel' : 'Km (opcional)'}><Num {...f.liga('km')} /></Campo><Campo r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo></div>
       {oleo && <EscolheOleos v={oleos} muda={setOleos} />}
-      {comb && <label className="check">Completou o tanque<input type="checkbox" checked={cheio} onChange={e => setCheio(e.target.checked)} /></label>}
+      {comb && <label className="check">{s.papel === 'motorista' ? 'Completei o tanque' : 'Completou o tanque'}<input type="checkbox" checked={cheio} onChange={e => setCheio(e.target.checked)} /></label>}
       <Campo r={comb ? 'Posto (opcional)' : 'Descrição (opcional)'}><input {...f.liga('descricao')} /></Campo>
       <Seg<Pagador> rotulo="Quem pagou" v={quem} muda={setQuem} itens={adm ? [['motorista', 'Motorista pagou'], ['empresa', 'A empresa']] : [['motorista', 'Eu paguei'], ['empresa', 'A empresa']]} />
       {quem === 'empresa' && l.tipo !== 'pedagio' && <Campo r="Vencimento, se for a prazo"><input type="date" {...f.liga('vence')} /></Campo>}

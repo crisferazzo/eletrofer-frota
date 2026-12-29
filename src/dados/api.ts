@@ -1,4 +1,4 @@
-import type { PlanoOleo, CompraDiesel, Conferencia, Deposito, FiltroAuditoria, MovimentoDeposito, Registro, Acesso, AcertoFechado, Assinatura, Adiantamento, Cliente, Documento, Empresa, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, GastoObra, HorasMaquina, Lancamento, Maquina, Medicao, Motorista, Obra, ObraItem, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Pessoa, Parametros, Posto, PostoNovo, Prestador, Rascunho, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
+import type { PlanoOleo, CompraDiesel, Conferencia, Deposito, FiltroAuditoria, MovimentoDeposito, Registro, Acesso, AcertoFechado, Assinatura, Adiantamento, Cliente, Documento, Empresa, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, GastoObra, HorasMaquina, Lancamento, Maquina, Medicao, Motorista, Obra, ObraItem, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Pessoa, Parametros, Posto, PostoNovo, Prestador, PropostaSalva, Rascunho, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
 import type { Ponto, Transito } from '../dominio/rota'
 import type { EstadoPush } from './aparelho'
 
@@ -62,6 +62,10 @@ export interface Api {
   /** Só a última da obra, e sem recebimento. */
   reabrirMedicao(id: string): Promise<void>
   receberMedicao(id: string, recebido: number, em: string | null): Promise<void>
+  salvarProposta(p: Omit<PropostaSalva, 'viagem_id' | 'criada_em'>): Promise<void>
+  excluirProposta(id: string): Promise<void>
+  /** Marca a proposta como fechada. */
+  propostaViagem(id: string, viagem_id: string): Promise<void>
   salvarRascunho(r: Rascunho): Promise<void>
   excluirRascunho(id: string): Promise<void>
   receberFrete(id: string, recebido: number, em: string | null): Promise<void>
@@ -111,4 +115,4 @@ export interface Api {
 export const RECUSOU = 'frota:recusou'
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const hoje = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do aparelho
-export const vazio = (): Dados => ({ depositos: [], movimentos: [], compras: [], trocas: [], gastosDe: [], maquinas: [], maquinaValores: [], obras: [], obraItens: [], obraHoras: [], obraGastos: [], maquinaCustos: [], medicoes: [], obraAssinaturas: [], rascunhos: [], motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })
+export const vazio = (): Dados => ({ depositos: [], movimentos: [], compras: [], trocas: [], gastosDe: [], maquinas: [], maquinaValores: [], obras: [], obraItens: [], obraHoras: [], obraGastos: [], maquinaCustos: [], medicoes: [], obraAssinaturas: [], rascunhos: [], propostas: [], motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15 } })

@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import type { Dados, Sessao, Pessoa } from '../dominio/tipos'
 import { comDeposito } from '../dominio/deposito'
 import { RECUSOU, hoje, vazio, type Api } from './api'
-import { assinar, estadoPush, pedirPermissao, prepararSemSinal, querAvisos, soltar } from './aparelho'
+import { acompanharVersao, assinar, estadoPush, pedirPermissao, prepararSemSinal, querAvisos, soltar } from './aparelho'
 import { aplicar, guardar, listar, remover, type Acao, type Item } from './fila'
 
 const url = import.meta.env.VITE_SUPABASE_URL, chave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -113,9 +113,11 @@ async function agir(a: Acao) {
 async function lerObras(d: Dados, papel: string) {
   const nada = Promise.resolve([] as any[]), mot = papel === 'motorista'
   const adm = papel === 'admin'
-  const [m, mv, o, i, w, h, g, mc, md, as, ra, co] = await Promise.all([tudo('maquinas', 'id'), mot ? nada : tudo('maquina_valores', 'maquina_id'), tudo('obras', 'numero'), tudo('obra_maquinas', 'id'), mot ? nada : tudo('obra_valores', 'obra_maquina_id'), tudo('obra_horas', 'data'), papel === 'atendimento' ? nada : tudo('obra_gastos', 'data'), adm ? tudo('maquina_custos', 'maquina_id') : nada, adm ? tudo('medicoes', 'id') : nada, tudo('obra_assinaturas', 'dia_id'), mot ? nada : tudo('rascunhos', 'id'), mot ? sb.rpc('clientes_das_minhas_obras') : null])
+  const [m, mv, o, i, w, h, g, mc, md, as, ra, co, pp] = await Promise.all([tudo('maquinas', 'id'), mot ? nada : tudo('maquina_valores', 'maquina_id'), tudo('obras', 'numero'), tudo('obra_maquinas', 'id'), mot ? nada : tudo('obra_valores', 'obra_maquina_id'), tudo('obra_horas', 'data'), papel === 'atendimento' ? nada : tudo('obra_gastos', 'data'), adm ? tudo('maquina_custos', 'maquina_id') : nada, adm ? tudo('medicoes', 'id') : nada, tudo('obra_assinaturas', 'dia_id'), mot ? nada : tudo('rascunhos', 'id'), mot ? sb.rpc('clientes_das_minhas_obras') : null,
+    // Sem a migração 23 a consulta falha: o app segue sem a lista
+    mot ? null : sb.from('propostas').select('*').order('criada_em', { ascending: false }).limit(200)])
   const val = new Map(w.map(({ obra_maquina_id, ...x }) => [obra_maquina_id, x]))
-  Object.assign(d, { maquinas: m, maquinaValores: mv, obras: o, obraItens: i.map(x => ({ ...x, valores: val.get(x.id) })), obraHoras: h, obraGastos: g, maquinaCustos: mc, medicoes: md, obraAssinaturas: as, rascunhos: ra, ...(co && { clientes: (co.data ?? []).map((c: object) => ({ ...c, prazo_dias: null, ativo: true })) }) })
+  Object.assign(d, { maquinas: m, maquinaValores: mv, obras: o, obraItens: i.map(x => ({ ...x, valores: val.get(x.id) })), obraHoras: h, obraGastos: g, maquinaCustos: mc, medicoes: md, obraAssinaturas: as, rascunhos: ra, ...(pp && { propostas: (pp.data ?? []).map((p: any) => ({ ...p, frete: Number(p.frete) })) }), ...(co && { clientes: (co.data ?? []).map((c: object) => ({ ...c, prazo_dias: null, ativo: true })) }) })
 }
 const eu = () => ler<Sessao>(QUEM)!.userId
 /** O atendimento não recebe custos, gastos, recebimentos nem acertos. Nada fica guardado no aparelho. */
@@ -263,6 +265,9 @@ export const api: Api = {
   fecharMedicao: (m, dias) => ok(sb.rpc('fechar_medicao', { p_medicao: m, p_dias: dias })),
   reabrirMedicao: id => ok(sb.rpc('reabrir_medicao', { p_id: id })),
   receberMedicao: (id, recebido, recebido_em) => ok(sb.from('medicoes').update({ recebido, recebido_em }).eq('id', id)),
+  salvarProposta: p => ok(sb.from('propostas').upsert(p)),
+  excluirProposta: id => ok(sb.from('propostas').delete().eq('id', id)),
+  propostaViagem: (id, viagem_id) => ok(sb.from('propostas').update({ viagem_id }).eq('id', id)),
   salvarRascunho: ({ id, tipo, dados }) => ok(sb.from('rascunhos').upsert({ id, tipo, dados })),
   excluirRascunho: id => ok(sb.from('rascunhos').delete().eq('id', id)),
   receberFrete: (id, recebido, recebido_em) => ok(sb.from('viagem_fretes').update({ recebido, recebido_em }).eq('id', id)),
@@ -356,4 +361,4 @@ export const api: Api = {
   },
 }
 
-if (import.meta.env.PROD) void prepararSemSinal()
+if (import.meta.env.PROD) { acompanharVersao(); void prepararSemSinal() }

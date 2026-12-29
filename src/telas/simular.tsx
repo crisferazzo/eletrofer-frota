@@ -13,6 +13,7 @@ import { Foto } from '../veiculo'
 import { Tabela, useLargo } from '../web'
 import { Formas, nomeForma } from './acerto'
 import { TipoCarga } from './carga'
+import { maisDias } from '../dominio/analise'
 import { Escolha, ordena, type Item } from './oficina'
 import { JanelaRota } from './rotas'
 import { SimularObra } from './simular-obra'
@@ -33,7 +34,7 @@ export function Simulador() {
 function SimularFrete() {
   const { d } = useApp(), h = hoje(), largo = useLargo(), [ini] = useState(() => daUltima(d, (d.viagens.filter(v => v.status !== 'cancelada').sort((a, b) => b.data_saida.localeCompare(a.data_saida)).find(v => d.caminhoes.some(c => c.id === v.caminhao_id && c.ativo))?.caminhao_id) ?? d.caminhoes.find(c => c.ativo)?.id ?? ''))
   const f = useForm(ini.campos), [cliente, setCliente] = useState<Item | null>(ini.cliente), [de, setDe] = useState(ini.v), [paga, setPaga] = useState<Paga>('incluso'), [tela, setTela] = useState<'criar' | 'proposta' | 'rota' | null>(null), [feita, setFeita] = useState<RotaFeita | null>(null), chave = `${f.v.caminhao}|${f.v.origem.trim()}|${f.v.destino.trim()}`
-  const rotas = useMemo(() => precosPorRota(d, h), [d, h]), c = d.caminhoes.find(x => x.id === f.v.caminhao)
+  const rotas = useMemo(() => precosPorRota(d, h), [d, h]), c = d.caminhoes.find(x => x.id === f.v.caminhao), prop = usePropostaDe(cliente?.id ?? null, f.v.origem, f.v.destino)
   if (!c) return <><h1>Simular frete</h1><p>Cadastre um caminhão para simular.</p></>
   const ls = d.lancamentos.filter(l => l.caminhao_id === c.id), mot = d.atribuicoes.find(a => a.caminhao_id === c.id && !a.fim)?.motorista_id, z = (k: keyof typeof f.v) => Math.max(0, ler(f.v[k]) || 0)
   const consumo = consumoDe(c, ls), diesel = precoDiesel(ls, d.parametros.preco_diesel), frete = z('frete'), ida = pedagioDaIda(z('pedagio'), z('km'), z('vazio')), vale = paga === 'cliente' ? ida : 0
@@ -59,17 +60,39 @@ function SimularFrete() {
     {rotas.length > 0 && largo && <section className="quadro"><div className="ti"><h2>Preço por rota</h2><Info k="preco_rota" /></div><Tabela nome="Preço por rota" xs={rotas} id={x => x.ultima.id} abrir={usa} vazio="" notas="Clique em uma rota para simular com ela." cols={[{ t: 'Destino', o: x => x.destino, v: x => <b>{x.destino}</b> }, { t: 'Viagens', dir: true, o: x => x.n, v: x => x.n }, { t: 'Cobrou em média', dir: true, o: x => x.cobrado, v: x => rs(x.cobrado) }, { t: 'Para a sua margem', dir: true, o: x => x.sugerido, v: x => <b>{rs(x.sugerido)}</b> }, { t: 'Diferença', dir: true, o: x => x.cobrado - x.sugerido, v: x => <span style={{ color: x.cobrado < x.sugerido ? 'var(--ruim)' : 'var(--ganho)' }}>{x.cobrado < x.sugerido ? 'faltou' : 'sobrou'} {rs(Math.abs(x.cobrado - x.sugerido))}</span> }]} /></section>}
     {rotas.length > 0 && !largo && <section className="papel"><div className="ti"><h2>Preço por rota</h2><Info k="preco_rota" /></div>{rotas.map(x => { const falta = x.sugerido - x.cobrado; return <button className="fila via" key={x.ultima.id} onClick={() => usa(x)}><div><h3>{cidade(x.destino)}</h3><p className="suave p">{x.n === 1 ? '1 viagem' : `${x.n} viagens`}, cobrou {rs(x.cobrado)} em média</p></div><div className="dir"><b className="num" style={{ fontSize: 18 }}>{rs(x.sugerido)}</b><p className="p" style={{ color: falta > 0 ? 'var(--ruim)' : 'var(--ganho)' }}>{falta > 0 ? `faltou ${rs(falta)}` : `sobrou ${rs(-falta)}`}</p></div></button> })}</section>}
     {tela === 'rota' && <JanelaRota cam={c} origem={f.v.origem} destino={f.v.destino} usar={o => { setFeita({ chave, o }); f.setV(x => ({ ...x, ...camposDaRota(o, x) })) }} fechar={() => setTela(null)} />}
-    {tela === 'criar' && <FormViagem cliente={cliente} rota={feita?.chave === chave ? feita : null} base={{ caminhao: c.id, ...(mot ? { motorista: mot } : {}), origem: f.v.origem, destino: f.v.destino, carga: f.v.carga, km: f.v.km, vazio: f.v.vazio, dias: f.v.dias, pedagio: f.v.pedagio, frete: f.v.frete, vale: vale ? escreve(vale) : '' }} fechar={() => setTela(null)} />}
-    {tela === 'proposta' && <PropostaJ p={{ cliente, origem: f.v.origem, destino: f.v.destino, carga: f.v.carga, dias: z('dias'), frete, vale }} aviso={abaixo ? `O valor está ${rs2(minimoLegal - frete)} abaixo do piso da ANTT.` : r.lucro < 0 ? `Com este valor, a viagem dá prejuízo de ${rs(-r.lucro)}.` : ''} fechar={() => setTela(null)} />}</>
+    {tela === 'criar' && <FormViagem cliente={cliente} rota={feita?.chave === chave ? feita : null} base={{ ...(prop.aberta ? { proposta: prop.aberta } : {}), caminhao: c.id, ...(mot ? { motorista: mot } : {}), origem: f.v.origem, destino: f.v.destino, carga: f.v.carga, km: f.v.km, vazio: f.v.vazio, dias: f.v.dias, pedagio: f.v.pedagio, frete: f.v.frete, vale: vale ? escreve(vale) : '' }} fechar={() => setTela(null)} />}
+    {tela === 'proposta' && <PropostaJ p={{ cliente, origem: f.v.origem, destino: f.v.destino, carga: f.v.carga, dias: z('dias'), frete, vale }} envio={{ id: prop.id, caminhao: c.id, km: z('km'), vazio: z('vazio'), pedagio: z('pedagio'), pisoFalta: abaixo ? minimoLegal - frete : 0 }} aviso={abaixo ? `O valor está ${rs2(minimoLegal - frete)} abaixo do piso da ANTT.` : r.lucro < 0 ? `Com este valor, a viagem dá prejuízo de ${rs(-r.lucro)}.` : ''} fechar={() => setTela(null)} />}</>
 }
 
-export function PropostaJ({ p, aviso, fechar }: { p: { cliente: Item | null; origem: string; destino: string; carga: string; dias: number; frete: number; vale: number }; aviso: string; fechar(): void }) {
-  const { d } = useApp(), cad = d.clientes.find(c => c.id === p.cliente?.id), f = useForm({ saida: '', validade: '7', prazo: escreve(cad?.prazo_dias), forma: '', obs: '' }), [mao, setMao] = useState<string | null>(null), [feito, setFeito] = useState(''), [erro, setErro] = useState('')
+/** O que vai junto para guardar a proposta e, depois, virar viagem. antes: o que já tinha sido preenchido. */
+export type Envio = { id?: string; caminhao: string | null; km: number; vazio: number; pedagio: number; pisoFalta: number; antes?: { saida: string; validade: number; prazo: number | null; forma: string } }
+/** Uma proposta em aberto por cliente e trajeto: mandar de novo atualiza a mesma, e a viagem criada daqui a fecha.
+    Sem cliente não dá para saber se é o mesmo pedido: vale só enquanto a tela está aberta. */
+export function usePropostaDe(cliente: string | null, origem: string, destino: string) {
+  const { d } = useApp(), [novas] = useState(() => new Map<string, string>()), o = origem.trim(), x = destino.trim(), chave = `${cliente}|${o}|${x}`
+  const livre = (id?: string) => d.propostas.find(p => p.id === id && !p.viagem_id)
+  const aberta = cliente ? d.propostas.find(p => !p.viagem_id && p.cliente_id === cliente && p.origem === o && p.destino === x) : livre(novas.get(chave))
+  let id = aberta?.id ?? novas.get(chave)
+  if (!id || (!aberta && d.propostas.some(p => p.id === id))) novas.set(chave, id = crypto.randomUUID())
+  return { id, aberta: aberta?.id }
+}
+export function PropostaJ({ p, aviso, fechar, envio, guardou }: { p: { cliente: Item | null; origem: string; destino: string; carga: string; dias: number; frete: number; vale: number }; aviso: string; fechar(): void; envio: Envio; guardou?(): void }) {
+  const { d, api, fazer } = useApp(), a = envio.antes, cad = d.clientes.find(c => c.id === p.cliente?.id), f = useForm({ saida: a?.saida ?? '', validade: String(a?.validade ?? 7), prazo: escreve(a ? a.prazo : cad?.prazo_dias), forma: a?.forma ?? '', obs: '' }), [pid] = useState(() => envio.id ?? crypto.randomUUID()), [mao, setMao] = useState<string | null>(null), [feito, setFeito] = useState(''), [erro, setErro] = useState('')
   const pr = ler(f.v.prazo), auto = textoProposta({ ...p, cliente: p.cliente?.nome ?? '', saida: f.v.saida, prazo: pr >= 0 ? Math.round(pr) : null, forma: nomeForma((f.v.forma || null) as FormaPagamento | null) ?? '', validade: Math.max(1, Math.round(ler(f.v.validade)) || 7), obs: f.v.obs, pedagioIncluso: !p.vale, de: 'Eletrofer' }, hoje()), t = mao ?? auto
+  const validade = Math.max(1, Math.round(ler(f.v.validade)) || 7)
+  // Abrir o WhatsApp ou copiar já guarda. Se não der, o envio segue do mesmo jeito.
+  const guarda = () => {
+    if (!p.origem.trim() || !p.destino.trim() || !(p.frete > 0)) return
+    void fazer(async () => {
+      if (p.cliente && !cad) await api.salvarCliente({ id: p.cliente.id, nome: p.cliente.nome, telefone: null, prazo_dias: null, ativo: true })
+      await api.salvarProposta({ id: pid, cliente_id: p.cliente?.id ?? null, caminhao_id: envio.caminhao, origem: p.origem.trim(), destino: p.destino.trim(), frete: p.frete, valida_ate: maisDias(hoje(), validade), dados: { carga: p.carga, saida: f.v.saida, prazo: pr >= 0 ? Math.round(pr) : null, forma: f.v.forma, vale: p.vale, dias: p.dias, km: envio.km, vazio: envio.vazio, pedagio: envio.pedagio, piso_falta: Math.round(envio.pisoFalta * 100) / 100 } })
+    }, 'Proposta guardada').then(guardou, () => { /* o aviso já apareceu */ })
+  }
   return <Janela titulo="Proposta de frete" fechar={fechar}>{aviso && <p className="nota forte">{aviso}</p>}
     {mao == null && <div className="duas"><Campo r="Data de saída"><input type="date" {...f.liga('saida')} /></Campo><Campo r="Vale por (dias)"><Num {...f.liga('validade')} /></Campo><Campo r="Forma de pagamento"><select {...f.liga('forma')}><Formas vazio="A combinar" /></select></Campo><Campo r="Prazo para pagar (dias)"><Num {...f.liga('prazo')} /></Campo></div>}
     <Campo r="Texto para o cliente" dica={mao == null ? 'O cliente não vê custo nem margem. Toque no texto para mudar o que quiser.' : null}><textarea value={t} rows={13} onChange={e => setMao(e.target.value)} /></Campo>
     {mao != null && <div><button type="button" className="bt txt" style={{ padding: 0 }} onClick={() => setMao(null)}>Voltar ao texto automático</button></div>}
     {erro && <p className="erro" role="alert">{erro}</p>}
-    <div className="acoes-l"><a className="bt forte" href={zap(t, cad?.telefone)} target="_blank" rel="noreferrer"><Icone n="enviar" />Abrir no WhatsApp</a><button type="button" className="bt" onClick={() => void copiar(t).then(() => { setErro(''); setFeito('Copiado'); setTimeout(() => setFeito(''), 2500) }, e => setErro(e.message))}><Icone n={feito ? 'ok' : 'copiar'} />{feito || 'Copiar texto'}</button></div></Janela>
+    <p className="suave p">A proposta fica guardada quando você abre o WhatsApp ou copia o texto.{mao != null && ' O que mudou direto no texto não fica guardado.'}</p>
+    <div className="acoes-l"><a className="bt forte" href={zap(t, cad?.telefone)} target="_blank" rel="noreferrer" onClick={guarda}><Icone n="enviar" />Abrir no WhatsApp</a><button type="button" className="bt" onClick={() => void copiar(t).then(() => { guarda(); setErro(''); setFeito('Copiado'); setTimeout(() => setFeito(''), 2500) }, e => setErro(e.message))}><Icone n={feito ? 'ok' : 'copiar'} />{feito || 'Copiar texto'}</button></div></Janela>
 }
