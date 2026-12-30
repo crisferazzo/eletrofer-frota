@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Info } from '../ajuda'
 import { hoje } from '../dados/api'
 import { maisDias } from '../dominio/analise'
@@ -61,6 +61,7 @@ export function NovoGasto({ fechar, veiculo = '', aPrazo = false }: { fechar(): 
     <div className="duas"><Campo r="Caminhão ou máquina"><select {...f.liga('veiculo')} onChange={e => { const w = e.target.value; f.setV(a => ({ ...a, veiculo: w, viagem: '', obra: '', tipo: w[0] === 'm' && a.tipo === 'pedagio' ? '' : a.tipo })) }}><option value="">Escolha</option><optgroup label="Caminhões">{d.caminhoes.filter(c => c.ativo).map(c => <option key={c.id} value={'c:' + c.id}>{c.placa} {c.modelo}</option>)}</optgroup>{d.maquinas.some(m => m.ativo) && <optgroup label="Máquinas">{d.maquinas.filter(m => m.ativo).map(m => <option key={m.id} value={'m:' + m.id}>{rotulo(m)}</option>)}</optgroup>}</select></Campo>
       <Campo r="Tipo de gasto"><select {...f.liga('tipo')}><option value="">Escolha</option>{tiposDe(maq).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo></div>
     {(f.v.tipo === 'seguro' || f.v.tipo === 'ipva') && <p className="suave p">Entra nas contas e na previsão. No custo por viagem, continua valendo o valor anual do cadastro do veículo.</p>}
+    {f.v.tipo === 'multa' && !maq && <p className="nota">Aqui entra só a conta. Para acompanhar os prazos e o motorista, registre em <Link to="/multas?nova=1">Multas</Link>.</p>}
     <Campo r="Para quem ou o quê"><input {...f.liga('descricao')} placeholder="Ex.: Pneus Sul, 4 pneus" maxLength={80} /></Campo>
     <div className="duas"><Campo r={varias ? 'Valor total' : 'Valor'}><Num {...f.liga('valor')} rs /></Campo><Campo r="Data da compra"><input type="date" max={hoje()} {...f.liga('data')} /></Campo>{comb && <Campo r="Litros"><Num {...f.liga('litros')} /></Campo>}<Campo r={maq ? 'Horímetro (opcional)' : 'Km do painel (opcional)'}><Num {...f.liga('km')} /></Campo></div>
     {comb && !maq && <label className="check">Completou o tanque<input type="checkbox" checked={cheio} onChange={e => setCheio(e.target.checked)} /></label>}

@@ -851,6 +851,22 @@ function dieselDaViagem(d, v, hoje, gps) {
 	const { lista, faltaKm } = paradas(r, d.postos, hoje, feitoKm, voltando, temVolta && !voltando);
 	return planejar(t, lista, faltaKm, precoMedio(d.postos, hoje, +d.parametros.preco_diesel));
 }
+// src/dominio/multas.ts
+/** Prazos que ainda valem: depois da cobrança ou do cancelamento, nenhum. Na multa por não indicar e na da ANTT não há motorista a indicar. */
+function prazosDaMulta(m) {
+	if (m.cancelada_em || m.lancamento_id) return [];
+	return [...m.tipo === "transito" && m.indicar_ate ? [{
+		k: "indicar",
+		nome: "Indicar o motorista",
+		ate: m.indicar_ate,
+		feito: m.indicacao
+	}] : [], ...m.defesa_ate ? [{
+		k: "defesa",
+		nome: "Apresentar defesa",
+		ate: m.defesa_ate,
+		feito: m.defesa
+	}] : []].sort((a, b) => a.ate.localeCompare(b.ate));
+}
 // src/dominio/oleo.ts
 const OLEOS = [
 	["motor", "Óleo de motor"],
@@ -1122,6 +1138,14 @@ function doDia(d, hoje) {
 		const n = faltam(hoje, l.vencimento), e = n < 0 ? -1 : n === 0 ? null : etapa(n, 3);
 		if (n >= -30 && e != null) r.push(aviso("admins", "dinheiro", `conta:${l.id}:${l.vencimento}:${e}`, n < 0 ? `Conta venceu em ${dm(l.vencimento)}` : `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${l.descricao || nomeTipo(l.tipo)}${l.deposito_id ? "" : `, ${deQuem(d, l)}`}${l.forma ? `, ${nomeFormaGasto(l.forma).toLowerCase()}` : ""}. ${n < 0 ? "Se já pagou, marque como paga." : ""}`.trim(), "/pagar", hora));
 	});
+	cada(() => (d.multas ?? []).flatMap((m) => prazosDaMulta(m).map((p) => ({
+		m,
+		p
+	}))), ({ m, p }) => {
+		const n = faltam(hoje, p.ate), e = n < 0 ? -1 : etapa(n, 0, 3, 10), ind = p.k === "indicar";
+		if (p.feito || n < -5 || e == null) return;
+		r.push(aviso("admins", "dinheiro", `multa:${m.id}:${p.k}:${p.ate}:${e}`, `${placa(m.caminhao_id)}: ${n < 0 ? `o prazo ${ind ? "para indicar o motorista" : "da defesa"} da multa acabou` : `${ind ? "indique o motorista" : "defesa"} da multa ${n === 0 ? "até hoje" : `até ${dm(p.ate)}`}`}`, `${m.descricao}, em ${dm(m.data)}. ${n < 0 ? "Se já fez, marque no app." : ind ? `Sem a indicação, se o caminhão está no CNPJ da empresa, vem outra multa com o dobro do valor${m.valor ? `: ${rs(m.valor * 2)}` : ""}.` : "Depois dessa data, a defesa não é mais aceita."}`, `/multas?m=${m.id}`, hora));
+	});
 	cada(() => aReceber(d, hoje).filter((x) => x.situacao === "atrasado"), (x) => {
 		const n = -faltam(hoje, x.vence), e = [
 			30,
@@ -1271,6 +1295,10 @@ function sinalDe(a, d, papel, hoje) {
 		case "conta": {
 			const k = id.replace(".", ":"), c = contaDe(d, k);
 			return s("conta", etapa(x3), !c ? {} : c.pago_em ? feito("Conta paga") : faz("Marcar como paga", `/pagar?p=${k}`));
+		}
+		case "multa": {
+			const m = d.multas?.find((x) => x.id === id), k = x2 === "indicar" ? m?.indicacao : m?.defesa;
+			return s("triagem", a.chave.endsWith(":-1") ? "ruim" : "atencao", !m ? {} : k ? feito(k === "dispensada" ? "Você decidiu não fazer" : x2 === "indicar" ? "Motorista indicado" : "Defesa enviada") : m.cancelada_em ? feito("Multa cancelada") : m.lancamento_id ? feito("Cobrança registrada") : faz(x2 === "indicar" ? "Indicar motorista" : "Ver a multa", `/multas?m=${id}`));
 		}
 		case "pagar": return s("conta", "atencao", id === hoje && !pagarHoje(d, hoje).itens.length ? feito("Tudo pago") : faz("Ver o que pagar", "/pagar?hoje=1"));
 		case "receber": return s("dinheiro", "ruim", !d.fretes.find((x) => x.id === id) ? {} : aReceber(d, hoje).some((x) => x.f.id === id) ? faz("Registrar recebimento", `/dinheiro?f=${id}`) : feito("Recebido"));

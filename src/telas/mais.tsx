@@ -5,7 +5,7 @@ import { useLargo } from '../web'
 
 type Item = [rota: string, nome: string, icone: string, sobre: string]
 const FROTA: Item[] = [['/frota', 'Caminhões', 'viagem', 'Documentos, revisão e custos'], ['/maquinas', 'Máquinas', 'maquina', 'Horímetro e valor por hora'], ['/depositos', 'Depósitos', 'deposito', 'Diesel e Arla em estoque'], ['/oleo', 'Troca de óleo', 'oleo', 'O que passou do prazo'], ['/oficinas', 'Oficinas', 'mecanica', 'Quem consertou o quê'], ['/postos', 'Postos', 'combustivel', 'Onde o diesel sai mais barato']]
-const DINHEIRO: Item[] = [['/gastos', 'Gastos', 'servico', 'Lançar, corrigir e anexar notas']]
+const DINHEIRO: Item[] = [['/gastos', 'Gastos', 'servico', 'Lançar, corrigir e anexar notas'], ['/multas', 'Multas', 'triagem', 'Prazos, motorista e cobrança']]
 const PESSOAS: Item[] = [['/motoristas', 'Equipe', 'volante', 'Motoristas, operadores e acessos'], ['/clientes', 'Clientes', 'clientes', 'Contatos e histórico']]
 const APP: Item[] = [['/ajustes', 'Ajustes', 'ajustes', 'Painel, regras do cálculo e acessos'], ['/auditoria', 'Auditoria', 'escudo', 'Quem mudou o quê']]
 /** Telas abertas pela aba Mais: a barra inferior continua marcando Mais nelas. */

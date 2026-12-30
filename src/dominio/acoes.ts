@@ -41,6 +41,7 @@ export function sinalDe(a: { chave?: string; titulo: string }, d: Dados, papel: 
     case 'estranho': return s('alerta', 'atencao', !l ? {} : l.conferido ? feito('Conferido') : faz('Conferir gasto', `/pagar?g=${id}`))
     case 'prejuizo': return s('ruim', 'ruim')
     case 'conta': { const k = id.replace('.', ':'), c = contaDe(d, k); return s('conta', etapa(x3), !c ? {} : c.pago_em ? feito('Conta paga') : faz('Marcar como paga', `/pagar?p=${k}`)) }
+    case 'multa': { const m = d.multas?.find(x => x.id === id), k = x2 === 'indicar' ? m?.indicacao : m?.defesa; return s('triagem', a.chave!.endsWith(':-1') ? 'ruim' : 'atencao', !m ? {} : k ? feito(k === 'dispensada' ? 'Você decidiu não fazer' : x2 === 'indicar' ? 'Motorista indicado' : 'Defesa enviada') : m.cancelada_em ? feito('Multa cancelada') : m.lancamento_id ? feito('Cobrança registrada') : faz(x2 === 'indicar' ? 'Indicar motorista' : 'Ver a multa', `/multas?m=${id}`)) }
     case 'pagar': return s('conta', 'atencao', id === hoje && !pagarHoje(d, hoje).itens.length ? feito('Tudo pago') : faz('Ver o que pagar', '/pagar?hoje=1'))
     case 'receber': { const f = d.fretes.find(x => x.id === id); return s('dinheiro', 'ruim', !f ? {} : aReceber(d, hoje).some(x => x.f.id === id) ? faz('Registrar recebimento', `/dinheiro?f=${id}`) : feito('Recebido')) }
     case 'parcela': return s('conta', 'atencao')

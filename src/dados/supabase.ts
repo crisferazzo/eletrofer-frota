@@ -24,6 +24,7 @@ const traduz = (m: string) => /duplicate key.*placa/.test(m) ? 'Já existe um ca
   : /duplicate key.*obra_dia_aberto/.test(m) ? 'Esta máquina já tem um dia aberto nesta obra.'
   : /duplicate key.*acessos/.test(m) ? 'Esse e-mail já está em uso por outro cadastro.'
   : /duplicate key.*deposito_nome/.test(m) ? 'Já existe um depósito com esse nome.'
+  : /duplicate key.*multas_auto/.test(m) ? 'Já existe uma multa com esse número de auto.'
   : /duplicate key.*feriados/.test(m) ? 'Já existe um feriado nesta data.'
   : /duplicate key.*(prestador|servico|cliente)_nome/.test(m) ? 'Já existe um cadastro com esse nome.'
   : /row-level security/.test(m) ? 'Você não tem permissão para isso.'
@@ -49,7 +50,7 @@ async function tudo(tabela: string, ordem: string, desde?: [string, string]) {
 /** Tabela que ainda não existe no servidor (migração por aplicar): segue sem ela. Outra falha não é escondida. */
 const seHouver = (p: Promise<any[]>) => p.catch(e => { if (/find the table|does not exist/i.test(e.message)) return []; throw e })
 /** Apaga o gasto e, depois, os arquivos das notas dele: o banco só apaga o registro. */
-async function comNotas(coluna: 'lancamento_id' | 'obra_gasto_id' | 'movimento_id', id: string, apaga: () => Promise<void>) {
+async function comNotas(coluna: 'lancamento_id' | 'obra_gasto_id' | 'movimento_id' | 'multa_id', id: string, apaga: () => Promise<void>) {
   const { data } = await sb.from('notas_fiscais').select('arquivo').eq(coluna, id)
   await apaga()
   if (data?.length) await sb.storage.from('notas').remove(data.map(x => x.arquivo))
@@ -194,8 +195,10 @@ export const api: Api = {
       d.rotas = (ro.data ?? []).map(({ viagens: _, ...r }) => r) // sem o mapa, o resto do app funciona igual
       const obras = lerObras(d, s.papel); obras.catch(() => { /* tratado no await abaixo */ })
       if (adm) {
-        const [nf, fe, co, tr, cl, dc, at, mc, cc, fi, f, ac, p] = await Promise.all([seHouver(tudo('notas_fiscais', 'id')), seHouver(tudo('feriados', 'data')), tudo('deposito_compras', 'movimento_id'), sb.rpc('trocas_de_oleo'), tudo('clientes', 'id'), tudo('documentos', 'caminhao_id'), tudo('acertos', 'viagem_id'), tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
-        Object.assign(d, { notas: nf, feriados: fe, compras: co, trocas: tr.data ?? [], clientes: cl, documentos: dc, acertos: at, motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
+        const [mu, velhas, nf, fe, co, tr, cl, dc, at, mc, cc, fi, f, ac, p] = await Promise.all([seHouver(tudo('multas', 'id')), sb.from('lancamentos').select('*').lt('data', desde).not('vencimento', 'is', null).is('pago_em', null), seHouver(tudo('notas_fiscais', 'id')), seHouver(tudo('feriados', 'data')), tudo('deposito_compras', 'movimento_id'), sb.rpc('trocas_de_oleo'), tudo('clientes', 'id'), tudo('documentos', 'caminhao_id'), tudo('acertos', 'viagem_id'), tudo('motorista_custos', 'motorista_id'), tudo('caminhao_custos', 'caminhao_id'), tudo('financiamentos', 'caminhao_id'), tudo('viagem_fretes', 'id'), tudo('acessos', 'email'), tudo('parametros', 'id')])
+        if (velhas.error) throw new Error(traduz(velhas.error.message))
+        d.lancamentos.push(...velhas.data) // conta em aberto aparece por mais antiga que seja: a cobrança da multa pode chegar um ano depois
+        Object.assign(d, { multas: mu, notas: nf, feriados: fe, compras: co, trocas: tr.data ?? [], clientes: cl, documentos: dc, acertos: at, motoristaCustos: mc, caminhaoCustos: cc, financiamentos: fi, fretes: f.sort((x, y) => x.ordem - y.ordem), acessos: ac, parametros: p[0] })
       } else {
         const [{ data }, cg, ma] = await Promise.all([sb.rpc('preco_diesel'), sb.rpc('minhas_cargas'), sb.rpc('meus_acertos')])
         if (cg.error) throw new Error(traduz(cg.error.message))
@@ -247,6 +250,9 @@ export const api: Api = {
   },
   async excluirNota(n) { await ok(sb.from('notas_fiscais').delete().eq('id', n.id)); await sb.storage.from('notas').remove([n.arquivo]).catch(() => {}) },
   async linkNota(n) { return (await sb.storage.from('notas').createSignedUrl(n.arquivo, 300, n.tipo === 'xml' ? { download: n.nome } : undefined)).data?.signedUrl ?? null },
+  salvarMulta: ({ criado_em: _, lancamento_id: _l, ...m }) => ok(sb.from('multas').upsert(m)), // a conta só muda pela cobrança: esta tela pode estar com dados antigos
+  excluirMulta: id => comNotas('multa_id', id, () => ok(sb.from('multas').delete().eq('id', id).is('lancamento_id', null))),
+  cobrarMulta: (p_id, l) => ok(sb.rpc('cobrar_multa', { p_id, p_lancamento: l.id, p_valor: l.valor, p_vencimento: l.vencimento, p_forma: l.forma, p_dados: l.dados_pagamento ?? null })),
   salvarFeriado: f => ok(sb.from('feriados').upsert(f)),
   excluirFeriado: id => ok(sb.from('feriados').delete().eq('id', id)),
   async salvarCaminhao(c, k, f, docs) {

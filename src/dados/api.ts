@@ -1,4 +1,4 @@
-import type { Feriado, NotaFiscal, PlanoOleo, CompraDiesel, Conferencia, Deposito, FiltroAuditoria, MovimentoDeposito, Registro, Acesso, AcertoFechado, Assinatura, Adiantamento, Cliente, Documento, Empresa, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, GastoObra, HorasMaquina, Lancamento, Maquina, Medicao, Motorista, Obra, ObraItem, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Pessoa, Parametros, Posto, PostoNovo, Prestador, PropostaSalva, Rascunho, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
+import type { Multa, Feriado, NotaFiscal, PlanoOleo, CompraDiesel, Conferencia, Deposito, FiltroAuditoria, MovimentoDeposito, Registro, Acesso, AcertoFechado, Assinatura, Adiantamento, Cliente, Documento, Empresa, FormaPagamento, Caminhao, CaminhaoCustos, Dados, Financiamento, Frete, GastoObra, HorasMaquina, Lancamento, Maquina, Medicao, Motorista, Obra, ObraItem, MotoristaCustos, Oficina, ConsultaRota, PainelId, Papel, Pessoa, Parametros, Posto, PostoNovo, Prestador, PropostaSalva, Rascunho, RotaViagem, Servico, Sessao, Viagem } from '../dominio/tipos'
 import type { Ponto, Transito } from '../dominio/rota'
 import type { EstadoPush } from './aparelho'
 
@@ -38,6 +38,11 @@ export interface Api {
   anexarNota(n: NotaFiscal, arquivo: Blob): Promise<void>
   excluirNota(n: NotaFiscal): Promise<void>
   linkNota(n: NotaFiscal): Promise<string | null>
+  salvarMulta(m: Multa): Promise<void>
+  /** Só sem conta ligada. Apaga também os arquivos. */
+  excluirMulta(id: string): Promise<void>
+  /** A cobrança chegou: cria a conta, já ligada à multa. l: id novo, valor, vencimento (nulo: já foi paga) e forma. */
+  cobrarMulta(multa: string, l: Pick<Lancamento, 'id' | 'valor' | 'vencimento' | 'forma' | 'dados_pagamento'>): Promise<void>
   salvarFeriado(f: Feriado): Promise<void>
   excluirFeriado(id: string): Promise<void>
   /** Sem k, quem salva não vê custos: ficam como estão. */
@@ -123,4 +128,4 @@ export interface Api {
 export const RECUSOU = 'frota:recusou'
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const hoje = () => new Date().toLocaleDateString('sv-SE') // AAAA-MM-DD no fuso do aparelho
-export const vazio = (): Dados => ({ notas: [], feriados: [], depositos: [], movimentos: [], compras: [], trocas: [], gastosDe: [], maquinas: [], maquinaValores: [], obras: [], obraItens: [], obraHoras: [], obraGastos: [], maquinaCustos: [], medicoes: [], obraAssinaturas: [], rascunhos: [], propostas: [], motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15, alerta_pagar: '07:30' } })
+export const vazio = (): Dados => ({ notas: [], feriados: [], multas: [], depositos: [], movimentos: [], compras: [], trocas: [], gastosDe: [], maquinas: [], maquinaValores: [], obras: [], obraItens: [], obraHoras: [], obraGastos: [], maquinaCustos: [], medicoes: [], obraAssinaturas: [], rascunhos: [], propostas: [], motoristas: [], motoristaCustos: [], caminhoes: [], caminhaoCustos: [], financiamentos: [], atribuicoes: [], viagens: [], fretes: [], cargas: [], adiantamentos: [], lancamentos: [], acessos: [], prestadores: [], servicos: [], oficina: [], clientes: [], rotas: [], postos: [], documentos: [], acertos: [], avisos: [], avisosOff: [], chavePush: null, guiaVisto: true, parametros: { dias_operacao_ano: 264, preco_diesel: 6, margem_alvo_pct: 15, alerta_pagar: '07:30' } })

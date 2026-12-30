@@ -20,7 +20,9 @@ export type FormaGasto = (typeof FORMAS_GASTO)[number][0]
 /** forma nula: lançado antes de o app perguntar. dados_pagamento: linha do boleto, número do cheque ou chave PIX. */
 export interface Pagamento { forma?: FormaGasto | null; dados_pagamento?: string | null }
 /** Arquivo da nota fiscal de um gasto, de um gasto de máquina ou de uma compra de diesel. numero, chave e valor vêm do XML. */
-export interface NotaFiscal { id: string; lancamento_id: string | null; obra_gasto_id: string | null; movimento_id: string | null; arquivo: string; nome: string; tipo: 'imagem' | 'pdf' | 'xml'; numero: string | null; chave: string | null; valor: number | null; criado_em?: string }
+export interface NotaFiscal { id: string; lancamento_id: string | null; obra_gasto_id: string | null; movimento_id: string | null; multa_id?: string | null; arquivo: string; nome: string; tipo: 'imagem' | 'pdf' | 'xml'; numero: string | null; chave: string | null; valor: number | null; criado_em?: string }
+/** Da notificação à cobrança. valor: sem desconto. indicacao e defesa: feita, ou o administrador decidiu não fazer. lancamento_id: a conta, quando a cobrança chega. */
+export interface Multa { id: string; caminhao_id: string; motorista_id: string | null; viagem_id: string | null; tipo: 'transito' | 'nic' | 'transporte'; auto: string | null; orgao: string | null; descricao: string; data: string; hora: string | null; local: string | null; valor: number | null; expedida_em: string | null; indicar_ate: string | null; defesa_ate: string | null; indicacao: 'feita' | 'dispensada' | null; defesa: 'feita' | 'dispensada' | null; cancelada_em: string | null; lancamento_id: string | null; obs: string | null; criado_em?: string }
 /** Feriado da cidade, do estado ou outro dia sem expediente. Os nacionais o app calcula (ver feriados.ts). */
 export interface Feriado { id: string; data: string; nome: string; anual: boolean }
 /** O que o atendimento sabe dos gastos: quantos e quando foi o último. */
@@ -145,7 +147,7 @@ export interface PropostaSalva {
   dados: { carga: string; saida: string; prazo: number | null; forma: string; vale: number; dias: number; km: number; vazio: number; pedagio: number; piso_falta: number }
 }
 export interface Dados {
-  notas: NotaFiscal[]; feriados: Feriado[]
+  notas: NotaFiscal[]; feriados: Feriado[]; multas: Multa[]
   propostas: PropostaSalva[]
   /** Só no aparelho de quem lançou. */
   recusados?: Recusado[]

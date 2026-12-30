@@ -5,6 +5,7 @@ import { dieselDaViagem, precoVale } from './diesel'
 import { retornos } from './oficina'
 import { diaDe, leituras, nomeDeposito, situacaoDeposito, FOLGA_BOMBA } from './deposito'
 import { nomeFormaGasto, nomeTipo } from './gastos'
+import { prazosDaMulta } from './multas'
 import { mapaOleo } from './oleo'
 import { nomeMaquina } from './maquinas'
 import { decodifica, onde } from './rota'
@@ -21,7 +22,7 @@ export interface Evento { id: number; tipo: TipoEvento; ref: string | null; moto
 export interface NovoAviso { para: string; chave: string; grupo: string; titulo: string; corpo: string; link: string; urgente: boolean; horas: number; mesmoAutor?: boolean }
 
 export const GRUPOS_AVISO: Record<Papel, [string, string, string][]> = {
-  admin: [['viagens', 'Viagens', 'Saída, chegada, atraso e frete não informado'], ['dinheiro', 'Dinheiro', 'O que pagar no dia, frete não recebido, prejuízo e acertos'], ['oficina', 'Gastos e oficina', 'Conserto, pneus, óleo, revisão e gasto fora do normal'], ['diesel', 'Depósitos de diesel', 'Estoque baixo, compra a fazer e diferença na bomba'], ['documentos', 'Documentos', 'Licenciamento, seguro, IPVA, tacógrafo, CNH e exame'], ['resumo', 'Resumo da semana', 'Toda segunda-feira, às 8h']],
+  admin: [['viagens', 'Viagens', 'Saída, chegada, atraso e frete não informado'], ['dinheiro', 'Dinheiro', 'O que pagar no dia, prazos de multa, frete não recebido, prejuízo e acertos'], ['oficina', 'Gastos e oficina', 'Conserto, pneus, óleo, revisão e gasto fora do normal'], ['diesel', 'Depósitos de diesel', 'Estoque baixo, compra a fazer e diferença na bomba'], ['documentos', 'Documentos', 'Licenciamento, seguro, IPVA, tacógrafo, CNH e exame'], ['resumo', 'Resumo da semana', 'Toda segunda-feira, às 8h']],
   atendimento: [['captacao', 'Captação de fretes', 'Caminhão voltando vazio ou parado sem carga'], ['viagens', 'Viagens', 'Saída, chegada e atraso'], ['lembretes', 'Lançamentos', 'Motorista há dias sem lançar gastos'], ['documentos', 'Documentos e óleo', 'Vencimentos dos caminhões e motoristas e trocas de óleo']],
   motorista: [['viagens', 'Viagens', 'Nova, alterada, cancelada e lembrete de saída'], ['dinheiro', 'Dinheiro', 'Acerto, adiantamento e frete liberado'], ['diesel', 'Diesel', 'Onde abastecer mais barato antes de o tanque baixar'], ['lembretes', 'Lembretes', 'Lançar gastos, concluir a viagem e encerrar o dia'], ['documentos', 'Documentos', 'Sua CNH e seu exame a vencer']],
 }
@@ -189,6 +190,13 @@ export function doDia(d: Dados, hoje: string): NovoAviso[] {
   cada(() => aPagar(d), l => {
     const n = faltam(hoje, l.vencimento!), e = n < 0 ? -1 : n === 0 ? null : etapa(n, 3) // no dia, quem avisa é o relatório do que pagar
     if (n >= -30 && e != null) r.push(aviso('admins', 'dinheiro', `conta:${l.id}:${l.vencimento}:${e}`, n < 0 ? `Conta venceu em ${dm(l.vencimento!)}` : `Conta vence ${quando(n)}`, `${rs(l.valor)}, ${l.descricao || nomeTipo(l.tipo)}${l.deposito_id ? '' : `, ${deQuem(d, l)}`}${l.forma ? `, ${nomeFormaGasto(l.forma)!.toLowerCase()}` : ''}. ${n < 0 ? 'Se já pagou, marque como paga.' : ''}`.trim(), '/pagar', hora))
+  })
+  // Multa: 10 e 3 dias antes, no último dia e logo depois que o prazo acaba
+  cada(() => (d.multas ?? []).flatMap(m => prazosDaMulta(m).map(p => ({ m, p }))), ({ m, p }) => {
+    const n = faltam(hoje, p.ate), e = n < 0 ? -1 : etapa(n, 0, 3, 10), ind = p.k === 'indicar'
+    if (p.feito || n < -5 || e == null) return
+    r.push(aviso('admins', 'dinheiro', `multa:${m.id}:${p.k}:${p.ate}:${e}`, `${placa(m.caminhao_id)}: ${n < 0 ? `o prazo ${ind ? 'para indicar o motorista' : 'da defesa'} da multa acabou` : `${ind ? 'indique o motorista' : 'defesa'} da multa ${n === 0 ? 'até hoje' : `até ${dm(p.ate)}`}`}`,
+      `${m.descricao}, em ${dm(m.data)}. ${n < 0 ? 'Se já fez, marque no app.' : ind ? `Sem a indicação, se o caminhão está no CNPJ da empresa, vem outra multa com o dobro do valor${m.valor ? `: ${rs(m.valor * 2)}` : ''}.` : 'Depois dessa data, a defesa não é mais aceita.'}`, `/multas?m=${m.id}`, hora))
   })
   // Frete combinado e não recebido: no dia seguinte e depois de 7, 15 e 30 dias
   cada(() => aReceber(d, hoje).filter(x => x.situacao === 'atrasado'), x => {
