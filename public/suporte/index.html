@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajuda do Eletrofer Frota</title>
+<meta name="description" content="Passo a passo do aplicativo Eletrofer Frota para motoristas, operadores, atendimento e administradores.">
+<link rel="icon" href="icone.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<aside>
+  <div class="marca"><img src="logo-clara.svg" alt="Eletrofer"><span>Ajuda do Frota</span></div>
+  <nav>
+    <a href="#inicio"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 20.4v-5.8a.6.6 0 0 1 .6-.6h5.8a.6.6 0 0 1 .6.6v5.8a.6.6 0 0 1-.6.6h-5.8a.6.6 0 0 1-.6-.6Zm-11 0v-5.8a.6.6 0 0 1 .6-.6h5.8a.6.6 0 0 1 .6.6v5.8a.6.6 0 0 1-.6.6H3.6a.6.6 0 0 1-.6-.6Zm11-11V3.6a.6.6 0 0 1 .6-.6h5.8a.6.6 0 0 1 .6.6v5.8a.6.6 0 0 1-.6.6h-5.8a.6.6 0 0 1-.6-.6Zm-11 0V3.6a.6.6 0 0 1 .6-.6h5.8a.6.6 0 0 1 .6.6v5.8a.6.6 0 0 1-.6.6H3.6a.6.6 0 0 1-.6-.6Z"/></svg>Começo</a>
+    <a href="#todos" data-p="todos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a2 2 0 012 2v14a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2zM11 18h2"/></svg>Para todo mundo</a>
+    <a href="#motorista" data-p="motorista"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M11 17h4M13.5 7h.943c1.31 0 1.97 0 2.52.315c.556.31.926.89 1.67 2.06c.52.81 1.06 1.41 1.83 1.93c.772.53 1.14.79 1.34 1.2c.195.4.195.87.195 1.81c0 1.24 0 1.86-.349 2.26l-.46.05c-.367.38-.946.38-2.1.375H19m13 7l.994 2.49c.487 1.22.73 1.83 1.24 2.17c.508.34 1.16.344 2.48.344H21M4.87 17c-1.35 0-2.03 0-2.45-.44C2 16.12 2 15.41 2 14V7c0-1.41 0-2.12.42-2.56S3.52 4 4.87 4h5.26c1.35 0 2.03 0 2.45.44C13 4.88 13 5.58 13 7v10H8.7"/></svg>Motorista</a>
+    <a href="#operador" data-p="operador"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16.500h9a2.250 2.250 0 0 1 0 4.500H5a2.250 2.250 0 0 1 0-4.500zM4.500 16.500V12h4V7.500h4.500l1.500 5v4M13.600 10L17.500 4l3.500 6.500M21 10.500l-3.500 1.200a2.600 2.600 0 0 0 4 2.300z"/></svg>Operador de máquina</a>
+    <a href="#juntos" data-p="juntos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13.5a.75.75 0 0 1 .75.75v16.500a.75.75 0 0 1-.75.75H6a.75.75 0 0 1-.75-.75V3.750A.75.75 0 0 1 6 3zM3 6.750h2.250M3 12h2.250M3 17.250h2.250M9.750 10.500a3 3 0 1 0 6 0a3 3 0 1 0-6 0M8.250 15.750a5.630 5.630 0 0 1 9 0"/></svg>Quem faz o quê</a>
+    <a href="#atendimento" data-p="atendimento"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 100 14 7 7 0 000-14zM12 10a2 2 0 100 4 2 2 0 000-4zM12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Atendimento</a>
+    <a href="#admin" data-p="admin"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 2C12.93 2 13.4 2 13.77 2.15C14.26 2.36 14.65 2.74 14.85 3.23C14.94 3.46 14.98 3.72 14.99 4.1C15.01 4.66 15.3 5.17 15.78 5.45C16.26 5.73 16.86 5.72 17.35 5.46C17.68 5.28 17.93 5.18 18.17 5.15C18.69 5.08 19.23 5.22 19.65 5.55C19.96 5.79 20.19 6.19 20.66 7C21.13 7.81 21.36 8.21 21.41 8.6C21.48 9.13 21.34 9.66 21.02 10.08C20.87 10.28 20.66 10.44 20.34 10.64C19.87 10.94 19.56 11.44 19.56 12C19.56 12.56 19.87 13.06 20.34 13.36C20.66 13.56 20.87 13.72 21.02 13.92C21.34 14.34 21.48 14.87 21.41 15.39C21.36 15.79 21.13 16.19 20.66 17C20.19 17.81 19.96 18.21 19.65 18.45C19.23 18.78 18.69 18.92 18.17 18.85C17.93 18.82 17.68 18.72 17.35 18.54C16.85 18.28 16.26 18.27 15.78 18.55C15.3 18.83 15.01 19.34 14.99 19.9C14.98 20.28 14.94 20.54 14.85 20.77C14.65 21.26 14.26 21.64 13.77 21.85C13.4 22 12.93 22 12 22C11.07 22 10.6 22 10.24 21.85C9.75 21.64 9.36 21.26 9.15 20.77C9.06 20.54 9.02 20.28 9.01 19.9C8.99 19.34 8.7 18.83 8.22 18.55C7.74 18.27 7.15 18.28 6.65 18.54C6.32 18.72 6.07 18.82 5.83 18.85C5.31 18.92 4.78 18.78 4.35 18.45C4.04 18.21 3.81 17.81 3.34 17C2.87 16.19 2.64 15.79 2.59 15.39C2.52 14.87 2.66 14.34 2.99 13.92C3.13 13.72 3.34 13.56 3.66 13.36C4.13 13.06 4.44 12.56 4.44 12C4.44 11.44 4.13 10.94 3.66 10.64C3.34 10.44 3.13 10.28 2.99 10.08C2.66 9.66 2.52 9.13 2.59 8.6C2.64 8.21 2.87 7.81 3.34 7C3.81 6.19 4.04 5.79 4.35 5.55C4.78 5.22 5.31 5.08 5.83 5.15C6.07 5.18 6.32 5.28 6.65 5.46C7.15 5.72 7.74 5.73 8.22 5.45C8.7 5.17 8.99 4.66 9.01 4.1C9.02 3.72 9.06 3.46 9.15 3.23C9.36 2.74 9.75 2.36 10.24 2.15C10.6 2 11.07 2 12 2Z"/></svg>Administrador</a>
+    <a href="#naoesqueca" data-p="naoesqueca"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.200v.300"/></svg>Não esqueça!</a>
+    <a href="#duvidas" data-p="duvidas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM9.500 9.500a2.500 2.500 0 114 2c-1 .700-1.500 1.200-1.500 2.500M12 17.300v.200"/></svg>Dúvidas</a>
+  </nav>
+</aside>
+<main>
+
+<!-- ================= COMEÇO ================= -->
+<div class="pagina" id="inicio">
+  <h1>Como usar o Eletrofer Frota</h1>
+  <p class="lead">Aqui você aprende o aplicativo passo a passo, com figuras que se mexem. Primeiro diga: <b>quem é você?</b></p>
+  <div class="quem">
+    <a href="#motorista"><span class="i"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M11 17h4M13.5 7h.943c1.31 0 1.97 0 2.52.315c.556.31.926.89 1.67 2.06c.52.81 1.06 1.41 1.83 1.93c.772.53 1.14.79 1.34 1.2c.195.4.195.87.195 1.81c0 1.24 0 1.86-.349 2.26l-.46.05c-.367.38-.946.38-2.1.375H19m13 7l.994 2.49c.487 1.22.73 1.83 1.24 2.17c.508.34 1.16.344 2.48.344H21M4.87 17c-1.35 0-2.03 0-2.45-.44C2 16.12 2 15.41 2 14V7c0-1.41 0-2.12.42-2.56S3.52 4 4.87 4h5.26c1.35 0 2.03 0 2.45.44C13 4.88 13 5.58 13 7v10H8.7"/></svg></span><strong>Sou motorista</strong>Viagens, gastos e acerto.</a>
+    <a href="#operador"><span class="i"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16.500h9a2.250 2.250 0 0 1 0 4.500H5a2.250 2.250 0 0 1 0-4.500zM4.500 16.500V12h4V7.500h4.500l1.500 5v4M13.600 10L17.500 4l3.500 6.500M21 10.500l-3.500 1.200a2.600 2.600 0 0 0 4 2.300z"/></svg></span><strong>Opero máquina</strong>Horas, assinatura do cliente e gastos da obra.</a>
+    <a href="#atendimento"><span class="i"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 100 14 7 7 0 000-14zM12 10a2 2 0 100 4 2 2 0 000-4zM12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span><strong>Sou do atendimento</strong>Buscar fretes, criar viagens e obras.</a>
+    <a href="#admin"><span class="i"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 2C12.93 2 13.4 2 13.77 2.15C14.26 2.36 14.65 2.74 14.85 3.23C14.94 3.46 14.98 3.72 14.99 4.1C15.01 4.66 15.3 5.17 15.78 5.45C16.26 5.73 16.86 5.72 17.35 5.46C17.68 5.28 17.93 5.18 18.17 5.15C18.69 5.08 19.23 5.22 19.65 5.55C19.96 5.79 20.19 6.19 20.66 7C21.13 7.81 21.36 8.21 21.41 8.6C21.48 9.13 21.34 9.66 21.02 10.08C20.87 10.28 20.66 10.44 20.34 10.64C19.87 10.94 19.56 11.44 19.56 12C19.56 12.56 19.87 13.06 20.34 13.36C20.66 13.56 20.87 13.72 21.02 13.92C21.34 14.34 21.48 14.87 21.41 15.39C21.36 15.79 21.13 16.19 20.66 17C20.19 17.81 19.96 18.21 19.65 18.45C19.23 18.78 18.69 18.92 18.17 18.85C17.93 18.82 17.68 18.72 17.35 18.54C16.85 18.28 16.26 18.27 15.78 18.55C15.3 18.83 15.01 19.34 14.99 19.9C14.98 20.28 14.94 20.54 14.85 20.77C14.65 21.26 14.26 21.64 13.77 21.85C13.4 22 12.93 22 12 22C11.07 22 10.6 22 10.24 21.85C9.75 21.64 9.36 21.26 9.15 20.77C9.06 20.54 9.02 20.28 9.01 19.9C8.99 19.34 8.7 18.83 8.22 18.55C7.74 18.27 7.15 18.28 6.65 18.54C6.32 18.72 6.07 18.82 5.83 18.85C5.31 18.92 4.78 18.78 4.35 18.45C4.04 18.21 3.81 17.81 3.34 17C2.87 16.19 2.64 15.79 2.59 15.39C2.52 14.87 2.66 14.34 2.99 13.92C3.13 13.72 3.34 13.56 3.66 13.36C4.13 13.06 4.44 12.56 4.44 12C4.44 11.44 4.13 10.94 3.66 10.64C3.34 10.44 3.13 10.28 2.99 10.08C2.66 9.66 2.52 9.13 2.59 8.6C2.64 8.21 2.87 7.81 3.34 7C3.81 6.19 4.04 5.79 4.35 5.55C4.78 5.22 5.31 5.08 5.83 5.15C6.07 5.18 6.32 5.28 6.65 5.46C7.15 5.72 7.74 5.73 8.22 5.45C8.7 5.17 8.99 4.66 9.01 4.1C9.02 3.72 9.06 3.46 9.15 3.23C9.36 2.74 9.75 2.36 10.24 2.15C10.6 2 11.07 2 12 2Z"/></svg></span><strong>Sou administrador</strong>Dinheiro, frota, equipe e ajustes.</a>
+  </div>
+  <p>Dirige caminhão <b>e</b> opera máquina? Leia as duas páginas: <a href="#motorista">Motorista</a> e <a href="#operador">Operador</a>.</p>
+  <div class="aviso nao"><b class="t">Antes de tudo</b>Algumas coisas, se você esquecer, fazem a empresa perder dinheiro ou atrasam o seu pagamento. <a href="#naoesqueca">Veja a lista do que não pode esquecer.</a></div>
+  <h2>Como ver as animações</h2>
+  <ul>
+    <li>O dedo 👆 e o quadro verde mostram <b>onde tocar</b>.</li>
+    <li><b>▶ Tocar</b> passa os passos sozinho. <b>◀ Voltar</b> e <b>Avançar ▶</b> passam um de cada vez.</li>
+    <li><b>🔊 Ouvir</b> lê o passo em voz alta.</li>
+  </ul>
+  <p>Este material segue a versão do aplicativo que estava no ar em <b>02/01/2027</b>, já com forma de pagamento, nota fiscal, alerta do que pagar e multas. O aplicativo se atualiza sozinho: se um botão estiver um pouco diferente, procure o nome parecido.</p>
+  <p>As fotos são do aplicativo no modo de demonstração: nomes, placas e valores são <b>inventados</b>.</p>
+</div>
+
+<!-- ================= TODOS ================= -->
+<div class="pagina" id="todos">
+  <h1>Para todo mundo</h1>
+  <section class="bloco" id="entrar">
+    <div class="duo"><div>
+      <h2>Entrar no aplicativo</h2>
+      <p>Endereço do aplicativo: <a href="https://frota.grupoeletrofer.com/">frota.grupoeletrofer.com</a></p>
+      <p>Primeiro o escritório precisa cadastrar o seu e-mail. Depois você escolhe <b>um</b> jeito:</p>
+      <h3>Jeito 1: com o Google</h3>
+      <ol class="passos"><li>Toque em <b class="k">Entrar com Google</b>.</li><li>Escolha o seu e-mail.</li></ol>
+      <h3>Jeito 2: com um código</h3>
+      <ol class="passos"><li>Toque em <b class="k">Entrar com e-mail</b>.</li><li>Escreva o seu e-mail e toque em <b class="k">Receber código</b>.</li><li>Abra a caixa do seu e-mail e ache a mensagem com 6 números.</li><li>Escreva os 6 números no aplicativo. Ele entra sozinho.</li></ol>
+      <details><summary>Apareceu "Este e-mail ainda não foi liberado"</summary><div>Seu e-mail não está cadastrado, ou você usou outro. Toque em <b class="k">Entrar com outro e-mail</b> ou peça ao administrador para cadastrar o seu.</div></details>
+      <details><summary>O código não chegou</summary><div>Espere um pouco, olhe a caixa de <b>spam</b> (lixo eletrônico) e confira se escreveu o e-mail certo. Dá para pedir outro em <b class="k">Enviar outro</b> ou mudar o e-mail em <b class="k">Trocar e-mail</b>.</div></details>
+      <details><summary>Preciso de internet para entrar?</summary><div>Sim. Entre pela primeira vez onde há sinal.</div></details>
+    </div><div data-cena="entrar" data-titulo="Entrar com e-mail"></div></div>
+  </section>
+  <section class="bloco" id="instalar">
+    <h2>Colocar o aplicativo na tela do celular</h2>
+    <h3>Celular Android</h3>
+    <ol class="passos"><li>Abra o endereço no Chrome.</li><li>Se aparecer "Instale o app no celular", toque em <b class="k">Instalar</b>. Se não aparecer, toque nos três pontinhos ⋮ e em <b class="k">Instalar app</b> ou <b class="k">Adicionar à tela inicial</b>.</li></ol>
+    <h3>iPhone</h3>
+    <ol class="passos"><li>Abra o endereço no Safari.</li><li>Toque no botão de compartilhar (quadrado com seta para cima).</li><li>Toque em <b class="k">Adicionar à Tela de Início</b>.</li></ol>
+    <div class="aviso info">Abriu o endereço por dentro do WhatsApp ou do Instagram? Abra no Chrome ou no Safari antes de instalar.</div>
+  </section>
+  <section class="bloco" id="alto">
+    <div class="duo"><div>
+      <h2>O alto da tela: sino e menu</h2>
+      <p>Na primeira vez aparece um guia rápido. Toque em <b class="k">Continuar</b> até o fim, ou em <b class="k">Pular</b>.</p>
+      <table><tr><th>O que é</th><th>Para que serve</th></tr>
+      <tr><td><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4"/></svg>Sino</td><td>Seus recados. O número mostra quantos você não leu. Toque em <b class="k">Ligar</b> para o aparelho avisar mesmo com o aplicativo fechado.</td></tr>
+      <tr><td>Suas letras ou foto</td><td>Abre o menu: <b class="k">Como usar o app</b>, <b class="k">Modo de demonstração</b>, <b class="k">Sair</b> e, conforme o seu perfil, <b class="k">Ícones</b> ou <b class="k">Ajustes</b>.</td></tr>
+      <tr><td>Bolinha com "i"</td><td>Toque para ler a explicação daquela palavra.</td></tr></table>
+      <p>Dentro do sino, <b class="k">Para resolver</b> mostra só o que pede uma ação sua. Em "O que toca o celular" você escolhe quais assuntos fazem o aparelho tocar.</p>
+      <div class="aviso espera"><b class="t">Faixa "Modo de demonstração"</b>Com ela ligada, tudo na tela é de mentira e <b>nada do que você registrar vale</b>. Toque em <b class="k">Desligar</b> antes de trabalhar.</div>
+    </div><div data-cena="sino" data-titulo="Sino e menu"></div></div>
+  </section>
+  <section class="bloco" id="avisos-tela">
+    <div class="duo"><div>
+      <h2>Os avisos do aplicativo</h2>
+      <p>Depois de salvar, aparece um recado na parte de baixo da tela:</p>
+      <table><tr><th>Cor</th><th>Quer dizer</th></tr>
+      <tr><td><span class="bola v"></span> Verde</td><td>Deu certo.</td></tr>
+      <tr><td><span class="bola a"></span> Amarelo</td><td>Falta alguma coisa, ou está esperando sinal.</td></tr>
+      <tr><td><span class="bola r"></span> Vermelho</td><td>Não deu certo. Leia e tente de novo.</td></tr></table>
+      <h3>"Confira antes de salvar"</h3>
+      <p>Se um número parece estranho (valor muito alto, km muito diferente, mais de 14 horas no dia), o aplicativo pergunta antes. <b>Leia.</b> Se errou, corrija. Se está certo, toque em <b class="k">Está certo, salvar</b>.</p>
+      <p>Números impossíveis (como mais de 24 horas num dia) ele <b>não aceita</b>. Se faltar mais de um campo, todos ficam marcados: preencha os marcados. Os campos com <b>*</b> precisam estar preenchidos para salvar.</p>
+      <h3>"Descartar o que você preencheu?"</h3>
+      <p>Aparece quando você tenta fechar uma janela já preenchida. <b class="k">Continuar</b> volta para o preenchimento. <b class="k">Descartar</b> <b>apaga</b> o que você escreveu.</p>
+    </div><div data-cena="estranho" data-titulo="Número estranho"></div></div>
+  </section>
+  <section class="bloco" id="semsinal">
+    <h2>Sem sinal de internet</h2>
+    <p>Pode registrar assim mesmo: iniciar e concluir viagem, começar e encerrar o dia, gastos, abastecimento no depósito e assinatura do cliente. O celular <b>guarda</b> e <b>envia depois</b>.</p>
+    <div class="raias" data-quem="Você,Aplicativo">
+      <p data-c="0">Registra o gasto na estrada, sem sinal.</p>
+      <p data-c="1" class="w">Guarda no celular e mostra <b>Aguardando sinal</b>.</p>
+      <p data-c="0">Quando o sinal voltar, <b>abre o aplicativo</b> e deixa aberto um pouco.</p>
+      <p data-c="1">Envia o que estava guardado.</p>
+      <p data-c="0" class="f">Confere se o "Aguardando sinal" sumiu.</p>
+    </div>
+    <h3>Se o servidor não aceitar</h3>
+    <p>Aparece no alto da tela o quadro <b>"Não enviados"</b>. <b>Nada foi apagado.</b></p>
+    <ol class="passos"><li>Leia o motivo que aparece em cada registro.</li><li>Toque em <b class="k">Tentar de novo</b>. Se forem vários, <b class="k">Tentar todos de novo, na ordem</b>.</li><li>Continua sem aceitar? <b>Ligue para o escritório</b> antes de descartar.</li></ol>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.200v.300"/></svg>Cuidado com "Descartar"</b><b class="k">Descartar</b> e depois <b class="k">Apagar de vez</b> <b>joga fora</b> o registro. Não tem como recuperar.</div>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.200v.300"/></svg>Cuidado com "Sair"</b>Não toque em <b class="k">Sair</b> com registro esperando para enviar. O aplicativo avisa e pede para confirmar: volte e envie primeiro.</div>
+    <p>A assinatura do cliente não mostra "Aguardando sinal": depois, confira em <b>Registros</b> se o dia aparece como assinado.</p>
+    <p><b>Precisam de internet:</b> entrar, confirmar o acerto, informar o diesel, escolher a rota e corrigir um gasto já enviado.</p>
+  </section>
+</div>
+
+<!-- ================= MOTORISTA ================= -->
+<div class="pagina" id="motorista">
+  <h1><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M11 17h4M13.5 7h.943c1.31 0 1.97 0 2.52.315c.556.31.926.89 1.67 2.06c.52.81 1.06 1.41 1.83 1.93c.772.53 1.14.79 1.34 1.2c.195.4.195.87.195 1.81c0 1.24 0 1.86-.349 2.26l-.46.05c-.367.38-.946.38-2.1.375H19m13 7l.994 2.49c.487 1.22.73 1.83 1.24 2.17c.508.34 1.16.344 2.48.344H21M4.87 17c-1.35 0-2.03 0-2.45-.44C2 16.12 2 15.41 2 14V7c0-1.41 0-2.12.42-2.56S3.52 4 4.87 4h5.26c1.35 0 2.03 0 2.45.44C13 4.88 13 5.58 13 7v10H8.7"/></svg>Motorista</h1>
+  <p class="lead">Você faz três coisas: <b>iniciar</b> a viagem, <b>lançar</b> os gastos e <b>concluir</b> quando voltar.</p>
+  <p>Embaixo da tela há as abas <b class="k">Viagem</b>, <b class="k">Rota</b> e <b class="k">Gastos</b>. Se você também opera máquina, aparece <b class="k">Obra</b>. Nas abas Viagem e Gastos há sempre o botão grande <b class="k">Lançar gasto</b>.</p>
+  <p>Quem <b>cria</b> a viagem é o escritório. Você recebe o aviso e ela aparece em <b>Próximas viagens</b>.</p>
+  <section class="bloco" id="m-iniciar">
+    <div class="duo"><div>
+      <h2>1. Iniciar a viagem</h2>
+      <p>Faça <b>na hora de sair</b>.</p>
+      <ol class="passos"><li>Na aba <b class="k">Viagem</b>, no cartão da próxima viagem, toque em <b class="k">Iniciar viagem</b>.</li><li>Olhe o painel do caminhão e escreva o <b>km</b>. Se for igual ao que o aplicativo já conhece, toque em "É este mesmo".</li><li>Toque em <b class="k">Iniciar viagem</b>.</li></ol>
+      <details><summary>Não aparece o botão Iniciar</summary><div>Você já tem uma viagem aberta. Conclua ela primeiro.</div></details>
+      <details><summary>Não aparece nenhuma viagem</summary><div>O escritório ainda não criou. Ligue para eles.</div></details>
+    </div><div data-cena="iniciar" data-titulo="Iniciar a viagem"></div></div>
+  </section>
+  <section class="bloco" id="m-abastecer">
+    <div class="duo"><div>
+      <h2>2. Lançar um abastecimento no posto</h2>
+      <p>Lance <b>no posto</b>, com a nota na mão.</p>
+      <ol class="passos"><li>Toque em <b class="k">Lançar gasto</b>.</li><li>Toque em <b class="k">Abastecer em posto</b> (se a empresa não tem depósito, o botão se chama <b class="k">Abastecimento</b>).</li><li>Escreva o valor pago, os litros e o km do painel.</li><li>Encheu o tanque? Deixe ligado <b class="k">Completei o tanque</b>. Se não encheu, desligue.</li><li>Escolha o posto.</li><li>Em "Quem pagou", escolha <b class="k">Eu paguei</b> ou <b class="k">A empresa</b>.</li><li>Em "Forma de pagamento", diga como foi pago.</li><li>Fotografe o comprovante.</li><li>Toque em <b class="k">Lançar gasto</b>.</li></ol>
+      <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.200v.300"/></svg>Quem pagou?</b><b>Eu paguei</b> = seu dinheiro ou o adiantamento que você recebeu. <b>A empresa</b> = cartão, conta ou boleto da empresa. Se marcar errado, o seu acerto sai errado.</div>
+      <div class="aviso nao"><b class="t">Forma de pagamento é obrigatória</b>Em todo gasto, diga como foi pago: PIX, dinheiro, cartão, boleto, cheque, transferência ou tag de pedágio. Sem isso o aplicativo não salva.</div>
+      <div class="aviso pronto"><b class="t">Não precisa de aprovação</b>Lançou, já está valendo. Não precisa ligar nem esperar.</div>
+    </div><div data-cena="abastecer" data-titulo="Abastecer em posto"></div></div>
+  </section>
+  <section class="bloco" id="m-deposito">
+    <div class="duo"><div>
+      <h2>Abastecer no depósito da empresa</h2>
+      <p>É o tanque da própria empresa. <b>Não tem preço para escrever.</b></p>
+      <ol class="passos"><li>Toque em <b class="k">Lançar gasto</b> (ou <b class="k">Abastecer</b> no cartão da viagem).</li><li>Toque em <b class="k">Abastecer no depósito</b>.</li><li>Escolha em qual depósito você está.</li><li>Abasteça e escreva os litros.</li><li>Leia o <b>número embaixo da bomba</b> depois de abastecer e escreva.</li><li>Escreva o km do painel.</li><li>Toque em <b class="k">Registrar abastecimento</b>.</li></ol>
+      <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.200v.300"/></svg>Leia o número na bomba</b>Não escreva de cabeça nem copie o número anterior. Se os números não baterem, o escritório recebe um alerta de diesel sem registro.</div>
+    </div><div data-cena="deposito" data-titulo="Abastecer no depósito"></div></div>
+  </section>
+  <section class="bloco" id="m-gastos">
+    <div class="duo"><div>
+      <h2>Outros gastos</h2>
+      <p>Toque em <b class="k">Lançar gasto</b> e escolha o tipo:</p>
+      <table><tr><th>Botão</th><th>Use para</th></tr>
+      <tr><td><b class="k">Pedágio</b></td><td>Praças de pedágio que você pagou.</td></tr>
+      <tr><td><b class="k">Mecânica</b></td><td>Conserto. Diga o serviço feito e <b>qual mecânico ou oficina</b> (obrigatório).</td></tr>
+      <tr><td><b class="k">Pneus</b></td><td>Pneu, conserto de pneu, borracharia.</td></tr>
+      <tr><td><b class="k">ARLA 32</b></td><td>O líquido do ARLA.</td></tr>
+      <tr><td><b class="k">Alimentação</b></td><td>Refeição na viagem.</td></tr>
+      <tr><td><b class="k">Estacionamento</b></td><td>Pátio e estacionamento.</td></tr>
+      <tr><td><b class="k">Descarga</b></td><td>Pagamento para descarregar.</td></tr>
+      <tr><td><b class="k">Triagem</b></td><td>Taxa de triagem.</td></tr>
+      <tr><td><b class="k">Limpeza</b></td><td>Lavagem e limpeza.</td></tr>
+      <tr><td><b class="k">Outro gasto</b></td><td>O que não está acima. Escreva o que foi.</td></tr></table>
+      <div class="aviso espera"><b class="t">"De qual viagem é este gasto?"</b>Aparece quando você está sem viagem iniciada ou o dia não é da viagem atual. Escolha a viagem certa. Com "Nenhuma viagem", o gasto <b>não entra em nenhum acerto</b>: para receber de volta, avise o escritório.</div>
+      <p>Em todos, escolha também a <b>forma de pagamento</b>.</p>
+      <p>Foi troca de óleo? Marque <b>qual óleo</b> foi trocado.</p>
+      <p>Pegou nota fiscal? Entregue ou mande ao escritório: é o administrador que anexa a nota no gasto.</p>
+    </div><div data-cena="mecanica" data-titulo="Lançar conserto"></div></div>
+  </section>
+  <section class="bloco" id="m-mecanico">
+    <div class="duo"><div>
+      <h2>Antes de consertar: comparar mecânicos</h2>
+      <ol class="passos"><li>Toque em <b class="k">Lançar gasto</b>.</li><li>No fim da lista, toque em <b class="k">Vai consertar? Compare mecânicos</b>.</li><li>Toque no serviço que o caminhão precisa.</li><li>Veja quem já fez esse serviço e se o problema voltou.</li></ol>
+      <p>Isto só mostra a comparação. O gasto do conserto é lançado depois, em <b>Mecânica</b>.</p>
+    </div><div data-cena="mecanicos" data-titulo="Comparar mecânicos"></div></div>
+  </section>
+  <section class="bloco" id="m-diesel">
+    <div class="duo"><div>
+      <h2>Diesel e onde abastecer</h2>
+      <p>O cartão "Abasteça no..." (abaixo da viagem e na aba Rota) sugere um posto do caminho. Para acertar a conta, diga quanto há no tanque: <b class="k">Informar o diesel</b> ou <b class="k">Corrigir o diesel</b>. Precisa de internet.</p>
+      <p>Se ainda não há rota, toque em <b class="k">Escolher a rota</b>. A sugestão é uma estimativa: <b>o marcador do painel vale mais</b>.</p>
+    </div><div data-cena="diesel" data-titulo="Informar o diesel"></div></div>
+  </section>
+  <section class="bloco" id="m-rota">
+    <div class="duo"><div>
+      <h2>Aba Rota e mapa</h2>
+      <p>A aba <b class="k">Rota</b> mostra o caminho da sua viagem e onde abastecer.</p>
+      <ol class="passos"><li>Para ver outro caminho, toque em <b class="k">Comparar outro caminho</b>.</li><li>Escolha a cidade de saída e a de destino.</li><li>Toque em <b class="k">Comparar rotas</b>.</li><li>Para usar na viagem, toque em <b class="k">Usar nesta viagem</b>.</li></ol>
+      <p>No mapa, <b class="k">Mostrar onde estou</b> acompanha o caminhão. Há botões para abrir no Waze ou no Google Maps.</p>
+      <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.200v.300"/></svg>Siga as placas</b>Waze e Google Maps <b>não sabem</b> a altura nem o peso do caminhão. Não mexa no celular dirigindo.</div>
+    </div><div data-cena="rota" data-titulo="Aba Rota"></div></div>
+  </section>
+  <section class="bloco" id="m-concluir">
+    <div class="duo"><div>
+      <h2>3. Concluir a viagem</h2>
+      <p>Faça <b>quando chegar de volta na base</b>, não na cidade de entrega.</p>
+      <ol class="passos"><li>Confira se lançou todos os gastos.</li><li>Toque em <b class="k">Concluir viagem</b>.</li><li>Escreva o km do painel.</li><li>Toque em <b class="k">Concluir viagem</b> de novo.</li></ol>
+      <div class="aviso nao"><b class="t">Sem concluir, não tem acerto</b>O escritório só consegue fazer a sua conta depois que a viagem está concluída.</div>
+      <div class="aviso espera"><b class="t">⏳ Depois é só esperar</b>O escritório confere e fecha o acerto. Você recebe o aviso.</div>
+    </div><div data-cena="concluir" data-titulo="Concluir a viagem"></div></div>
+  </section>
+  <section class="bloco" id="m-acerto">
+    <h2>O acerto: o seu dinheiro da viagem</h2>
+    <p>O <b>acerto</b> é a conta: comissão + diárias + gastos que você pagou, menos adiantamentos e menos fretes que você recebeu do cliente. A tela mostra o resultado: <b>Você recebe</b> ou <b>Você devolve</b>.</p>
+    <ol class="passos"><li>Toque em <b class="k">Confira seu acerto</b> (aba Viagem) ou no acerto em <b class="k">Gastos</b>.</li><li>Confira os valores.</li><li>Está certo? Toque em <b class="k">Confirmar</b>.</li><li>Está errado? Toque em <b class="k">Não concordo</b>, escreva o que está errado e toque em <b class="k">Enviar</b>.</li></ol>
+    <table><tr><th>Se aparece</th><th>Quer dizer</th><th>O que você faz</th></tr>
+      <tr><td><b>Falta confirmar</b></td><td>Espera por você.</td><td>Confira e responda.</td></tr>
+      <tr><td><b>Confirmado</b></td><td>Você concordou.</td><td>Se você recebe: só esperar o pagamento. Se você devolve: entregar o dinheiro ao escritório.</td></tr>
+      <tr><td><b>Não concordou</b></td><td>O escritório vai olhar.</td><td>Só esperar. Se demorar, ligue.</td></tr>
+      <tr><td><b>Pago</b> ou <b>Quitado</b></td><td>Terminou.</td><td>Nada. Pode baixar o <b class="k">Recibo PDF</b>.</td></tr></table>
+    <p><a href="#j-viagem">▶ Veja a viagem inteira, com quem faz cada parte.</a></p>
+  </section>
+  <section class="bloco" id="m-discordo">
+    <div class="duo"><div>
+      <h2>Não concordo com o acerto</h2>
+<ol class="passos"><li>Abra o acerto e toque em <b class="k">Não concordo</b>.</li><li>Escreva, com as suas palavras, o que está errado. Exemplo: "Faltou um pedágio de R$ 80".</li><li>Toque em <b class="k">Enviar</b>.</li></ol><div class="aviso espera"><b class="t">⏳ Depois é só esperar</b>O administrador lê, corrige e fecha de novo. Você confere outra vez.</div>
+    </div><div data-cena="discordo" data-titulo="Não concordo"></div></div>
+  </section>
+  <section class="bloco" id="m-corrigir">
+    <div class="duo"><div>
+      <h2>Errei um gasto. E agora?</h2>
+      <ol class="passos"><li>Abra a aba <b class="k">Gastos</b>.</li><li>Toque no gasto em "Lançamentos".</li><li>Corrija e toque em <b class="k">Salvar correção</b>. Ou toque em <b class="k">Apagar este gasto</b> e confirme.</li></ol>
+      <div class="aviso espera"><b class="t">Só nas primeiras 24 horas</b>E antes de o acerto ser fechado. Depois disso, <b>só o administrador</b> corrige: ligue para o escritório.</div>
+    </div><div data-cena="gastos" data-titulo="Corrigir um gasto"></div></div>
+  </section>
+</div>
+
+<!-- ================= OPERADOR ================= -->
+<div class="pagina" id="operador">
+  <h1><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16.500h9a2.250 2.250 0 0 1 0 4.500H5a2.250 2.250 0 0 1 0-4.500zM4.500 16.500V12h4V7.500h4.500l1.500 5v4M13.600 10L17.500 4l3.500 6.500M21 10.500l-3.500 1.200a2.600 2.600 0 0 0 4 2.300z"/></svg>Operador de máquina</h1>
+  <p class="lead">Todo dia: <b>começar o dia</b>, trabalhar, <b>encerrar o dia</b> e pegar a <b>assinatura e a selfie do cliente</b>.</p>
+  <p>Embaixo da tela há <b class="k">Obra</b> (o trabalho de hoje) e <b class="k">Registros</b> (o que já foi feito). Quem coloca você na obra é o escritório. Se aparecer "Você ainda não está em nenhuma obra", ligue para eles.</p>
+  <p><b>Horímetro</b> é o relógio da máquina que conta as horas de trabalho.</p>
+  <section class="bloco" id="o-comecar">
+    <div class="duo"><div>
+      <h2>1. Começar o dia</h2>
+      <p>Faça <b>antes de começar a trabalhar</b>.</p>
+      <ol class="passos"><li>Na aba <b class="k">Obra</b>, toque em <b class="k">Começar o dia</b>.</li><li>Escreva o número do horímetro.</li><li>Se puder, fotografe o horímetro.</li><li>Toque em <b class="k">Começar o dia</b>.</li></ol>
+      <details><summary>O aplicativo não aceita o número</summary><div>Ele não pode ser menor que a última leitura. Olhe de novo o horímetro. Se o último registro estiver errado, ligue para o escritório.</div></details>
+      <details><summary>Ficou um dia anterior aberto</summary><div>O aplicativo avisa. Encerre o dia que ficou aberto antes de começar outro. Se não souber o número certo, ligue para o escritório.</div></details>
+    </div><div data-cena="comecar" data-titulo="Começar o dia"></div></div>
+  </section>
+  <section class="bloco" id="o-nova">
+    <div class="duo"><div>
+      <h2>Começar em uma obra nova</h2>
+<ol class="passos"><li>Na aba <b class="k">Obra</b>, desça até "Próximas obras".</li><li>Toque em <b class="k">Começar</b>.</li><li>Escreva o horímetro da máquina.</li><li>Toque em <b class="k">Começar o dia</b>.</li></ol>
+    </div><div data-cena="nova_obra_op" data-titulo="Obra nova"></div></div>
+  </section>
+  <section class="bloco" id="o-encerrar">
+    <div class="duo"><div>
+      <h2>2. Encerrar o dia, com assinatura e selfie</h2>
+      <div class="aviso nao"><b class="t">O MAIS IMPORTANTE DE TUDO</b>Faça isto <b>antes de o cliente ir embora</b>. Sem assinatura <b>e</b> selfie, a obra não pode ser concluída.</div>
+      <h3>Você faz</h3>
+      <ol class="passos"><li>Toque em <b class="k">Encerrar o dia</b>.</li><li>Escreva o horímetro.</li><li>Se a máquina ficou parada, escreva as horas paradas. Aí aparece "Por que parou?": escolha o motivo.</li><li>Toque em <b class="k">Encerrar o dia</b>.</li></ol>
+      <h3>Abre sozinha a tela "Assinatura do cliente"</h3>
+      <p><b>Não feche.</b> Entregue o celular ao cliente.</p>
+      <ol class="passos"><li>O cliente confere as horas. A tela mostra <b>todos os dias sem assinatura</b> daquela obra.</li><li>Toca em <b class="k">Toque para assinar</b>, assina com o dedo e toca em <b class="k">Confirmar</b>. (Errou? <b class="k">Refazer</b>.)</li><li>Toque em <b class="k">Tirar selfie de quem assinou</b>. A foto é da <b>pessoa que assinou</b>, não sua.</li><li>Toque em <b class="k">Confirmar assinatura</b>.</li></ol>
+      <details><summary>Fechei a tela sem querer</summary><div>Vá em <b class="k">Registros</b> e toque em <b class="k">Colher assinatura</b>.</div></details>
+      <details><summary>O cliente não está no local</summary><div>Encerre o dia assim mesmo e avise o escritório. Quando encontrar o cliente, vá em <b class="k">Registros</b> → <b class="k">Colher assinatura</b>. Uma assinatura vale para todos os seus dias sem assinatura naquela obra.</div></details>
+      <details><summary>"Essa foto é antiga"</summary><div>A selfie precisa ser tirada na hora, pela câmera. Foto guardada na galeria não serve.</div></details>
+      <details><summary>"Falta a assinatura" ou "Falta a selfie"</summary><div>Faça o que está faltando e toque em <b class="k">Confirmar assinatura</b> de novo.</div></details>
+      <details><summary>"Esta obra está sem cliente"</summary><div>Ligue para o escritório para colocarem o cliente na obra.</div></details>
+      <details><summary>Não tem internet na obra</summary><div>Pode assinar e tirar a selfie assim mesmo. Depois, com sinal, abra o aplicativo e confira em <b class="k">Registros</b> se o dia aparece como assinado.</div></details>
+    </div><div data-cena="encerrar" data-titulo="Encerrar, assinar e tirar a selfie"></div></div>
+  </section>
+  <section class="bloco" id="o-colher">
+    <div class="duo"><div>
+      <h2>Assinatura que ficou para trás</h2>
+      <p>Em <b class="k">Registros</b>, o dia sem assinatura mostra "Sem assinatura do cliente" e o botão <b class="k">Colher assinatura</b>.</p>
+      <div class="aviso espera"><b class="t">"As horas mudaram depois. Colha de novo."</b>O escritório corrigiu as horas. A assinatura antiga não vale: peça ao cliente para assinar e tirar a selfie outra vez.</div>
+    </div><div data-cena="colher" data-titulo="Colher assinatura depois"></div></div>
+  </section>
+  <section class="bloco" id="o-gastos">
+    <div class="duo"><div>
+      <h2>Gastos da obra</h2>
+      <p>Na aba <b class="k">Obra</b>, em "Lançar gasto": <b class="k">Diesel na obra</b> (ou <b class="k">Diesel</b>), <b class="k">Abastecer no depósito</b>, <b class="k">Mecânica</b>, <b class="k">Pneus e esteira</b>, <b class="k">Alimentação</b>, <b class="k">Limpeza</b>, <b class="k">ARLA 32</b>, <b class="k">Estacionamento</b>, <b class="k">Descarga</b>, <b class="k">Triagem</b> e <b class="k">Outro gasto</b>.</p>
+      <h3>Diesel de posto, de comboio ou do cliente</h3>
+      <ol class="passos"><li>Toque em <b class="k">Diesel na obra</b>.</li><li>Escreva os litros (obrigatório).</li><li>Se o diesel é <b>do cliente</b>, deixe o valor <b>vazio</b>.</li><li>Confira "Quem pagou". No diesel já vem <b>A empresa</b>; se foi você, mude para <b class="k">Eu paguei</b>.</li><li>Escreveu o valor? Diga a <b>forma de pagamento</b>. Sem valor, ela não aparece.</li><li>Toque em <b class="k">Lançar gasto</b>.</li></ol>
+      <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.200v.300"/></svg>Diesel do tanque da empresa é outro botão</b>Use <b class="k">Abastecer no depósito</b>, nunca "Diesel na obra". Assim a conta da bomba fecha.</div>
+      <p>Nos outros gastos, a <b>forma de pagamento</b> é obrigatória.</p>
+      <p>Errou? Na aba <b class="k">Registros</b>, toque no gasto. Dá para apagar em até 24 horas. Depois, fale com o escritório.</p>
+    </div><div data-cena="gasto_obra" data-titulo="Diesel na obra"></div></div>
+  </section>
+  <section class="bloco" id="o-deposito">
+    <div class="duo"><div>
+      <h2>Abastecer a máquina no depósito</h2>
+      <ol class="passos"><li>Toque em <b class="k">Abastecer no depósito</b>.</li><li>Escolha em qual depósito você está.</li><li>Escreva os litros.</li><li>Leia e escreva o <b>número embaixo da bomba</b>.</li><li>Toque em <b class="k">Registrar abastecimento</b>.</li></ol>
+      <p>Não tem valor para escrever: o diesel é da empresa.</p>
+    </div><div data-cena="deposito_obra" data-titulo="Máquina no depósito"></div></div>
+  </section>
+  <section class="bloco" id="o-oleo">
+    <div class="duo"><div>
+      <h2>Troca de óleo e conserto</h2>
+      <ol class="passos"><li>Toque em <b class="k">Mecânica</b>.</li><li>Se foi troca de óleo, ligue <b class="k">Foi troca de óleo</b>.</li><li>Marque qual óleo: motor, caixa ou diferencial.</li><li>Escreva o valor, a <b>forma de pagamento</b> e o <b>horímetro</b> (obrigatório na troca de óleo).</li><li>Toque em <b class="k">Lançar gasto</b>.</li></ol>
+      <p>Assim o escritório sabe quando vence a próxima troca.</p>
+    </div><div data-cena="oleo_obra" data-titulo="Troca de óleo"></div></div>
+  </section>
+  <section class="bloco" id="o-registros">
+    <div class="duo"><div>
+      <h2>Aba Registros</h2>
+      <p>Mostra cada dia trabalhado, as horas, se está assinado e o botão <b class="k">PDF</b> (a ficha do dia).</p>
+      <div class="aviso info">Algum número de horas está errado? Você <b>não</b> consegue mudar. Avise o escritório.</div>
+      <p><a href="#j-obra">▶ Veja o caminho da obra, do começo ao pagamento.</a></p>
+    </div><div data-cena="registros" data-titulo="Registros"></div></div>
+  </section>
+</div>
+
+<!-- ================= JUNTOS ================= -->
+<div class="pagina" id="juntos">
+  <h1><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13.5a.75.75 0 0 1 .75.75v16.500a.75.75 0 0 1-.75.75H6a.75.75 0 0 1-.75-.75V3.750A.75.75 0 0 1 6 3zM3 6.750h2.250M3 12h2.250M3 17.250h2.250M9.750 10.500a3 3 0 1 0 6 0a3 3 0 1 0-6 0M8.250 15.750a5.630 5.630 0 0 1 9 0"/></svg>Quem faz o quê</h1>
+  <p class="lead">O trabalho passa de mão em mão. Quando a sua parte acaba, muitas vezes é <b>só esperar</b>. Os quadros <b>amarelos</b> são de espera.</p>
+  <section class="bloco" id="j-viagem">
+    <h2>Uma viagem, do começo ao pagamento</h2>
+    <div class="raias" data-quem="Escritório,Motorista">
+      <p data-c="0">Cria a viagem.</p>
+      <p data-c="1">Recebe o aviso. Na saída, <b>inicia</b> com o km.</p>
+      <p data-c="1">Lança os gastos. <b>Não precisa de aprovação.</b></p>
+      <p data-c="1">De volta à base, <b>conclui</b> com o km.</p>
+      <p data-c="1" class="w">⏳ <b>Só esperar.</b></p>
+      <p data-c="0">O administrador confere, toca em <b>Fechar acerto</b> e em <b>Fechar e enviar ao motorista</b>.</p>
+      <p data-c="1">Confere e toca em <b>Confirmar</b>.</p>
+      <p data-c="1" class="w">⏳ Se recebe, <b>só esperar</b>. Se devolve, entrega o dinheiro.</p>
+      <p data-c="0">O administrador paga e toca em <b>Marcar pago</b>. Se o motorista é que deve, toca em <b>Ele devolveu</b>.</p>
+      <p data-c="1" class="f">✅ Aparece <b>Pago</b> ou <b>Quitado</b>.</p>
+    </div>
+    <h3>Nas telas</h3>
+    <div data-cena="fluxo_viagem" data-titulo="A viagem nas telas"></div>
+  </section>
+  <section class="bloco" id="j-discordo">
+    <h2>O motorista não concordou com o acerto</h2>
+    <div class="raias" data-quem="Escritório,Motorista">
+      <p data-c="1">Toca em <b>Não concordo</b>, escreve o motivo e envia.</p>
+      <p data-c="1" class="w">⏳ <b>Só esperar.</b></p>
+      <p data-c="0">O administrador lê o motivo. Toca em <b>Reabrir</b>, corrige e fecha de novo.</p>
+      <p data-c="1">Confere outra vez e responde.</p>
+    </div>
+  </section>
+  <section class="bloco" id="j-obra">
+    <h2>Uma obra, do começo ao recebimento</h2>
+    <div class="raias" data-quem="Escritório,Operador,Cliente">
+      <p data-c="0">Cria a obra, com o cliente (CPF ou CNPJ), a máquina e o operador.</p>
+      <p data-c="1"><b>Começa o dia</b> com o horímetro.</p>
+      <p data-c="1"><b>Encerra o dia</b> com o horímetro.</p>
+      <p data-c="2">Confere as horas, <b>assina</b> e aparece na <b>selfie</b>.</p>
+      <p data-c="1" class="w">✅ Sua parte do dia acabou. ⏳ <b>Só esperar</b>: a cobrança é com o escritório.</p>
+      <p data-c="0">O administrador faz a <b>medição</b> (a conta das horas) e manda ao cliente.</p>
+      <p data-c="2">Paga.</p>
+      <p data-c="0" class="f">✅ Registra o recebimento. Com todos os dias assinados, pode concluir a obra.</p>
+    </div>
+    <h3>No celular do administrador</h3>
+    <div data-cena="fluxo_obra" data-titulo="Fazer a medição"></div>
+  </section>
+  <section class="bloco" id="j-erro">
+    <h2>Horas erradas: a assinatura tem de ser feita de novo</h2>
+    <div class="raias" data-quem="Escritório,Operador">
+      <p data-c="1">Vê um número errado e <b>avisa o escritório</b>.</p>
+      <p data-c="0">O escritório corrige o dia.</p>
+      <p data-c="1" class="w">Aparece "As horas mudaram depois. Colha de novo."</p>
+      <p data-c="1">Pega <b>assinatura e selfie</b> outra vez.</p>
+    </div>
+  </section>
+  <section class="bloco" id="j-bomba">
+    <h2>Depósito: quando a bomba não confere</h2>
+    <div class="raias" data-quem="Escritório,Motorista ou operador">
+      <p data-c="1">Abastece no depósito e anota os litros e o <b>número da bomba</b>.</p>
+      <p data-c="1" class="f">Pronto. <b>Não precisa de aprovação.</b></p>
+      <p data-c="0" class="w">Se a bomba andou mais do que o anotado, o administrador recebe um alerta.</p>
+      <p data-c="0">O administrador abre o depósito, olha a foto e corrige o número, ou descobre quem abasteceu sem lançar.</p>
+    </div>
+  </section>
+  <section class="bloco" id="j-gasto">
+    <h2>Um gasto, do lançamento ao pagamento</h2>
+    <div class="raias" data-quem="Escritório,Motorista ou operador">
+      <p data-c="1">Lança o gasto na hora, com o valor, quem pagou e a <b>forma de pagamento</b>.</p>
+      <p data-c="1" class="f">Pronto. Se pegou nota fiscal, manda ao escritório.</p>
+      <p data-c="0">O administrador <b>anexa a nota fiscal</b> no gasto: foto, PDF ou XML.</p>
+      <p data-c="0" class="w">⏳ Se ficou para pagar depois, a conta espera em <b>A pagar</b>.</p>
+      <p data-c="0">No dia, o aplicativo avisa às <b>7h30</b> tudo o que é para pagar.</p>
+      <p data-c="0" class="f">✅ O administrador paga e toca em <b>Marcar como paga</b>.</p>
+    </div>
+  </section>
+  <section class="bloco" id="j-proposta">
+    <h2>Da proposta à viagem</h2>
+    <div class="raias" data-quem="Atendimento,Cliente,Motorista">
+      <p data-c="0">Cota o frete e toca em <b>Montar proposta</b> (vai por WhatsApp).</p>
+      <p data-c="1">Recebe e responde.</p>
+      <p data-c="0" class="w">Enquanto espera, ela fica em <b>Propostas em aberto</b>.</p>
+      <p data-c="0">Cliente fechou: toca em <b>Virar viagem</b> e em <b>Criar viagem</b>.</p>
+      <p data-c="2" class="f">Recebe o aviso da viagem nova.</p>
+    </div>
+  </section>
+  <section class="bloco" id="j-quem">
+    <h2>Preciso de alguém?</h2>
+    <table><tr><th>Quero…</th><th>Quem faz</th></tr>
+      <tr><td>Lançar um gasto</td><td>Você. Sem aprovação.</td></tr>
+      <tr><td>Corrigir um gasto com menos de 24 horas (viagem: antes do acerto)</td><td>Você.</td></tr>
+      <tr><td>Corrigir um gasto antigo ou um abastecimento do depósito</td><td>Administrador.</td></tr>
+      <tr><td>Registrar multa, anexar nota fiscal, lançar seguro, IPVA ou conta a pagar</td><td>Só o administrador.</td></tr>
+      <tr><td>Corrigir horas de máquina</td><td>Administrador ou atendimento.</td></tr>
+      <tr><td>Criar viagem ou obra</td><td>Atendimento ou administrador.</td></tr>
+      <tr><td>Trocar ou cancelar viagem que o motorista já começou</td><td>Atendimento ou administrador. Se aparecer "O motorista já iniciou esta viagem", feche, abra a viagem de novo e confira.</td></tr>
+      <tr><td>Cadastrar pessoa e e-mail</td><td>Administrador ou atendimento.</td></tr>
+      <tr><td>Trocar o e-mail de quem já entra no app</td><td>Só o administrador.</td></tr>
+      <tr><td>Fechar, pagar ou reabrir acerto</td><td>Só o administrador.</td></tr>
+      <tr><td>Motorista ver o valor do frete</td><td>Só se o administrador liberar.</td></tr></table>
+  </section>
+</div>
+
+<!-- ================= ATENDIMENTO ================= -->
+<div class="pagina" id="atendimento">
+  <h1><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 100 14 7 7 0 000-14zM12 10a2 2 0 100 4 2 2 0 000-4zM12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Atendimento</h1>
+  <p class="lead">Você <b>busca fretes</b>, cria viagens e obras, acompanha quem está na rua e cuida da frota.</p>
+  <p>No celular há cinco abas: <b class="k">Captar</b>, <b class="k">Acompanhar</b>, <b class="k">Serviços</b>, <b class="k">Clientes</b> e <b class="k">Mais</b>. Você vê o valor do frete. Você <b>não</b> vê custos, lucro, comissão, pagamentos nem acertos.</p>
+  <section class="bloco" id="a-captar">
+    <div class="duo"><div>
+      <h2>Captar: achar carga e cotar</h2>
+      <p>A primeira tela mostra <b>Caminhões sem carga</b>, <b>Clientes para procurar</b> (mais de 30 dias sem frete) e <b>Propostas em aberto</b>.</p>
+      <ol class="passos"><li>Toque em <b class="k">Cotar frete</b>.</li><li>Escolha o cliente e o caminhão.</li><li>Escreva onde carrega e onde entrega; preencha km, pedágio e dias. Toque em <b class="k">Continuar</b>.</li><li>Escreva o valor. O aviso mostra se está abaixo do piso da ANTT (o preço mínimo da lei).</li><li>Toque em <b class="k">Montar proposta</b> para mandar ao cliente, ou em <b class="k">Criar viagem</b>.</li></ol>
+      <div class="aviso info">Em dúvida se o valor compensa? Confirme com o administrador antes de fechar.</div>
+    </div><div data-cena="captar" data-titulo="Cotar um frete"></div></div>
+  </section>
+  <section class="bloco" id="a-proposta">
+    <div class="duo"><div>
+      <h2>O cliente aceitou a proposta</h2>
+      <ol class="passos"><li>Em "Propostas em aberto", toque na proposta.</li><li>Toque em <b class="k">Virar viagem</b>.</li><li>Confira motorista, data e valor. Toque em <b class="k">Criar viagem</b>.</li></ol>
+      <p>Na mesma janela dá para <b class="k">Ver e reenviar</b> ou apagar.</p>
+    </div><div data-cena="proposta" data-titulo="Proposta vira viagem"></div></div>
+  </section>
+  <section class="bloco" id="a-acompanhar">
+    <div class="duo"><div>
+      <h2>Acompanhar</h2>
+      <table><tr><th>Parte</th><th>Mostra</th></tr>
+      <tr><td><b>Na estrada</b></td><td>Viagens em andamento: no prazo ou atrasada. Tem <b class="k">Ligar</b> e <b class="k">WhatsApp</b>.</td></tr>
+      <tr><td><b>Em obra</b></td><td>Máquinas trabalhando ou paradas.</td></tr>
+      <tr><td><b>Para sair</b></td><td>Viagens marcadas.</td></tr>
+      <tr><td><b>Livres</b></td><td>Quem está sem serviço. Toque para criar uma viagem.</td></tr></table>
+    </div><div data-cena="atendimento" data-titulo="Criar um serviço"></div></div>
+  </section>
+  <section class="bloco" id="a-viagem">
+    <h2>Criar um frete (viagem)</h2>
+    <ol class="passos"><li>Toque em <b class="k">Novo</b> e escolha <b>Frete</b>.</li><li><b>Trajeto:</b> caminhão, motorista, cidades, km, dias e data de saída. Se aparecer aviso de conflito, confira. Toque em <b class="k">Continuar</b>.</li><li><b>Carga e valor:</b> cliente, peso, valor, forma de pagamento, vencimento e quem recebe (empresa ou motorista).</li><li>Toque em <b class="k">Criar viagem</b>. O motorista é avisado.</li></ol>
+    <p>Parou no meio? O preenchimento fica guardado em <b>Rascunhos</b>.</p>
+    <div class="aviso espera"><b class="t">O que dá para mudar</b>Depois que o motorista sai, vale a data e o km que <b>ele</b> registrou. Viagem concluída não pode ser cancelada. Com o <b>acerto fechado</b>, ou com pagamento do frete já registrado, só o administrador altera.</div>
+  </section>
+  <section class="bloco" id="a-obra">
+    <h2>Criar uma obra (hora-máquina)</h2>
+    <ol class="passos"><li>Toque em <b class="k">Novo</b> e escolha <b>Hora-máquina</b>.</li><li>Cliente, com <b>CPF ou CNPJ</b> (obrigatório) e telefone.</li><li>Nome da obra, local e data de início.</li><li>Máquina, operador, valor da hora, mínimo de horas e transporte. Marque se o cliente fornece o diesel.</li><li>Toque em <b class="k">Criar obra</b>.</li></ol>
+    <div class="aviso info">Só aparecem máquinas com cadastro completo. A obra passa a "Em obra" sozinha quando o operador começa o primeiro dia. Faltou um dia ou há hora errada? Você também pode usar <b class="k">Incluir dia</b> ou tocar no dia (<a href="#d-dia">veja como</a>).</div>
+  </section>
+  <section class="bloco" id="a-listas">
+    <div class="duo"><div>
+      <h2>Serviços e Clientes</h2>
+      <p>Em <b class="k">Serviços</b>: <b>Fretes</b> (busca e filtros; <b class="k">Repetir viagem</b> copia uma viagem) e <b>Obras</b>.</p>
+      <p>Em <b class="k">Clientes</b>: telefone de cada um, para ligar ou mandar WhatsApp, e o botão <b class="k">Novo</b>.</p>
+    </div><div><div data-cena="atend_servicos" data-titulo="Serviços"></div><br><div data-cena="atend_clientes" data-titulo="Clientes"></div></div></div>
+  </section>
+  <section class="bloco" id="a-mais">
+    <div class="duo"><div>
+      <h2>Mais: frota, depósitos e equipe</h2>
+      <table><tr><th>Item</th><th>Para quê</th></tr>
+      <tr><td>Caminhões e Máquinas</td><td>Cadastro e situação.</td></tr>
+      <tr><td>Depósitos</td><td>Ver o diesel do tanque, <b class="k">Chegou diesel</b> (litros, sem valor) e <b class="k">Abastecer</b>.</td></tr>
+      <tr><td>Troca de óleo</td><td>O que passou do prazo.</td></tr>
+      <tr><td>Oficinas e Postos</td><td>Quem consertou o quê e onde o diesel é mais barato.</td></tr>
+      <tr><td>Equipe</td><td>Cadastrar motoristas e operadores e ligar para eles.</td></tr></table>
+    </div><div data-cena="atend_mais" data-titulo="Aba Mais"></div></div>
+  </section>
+  <section class="bloco" id="a-pc">
+    <h2>No computador</h2>
+    <p>O menu fica do lado esquerdo. Clique numa foto para aumentar.</p>
+    <div class="galeria">
+      <figure><img loading="lazy" src="img/pc-atend-captarfretes.jpg" alt="Tela Captar fretes no computador"><figcaption><b>Captar fretes</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-atend-acompanhar.jpg" alt="Tela Acompanhar no computador"><figcaption><b>Acompanhar</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-atend-fretes.jpg" alt="Tela Fretes no computador"><figcaption><b>Fretes</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-atend-obras.jpg" alt="Tela Obras no computador"><figcaption><b>Obras</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-atend-clientes.jpg" alt="Tela Clientes no computador"><figcaption><b>Clientes</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-atend-depositos.jpg" alt="Tela Depósitos no computador"><figcaption><b>Depósitos</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-atend-equipe.jpg" alt="Tela Equipe no computador"><figcaption><b>Equipe</b></figcaption></figure>
+    </div>
+  </section>
+</div>
+
+<!-- ================= ADMIN ================= -->
+<div class="pagina" id="admin">
+  <h1><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 2C12.93 2 13.4 2 13.77 2.15C14.26 2.36 14.65 2.74 14.85 3.23C14.94 3.46 14.98 3.72 14.99 4.1C15.01 4.66 15.3 5.17 15.78 5.45C16.26 5.73 16.86 5.72 17.35 5.46C17.68 5.28 17.93 5.18 18.17 5.15C18.69 5.08 19.23 5.22 19.65 5.55C19.96 5.79 20.19 6.19 20.66 7C21.13 7.81 21.36 8.21 21.41 8.6C21.48 9.13 21.34 9.66 21.02 10.08C20.87 10.28 20.66 10.44 20.34 10.64C19.87 10.94 19.56 11.44 19.56 12C19.56 12.56 19.87 13.06 20.34 13.36C20.66 13.56 20.87 13.72 21.02 13.92C21.34 14.34 21.48 14.87 21.41 15.39C21.36 15.79 21.13 16.19 20.66 17C20.19 17.81 19.96 18.21 19.65 18.45C19.23 18.78 18.69 18.92 18.17 18.85C17.93 18.82 17.68 18.72 17.35 18.54C16.85 18.28 16.26 18.27 15.78 18.55C15.3 18.83 15.01 19.34 14.99 19.9C14.98 20.28 14.94 20.54 14.85 20.77C14.65 21.26 14.26 21.64 13.77 21.85C13.4 22 12.93 22 12 22C11.07 22 10.6 22 10.24 21.85C9.75 21.64 9.36 21.26 9.15 20.77C9.06 20.54 9.02 20.28 9.01 19.9C8.99 19.34 8.7 18.83 8.22 18.55C7.74 18.27 7.15 18.28 6.65 18.54C6.32 18.72 6.07 18.82 5.83 18.85C5.31 18.92 4.78 18.78 4.35 18.45C4.04 18.21 3.81 17.81 3.34 17C2.87 16.19 2.64 15.79 2.59 15.39C2.52 14.87 2.66 14.34 2.99 13.92C3.13 13.72 3.34 13.56 3.66 13.36C4.13 13.06 4.44 12.56 4.44 12C4.44 11.44 4.13 10.94 3.66 10.64C3.34 10.44 3.13 10.28 2.99 10.08C2.66 9.66 2.52 9.13 2.59 8.6C2.64 8.21 2.87 7.81 3.34 7C3.81 6.19 4.04 5.79 4.35 5.55C4.78 5.22 5.31 5.08 5.83 5.15C6.07 5.18 6.32 5.28 6.65 5.46C7.15 5.72 7.74 5.73 8.22 5.45C8.7 5.17 8.99 4.66 9.01 4.1C9.02 3.72 9.06 3.46 9.15 3.23C9.36 2.74 9.75 2.36 10.24 2.15C10.6 2 11.07 2 12 2Z"/></svg>Administrador</h1>
+  <p class="lead">Você vê tudo, confere o dinheiro e é quem <b>fecha, paga e corrige</b>.</p>
+  <div class="aviso nao"><b class="t">A equipe fica esperando por você</b>Fechar o acerto, marcar como pago, responder quem não concordou, anexar notas fiscais, pagar as contas e corrigir gastos antigos: só o administrador faz.</div>
+  <p>No celular há as abas <b class="k">Painel</b>, <b class="k">Serviços</b>, <b class="k">Dinheiro</b>, <b class="k">Simular</b> e <b class="k">Mais</b>. Em "Mais" ficam a frota, as pessoas, os <b class="k">Ajustes</b> e a <b class="k">Auditoria</b>.</p>
+  <section class="bloco" id="d-pc">
+    <h2>Todas as telas no computador</h2>
+    <p>O menu fica do lado esquerdo. No alto, a busca (teclas <b>Ctrl + K</b>) responde perguntas como "quem está me devendo?". Clique numa foto para aumentar.</p>
+    <div class="galeria">
+      <figure><img loading="lazy" src="img/pc-admin-painel.jpg" alt="Tela Painel no computador"><figcaption><b>Painel</b>: resultado, o que fazer e pontos de atenção.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-simular.jpg" alt="Tela Simular no computador"><figcaption><b>Simular</b>: veja se compensa antes de aceitar.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-fretes.jpg" alt="Tela Fretes no computador"><figcaption><b>Fretes</b>: compensou, no limite ou prejuízo.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-obras.jpg" alt="Tela Obras no computador"><figcaption><b>Obras</b>: horas, medições e resultado.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-areceber.jpg" alt="Tela A receber no computador"><figcaption><b>A receber</b>: o que os clientes devem.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-apagar.jpg" alt="Tela A pagar no computador"><figcaption><b>A pagar</b>: o que pagar hoje, por data e por forma.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-gastos.jpg" alt="Tela Gastos no computador"><figcaption><b>Gastos</b>: todos os gastos, para corrigir e anexar notas.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-multas.jpg" alt="Tela Multas no computador"><figcaption><b>Multas</b>: prazos, quem dirigia e quanto pesam no lucro.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-acertos.jpg" alt="Tela Acertos no computador"><figcaption><b>Acertos</b>: acertos dos motoristas.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-previsao.jpg" alt="Tela Previsão no computador"><figcaption><b>Previsão</b>: entradas e saídas em 30 dias.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-clientes.jpg" alt="Tela Clientes no computador"><figcaption><b>Clientes</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-caminhoes.jpg" alt="Tela Caminhões no computador"><figcaption><b>Caminhões</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-maquinas.jpg" alt="Tela Máquinas no computador"><figcaption><b>Máquinas</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-equipe.jpg" alt="Tela Equipe no computador"><figcaption><b>Equipe</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-depositos.jpg" alt="Tela Depósitos no computador"><figcaption><b>Depósitos</b>: diesel da empresa.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-trocadeoleo.jpg" alt="Tela Troca de óleo no computador"><figcaption><b>Troca de óleo</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-oficinas.jpg" alt="Tela Oficinas no computador"><figcaption><b>Oficinas</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-postos.jpg" alt="Tela Postos no computador"><figcaption><b>Postos</b></figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-auditoria.jpg" alt="Tela Auditoria no computador"><figcaption><b>Auditoria</b>: quem mudou o quê.</figcaption></figure>
+      <figure><img loading="lazy" src="img/pc-admin-ajustes.jpg" alt="Tela Ajustes no computador"><figcaption><b>Ajustes</b></figcaption></figure>
+    </div>
+  </section>
+  <section class="bloco" id="d-mais">
+    <div class="duo"><div>
+      <h2>No celular: o botão Mais</h2>
+      <table><tr><th>Grupo</th><th>Telas</th></tr>
+      <tr><td>Dinheiro</td><td>Gastos (lançar, corrigir e anexar notas) e <a href="#d-multa">Multas</a>.</td></tr>
+      <tr><td>Frota</td><td>Caminhões, Máquinas, Depósitos, Troca de óleo, Oficinas, Postos.</td></tr>
+      <tr><td>Pessoas</td><td>Equipe, Clientes.</td></tr>
+      <tr><td>App</td><td>Ajustes, Auditoria.</td></tr></table>
+    </div><div data-cena="menu_mais" data-titulo="Onde fica cada tela"></div></div>
+  </section>
+  <section class="bloco" id="d-comeco">
+    <div class="duo"><div>
+      <h2>Painel e primeiros passos</h2>
+      <p>No começo, o Painel mostra <b>Primeiros passos</b> para cadastrar o básico. Depois do primeiro frete concluído, mostra o <b>Resultado</b>.</p>
+      <table><tr><th>Bloco do Painel</th><th>O que quer dizer</th></tr>
+      <tr><td>Faltou cobrar</td><td>Quanto a mais os fretes precisavam custar para chegar à margem desejada.</td></tr>
+      <tr><td>Parado custou</td><td>Custo dos dias em que o caminhão deveria ter rodado e ficou parado.</td></tr>
+      <tr><td>Volta vazia</td><td>Custo de rodar sem carga, sem ninguém pagando.</td></tr>
+      <tr><td>Diesel a mais</td><td>Gasto de diesel acima do esperado para o caminhão.</td></tr>
+      <tr><td>Diesel +10%</td><td>Quanto o resultado mudaria se o diesel subisse 10%.</td></tr>
+      <tr><td>Oficina</td><td>Se o gasto de oficina ficou abaixo (folga) ou acima (passou) do que foi reservado.</td></tr></table>
+      <p><b class="k">Escolher painéis</b> liga ou desliga: Saldo por caminhão, Decisões, Mapa de margem, De cada R$ 100 e Ritmo.</p>
+    </div><div data-cena="painel" data-titulo="Painel no celular"></div></div>
+  </section>
+  <section class="bloco" id="d-fretes">
+    <div class="duo"><div>
+      <h2>Fretes e acerto do motorista</h2>
+      <p>Para criar um frete, veja <a href="#a-viagem">o passo a passo</a>. Abrindo um frete você tem: custos, rota, <b class="k">Editar</b>, <b class="k">Repetir viagem</b>, "Motorista vê o valor" e os <b>adiantamentos</b> (valor, data e forma).</p>
+      <h3>Acerto</h3>
+      <ol class="passos"><li>Com a viagem <b>concluída</b>, confira os gastos e toque em <b class="k">Fechar acerto</b>.</li><li>Na janela que abre, confira o valor e toque em <b class="k">Fechar e enviar ao motorista</b>. Sem este toque, o motorista não recebe.</li><li>Espere o motorista responder.</li><li>Toque em <b class="k">Marcar pago</b> (ou <b class="k">Ele devolveu</b>), informe data e forma e toque em <b class="k">Registrar</b>.</li></ol>
+      <h3>Comissão de cada frete</h3>
+      <p>No formulário do frete, o campo "Comissão do motorista (%)" vale só para aquele frete. Vazio, vale a do cadastro da pessoa. Só o administrador vê a porcentagem; o motorista vê o valor final do acerto.</p>
+      <p><b class="k">Reabrir</b> corrige um acerto ainda não pago. <b class="k">Desfazer pagamento</b> corrige um pagamento marcado por engano.</p>
+      <p><a href="#j-viagem">▶ Ver o fluxo completo.</a></p>
+    </div><div data-cena="adm_fretes" data-titulo="Lista de fretes"></div></div>
+  </section>
+  <section class="bloco" id="d-obras">
+    <div class="duo"><div>
+      <h2>Obras, medições e conclusão</h2>
+      <p>Dentro da obra:</p>
+      <ul><li><b class="k">Incluir dia</b> ou toque num dia para corrigir (dia já medido não muda). Corrigiu as horas? É preciso nova assinatura e selfie.</li>
+      <li><b class="k">Fazer medição</b>: escolha até que dia cobrar, mínimo de horas, vencimento, forma e desconto; toque em <b class="k">Fechar medição</b>.</li>
+      <li>Em cada medição: PDF, WhatsApp, <b class="k">Promissória</b> (precisa do nome e CNPJ da empresa em Ajustes), <b class="k">Receber</b>, desfazer e <b class="k">Reabrir</b> (só a última, sem nada recebido).</li></ul>
+      <div class="aviso nao"><b class="t">Para concluir a obra</b>É preciso pelo menos um dia lançado e <b>assinatura com selfie em todos os dias</b>. Confira o aviso "Falta a assinatura com selfie do cliente".</div>
+    </div><div data-cena="nova_obra" data-titulo="Criar obra"></div></div>
+  </section>
+  <section class="bloco" id="d-dinheiro">
+    <div class="duo"><div>
+      <h2>Dinheiro</h2>
+      <p><b>A receber:</b> toque na conta e use <b class="k">Registrar recebimento</b> (aceita pagamento em partes) ou mande lembrete por WhatsApp.</p>
+      <p><b>A pagar:</b> <a href="#d-pagar">o que vence hoje e nos próximos dias</a>, por forma de pagamento, com <a href="#d-conta">Lançar gasto</a> e <b class="k">Marcar como paga</b>. Em "Gastos para conferir", veja os lançamentos fora do normal e toque em <b class="k">Está certo</b> ou corrija.</p>
+      <p><b>Acertos:</b> para fechar, esperando e concluídos. <b>Previsão:</b> informe o saldo em conta para ver os próximos 30 dias.</p>
+    </div><div data-cena="dinheiro" data-titulo="Dinheiro no celular"></div></div>
+  </section>
+  <section class="bloco" id="d-simular">
+    <div class="duo"><div>
+      <h2>Simular um frete</h2>
+      <p>Informe caminhão, valor oferecido, cidades, km, pedágio e dias. O aplicativo mostra a sobra ou o prejuízo, o frete mínimo e o piso da ANTT.</p>
+      <p>Depois: <b class="k">Montar proposta</b> (WhatsApp ou copiar texto) ou <b class="k">Criar viagem</b>.</p>
+    </div><div data-cena="simular" data-titulo="Simular"></div></div>
+  </section>
+  <section class="bloco" id="d-frota">
+    <h2>Frota, equipe, oficinas e postos</h2>
+    <p><b>Caminhões:</b> placa, modelo, km, tanque, vencimentos de documentos, revisão, custos e financiamento.</p>
+    <p><b>Máquinas:</b> tipo, modelo, horímetro, valor da hora e consumo. <b>Rascunho</b> precisa ser completado para entrar numa obra.</p>
+    <p><b>Equipe:</b> o que a pessoa faz (motorista, operador ou os dois), telefone, <b>e-mail de acesso</b>, CNH, salário, diária e comissão. Para bloquear o acesso, segure o dedo no nome (no computador, botão direito).</p>
+    <p><b>Oficinas:</b> mecânicos, serviços e prazo de retorno. <b>Postos:</b> preço por litro; desligue um posto ruim para não ser sugerido.</p>
+  </section>
+  <section class="bloco" id="d-cadastrar">
+    <div class="duo"><div>
+      <h2>Cadastrar uma pessoa (sem isso ela não entra)</h2>
+      <ol class="passos"><li>Abra <b class="k">Mais</b> → <b class="k">Equipe</b> (no computador, "Equipe" no menu) e toque em <b class="k">Novo</b>.</li><li>Escolha o que faz: <b class="k">Motorista</b>, <b class="k">Operador</b> ou <b class="k">Os dois</b>.</li><li>Escreva nome e telefone.</li><li>Escreva o <b>E-mail de acesso</b>. É com ele que a pessoa entra.</li><li>Preencha CNH, exame toxicológico e quanto custa (salário, diária, comissão). A pessoa não vê esses valores.</li><li>Toque em <b class="k">Salvar</b>.</li></ol>
+    </div><div data-cena="pessoa" data-titulo="Cadastrar pessoa"></div></div>
+  </section>
+  <section class="bloco" id="d-caminhao">
+    <div class="duo"><div>
+      <h2>Cadastrar um caminhão</h2>
+      <ol class="passos"><li><b class="k">Mais</b> → <b class="k">Caminhões</b> → <b class="k">Novo</b>.</li><li><b>1. Caminhão:</b> placa, modelo, quem costuma dirigir, média, ano, eixos, km atual e litros no tanque. Toque em <b class="k">Continuar</b>.</li><li><b>2. Custos:</b> IPVA, seguro, outros fixos, reserva de mecânica, pneus e financiamento.</li><li><b>3. Detalhes:</b> cor, carroceria e cabine; vencimentos (licenciamento, seguro, IPVA, tacógrafo); revisão; medidas para a rota.</li><li>Toque em <b class="k">Salvar</b>.</li></ol>
+      <p>Sem tempo agora? <b class="k">Salvar sem preencher o resto</b> guarda o que já foi escrito.</p>
+    </div><div data-cena="caminhao" data-titulo="Cadastrar caminhão"></div></div>
+  </section>
+  <section class="bloco" id="d-maquina">
+    <div class="duo"><div>
+      <h2>Cadastrar uma máquina</h2>
+<ol class="passos"><li><b class="k">Mais</b> → <b class="k">Máquinas</b> → <b class="k">Nova</b>.</li><li>Tipo, marca e modelo e identificação.</li><li>Horímetro atual, valor da hora, reserva por hora e litros por hora.</li><li>Toque em <b class="k">Salvar</b>.</li></ol>
+    </div><div data-cena="maquina" data-titulo="Cadastrar máquina"></div></div>
+  </section>
+  <section class="bloco" id="d-cliente">
+    <div class="duo"><div>
+      <h2>Cadastrar um cliente</h2>
+<ol class="passos"><li><b class="k">Mais</b> → <b class="k">Clientes</b> → <b class="k">Novo</b> (no computador, "Clientes" no menu).</li><li>Nome, WhatsApp, prazo de pagamento, CPF ou CNPJ e endereço.</li><li>Toque em <b class="k">Salvar</b>.</li></ol><p>Também dá para incluir o cliente na hora de criar a viagem ou a obra.</p>
+    </div><div data-cena="cliente" data-titulo="Cadastrar cliente"></div></div>
+  </section>
+  <section class="bloco" id="d-adiantamento">
+    <div class="duo"><div>
+      <h2>Dar um adiantamento ao motorista</h2>
+<ol class="passos"><li>Abra a viagem em <b>Fretes</b>.</li><li>Em "Adiantamentos ao motorista", toque em <b class="k">Incluir</b>.</li><li>Valor, data e forma. Toque em <b class="k">Incluir adiantamento</b>.</li></ol><p>O valor é descontado no acerto. Lançou errado? Toque em <b class="k">Apagar</b> e confirme.</p>
+    </div><div data-cena="adiantamento" data-titulo="Adiantamento"></div></div>
+  </section>
+  <section class="bloco" id="d-discordo">
+    <div class="duo"><div>
+      <h2>Quando o motorista não concorda</h2>
+<ol class="passos"><li>Abra a viagem. Aparece "O motorista não concordou" com o motivo.</li><li>Toque em <b class="k">Reabrir</b> e confirme.</li><li>Corrija o gasto, frete ou adiantamento que estiver errado.</li><li>Toque em <b class="k">Fechar acerto</b> e em <b class="k">Fechar e enviar ao motorista</b>.</li></ol>
+    </div><div data-cena="adm_fretes" data-titulo="Onde achar a viagem"></div></div>
+  </section>
+  <section class="bloco" id="d-receber">
+    <div class="duo"><div>
+      <h2>Registrar o que o cliente pagou</h2>
+<ol class="passos"><li><b class="k">Dinheiro</b> → <b class="k">Receber</b> (no computador, "A receber").</li><li>Toque na conta do cliente.</li><li>Escreva quanto entrou (pode ser uma parte) e a data.</li><li>Toque em <b class="k">Registrar recebimento</b>.</li></ol><p><b class="k">Cobrar pelo WhatsApp</b> abre a mensagem de lembrete. Errou? Use <b class="k">Desfazer</b>.</p>
+    </div><div data-cena="receber" data-titulo="Receber"></div></div>
+  </section>
+  <section class="bloco" id="d-pagar">
+    <div class="duo"><div>
+      <h2>Pagar as contas do dia</h2>
+      <p>Toda manhã chega o alerta <b>Pagar hoje</b>, com o total e quanto é em cada forma. Se não há nada a pagar, ele não vem.</p>
+      <ol class="passos"><li>Toque em <b class="k">Ver o que pagar</b>. Ou abra <b class="k">Dinheiro</b> → <b class="k">Pagar</b> (no computador, "A pagar") e toque em <b class="k">Hoje</b>.</li><li>Toque numa forma (Boleto, Cheque, PIX...) para ver só ela.</li><li>Baixe em <b class="k">PDF</b> ou <b class="k">Planilha</b>, se quiser.</li><li>Abra a conta, toque em <b class="k">Copiar</b> e pague no banco.</li><li>Toque em <b class="k">Marcar como paga</b>.</li></ol>
+      <div class="aviso info"><b class="t">Fim de semana e feriado</b>Em "Hoje" entra também o que vence nos dias sem banco que vêm logo depois. Na sexta-feira, por exemplo, já aparecem as contas de sábado e de domingo. O que ficou atrasado continua na lista até ser pago.</div>
+      <p>Para outro período, use <b class="k">7 dias</b>, <b class="k">30 dias</b>, <b class="k">Tudo</b> ou <b class="k">Datas</b>.</p>
+      <div class="aviso espera"><b class="t">O aplicativo não paga sozinho</b>Ele avisa e organiza. O pagamento você faz no banco.</div>
+    </div><div data-cena="pagar_hoje" data-titulo="Pagar as contas do dia"></div></div>
+  </section>
+  <section class="bloco" id="d-alerta">
+    <div class="duo"><div>
+      <h2>Hora do alerta e feriados da cidade</h2>
+      <ol class="passos"><li>Abra <b class="k">Ajustes</b> → "Alerta do que pagar".</li><li>A hora já vem em <b>7h30</b>. Para mudar, escreva outra e toque em <b class="k">Salvar</b>. Vale para todos os administradores.</li><li>Em "Feriados da cidade", escreva a data e o nome. Se cai sempre no mesmo dia, deixe ligado "Todo ano, na mesma data".</li><li>Toque em <b class="k">Incluir feriado</b>.</li></ol>
+      <div class="aviso nao"><b class="t">Cadastre os feriados municipais</b>Os nacionais já estão no aplicativo. Os da sua cidade só contam depois que você incluir.</div>
+      <p>Para o celular tocar, ligue os avisos no <b>sino</b>, em <b class="k">Ligar</b>.</p>
+    </div><div data-cena="alerta" data-titulo="Hora do alerta e feriados"></div></div>
+  </section>
+  <section class="bloco" id="d-conta">
+    <div class="duo"><div>
+      <h2>Lançar um gasto pelo escritório</h2>
+      <p>Você também lança gastos: seguro, IPVA, pneus, conserto, qualquer um. O gasto sem caminhão nem máquina fica em um quadro separado em <b class="k">Gastos</b>, fora do custo de cada um: abra o gasto e escolha de quem é.</p>
+      <ol class="passos"><li><b class="k">Dinheiro</b> → <b class="k">Pagar</b> → <b class="k">Lançar gasto</b> (ou <b class="k">Mais</b> → <b class="k">Gastos</b>).</li><li>Tem a nota? Anexe primeiro. Com o <b>XML</b>, o valor e o nome se preenchem sozinhos.</li><li>Escolha o caminhão ou a máquina e o tipo.</li><li>Escreva para quem ou o quê e o valor.</li><li>Escolha <b class="k">Já foi pago</b> ou <b class="k">A pagar</b>. Se é a pagar, diga as parcelas e o primeiro vencimento.</li><li>Escolha a <b>forma de pagamento</b>.</li><li>Toque em <b class="k">Lançar gasto</b>.</li></ol>
+      <p>Guarde junto o número do boleto, a chave PIX ou o número do cheque: no dia é só copiar. Com parcelas, abra cada uma e toque em <b class="k">Corrigir este gasto</b>.</p>
+      <div class="aviso info">Seguro e IPVA aparecem nas contas a pagar, mas não mudam o custo de cada viagem: ali já vale o valor anual do cadastro do caminhão.</div>
+    </div><div data-cena="conta" data-titulo="Lançar um gasto"></div></div>
+  </section>
+  <section class="bloco" id="d-nota">
+    <div class="duo"><div>
+      <h2>Anexar a nota fiscal e corrigir um gasto</h2>
+      <ol class="passos"><li>Abra <b class="k">Mais</b> → <b class="k">Gastos</b> (no computador, "Gastos" no menu).</li><li>Para achar os que faltam, escolha <b>Sem nota</b> no filtro.</li><li>Toque no gasto e em <b class="k">Anexar nota fiscal</b>. No celular, <b class="k">Tirar foto</b> fotografa o documento na hora.</li><li>Escolha a <b>foto</b>, o <b>PDF</b> ou o <b>XML</b>. Pode anexar mais de um.</li></ol>
+      <p>Toque no nome do arquivo para abrir ou baixar. A nota fica guardada mesmo depois do acerto pago.</p>
+      <h3>Corrigir</h3>
+      <p>Na mesma janela mude o tipo, o veículo, o valor, a data ou a forma e toque em <b class="k">Salvar correção</b>. Se o gasto está num acerto já fechado, reabra o acerto antes.</p>
+      <div class="aviso info">Só administradores veem as notas fiscais.</div>
+    </div><div data-cena="nota" data-titulo="Anexar nota fiscal"></div></div>
+  </section>
+  <section class="bloco" id="d-multa">
+    <div class="duo"><div>
+      <h2>Registrar uma multa</h2>
+      <p>Antes do boleto chega a <b>notificação de autuação</b>. Registre nesse momento: é quando ainda dá para agir.</p>
+      <ol class="passos"><li><b class="k">Mais</b> → <b class="k">Multas</b> → <b class="k">Registrar multa</b> (no computador, "Multas" no menu).</li><li>Anexe a foto ou o PDF da notificação.</li><li>Escolha o caminhão e o dia da infração. O aplicativo sugere <b>quem dirigia</b>, pela viagem desse dia.</li><li>Escreva a infração e o valor sem desconto.</li><li>Escreva quando a notificação foi expedida e confira os dois prazos com o papel.</li><li>Toque em <b class="k">Registrar multa</b>.</li></ol>
+      <div class="aviso info"><b class="t">Vale a data do papel</b>O aplicativo sugere 30 dias depois da expedição. Se a notificação mostra outra data, use a dela.</div>
+    </div><div data-cena="multa" data-titulo="Registrar uma multa"></div></div>
+  </section>
+  <section class="bloco" id="d-multa-prazo">
+    <div class="duo"><div>
+      <h2>Cuidar dos prazos da multa</h2>
+      <p>O aplicativo avisa 10 e 3 dias antes, no último dia e logo depois que o prazo acaba.</p>
+      <ol class="passos"><li>Toque no aviso, ou abra a multa em <b class="k">Multas</b>.</li><li>Indique o motorista no site do órgão ou pelo formulário da notificação.</li><li>Volte e toque em <b class="k">Já indiquei</b>.</li><li>Enviou a defesa? Toque em <b class="k">Já enviei</b>. Se não vai se defender, toque em <b class="k">Não vou me defender</b>.</li></ol>
+      <div class="aviso nao"><b class="t">Não deixe de indicar o motorista</b>Se o caminhão está no CNPJ da empresa e ninguém é indicado, vem outra multa, com o dobro do valor, além da primeira.</div>
+      <div class="aviso espera"><b class="t">O aplicativo não indica sozinho</b>Ele avisa e guarda o que você fez. A indicação e a defesa são feitas no órgão.</div>
+      <p>O órgão cancelou? Toque em <b class="k">O órgão cancelou</b>: a multa sai dos totais.</p>
+    </div><div data-cena="multa_prazo" data-titulo="Cuidar dos prazos"></div></div>
+  </section>
+  <section class="bloco" id="d-multa-cobranca">
+    <div class="duo"><div>
+      <h2>Chegou a cobrança da multa</h2>
+      <ol class="passos"><li>Abra a multa e toque em <b class="k">Chegou a cobrança</b>.</li><li>Escolha o desconto e confira o valor com o boleto.</li><li>Escreva o vencimento e a forma de pagamento.</li><li>Toque em <b class="k">Lançar em A pagar</b>.</li></ol>
+      <p>A conta entra em <a href="#d-pagar">A pagar</a> e no alerta do dia. Se a multa é de uma viagem, entra no custo dela.</p>
+      <div class="aviso info"><b class="t">Quando vale cada desconto</b><b>40%</b>: para quem aderiu ao SNE antes da notificação e não vai se defender nem recorrer. <b>20%</b>: para quem paga até o vencimento.</div>
+      <p>Embaixo da lista, veja o total <b>por caminhão</b>, com quanto pesou no lucro, e <b>por motorista</b>.</p>
+    </div><div data-cena="multa_cobranca" data-titulo="Chegou a cobrança"></div></div>
+  </section>
+  <section class="bloco" id="d-dia">
+    <div class="duo"><div>
+      <h2>Corrigir ou incluir um dia de máquina</h2>
+<ol class="passos"><li>Abra a obra.</li><li>Dia que faltou: toque em <b class="k">Incluir dia</b>. Dia errado: toque no dia.</li><li>Preencha data, horímetro do começo e do fim e horas paradas.</li><li>Toque em <b class="k">Salvar</b>.</li></ol><div class="aviso nao"><b class="t">Mudou horas já assinadas?</b>Peça ao operador uma nova assinatura e selfie do cliente. Dia já medido não muda (reabra a medição antes).</div>
+    </div><div data-cena="corrigir_dia" data-titulo="Incluir ou corrigir dia"></div></div>
+  </section>
+  <section class="bloco" id="d-oficina">
+    <h2>Oficinas e postos</h2>
+    <p><b class="k">Mais</b> → <b class="k">Oficinas</b>: cadastro dos mecânicos e dos serviços, com o prazo para considerar que o problema voltou ("retorno") e a opção "Vale como revisão".</p>
+    <ol class="passos"><li>Antes de mandar consertar, vá em "Antes do conserto".</li><li>Escolha o caminhão e o serviço.</li><li>Compare quem já fez, o preço e se houve retorno.</li></ol>
+    <p><b class="k">Mais</b> → <b class="k">Postos</b>: toque num posto para ver o preço por litro e os abastecimentos. Desligue "Aparece nas sugestões" se o posto for ruim.</p>
+  </section>
+  <section class="bloco" id="d-deposito">
+    <div class="duo"><div>
+      <h2>Depósitos de diesel</h2>
+      <p><b class="k">Mais</b> → <b class="k">Depósitos</b>. Cada cartão mostra quantos litros há e quando comprar.</p>
+      <h3>Criar (uma vez)</h3>
+      <ol class="passos"><li><b class="k">Novo depósito</b>: nome, capacidade, tipo (S10 ou S500) e o mínimo para avisar.</li><li>Meça o tanque e leia o número da bomba <b>no mesmo momento</b>.</li></ol>
+      <h3>No dia a dia</h3>
+      <ol class="passos"><li>Chegou o caminhão de diesel: <b class="k">Chegou diesel</b> → litros, fornecedor, nota, valor, vencimento e forma de pagamento → <b class="k">Registrar entrada</b>.</li><li>Mediu e deu diferença: <b class="k">Acertar saldo</b>, com o motivo.</li></ol>
+      <p>A compra a prazo aparece em <b>A pagar</b>. Se o atendimento registrar a chegada, falta você informar o valor.</p>
+    </div><div data-cena="depositos" data-titulo="Depósitos"></div></div>
+  </section>
+  <section class="bloco" id="d-bomba">
+    <div class="duo"><div>
+      <h2>A bomba não confere</h2>
+      <ol class="passos"><li>Toque no aviso vermelho do depósito (também aparece no Painel).</li><li>Compare a leitura anterior, os litros e o número anotado.</li><li>Olhe a foto, se houver.</li><li>Corrija o número errado e toque em <b class="k">Salvar correção</b>. Se alguém abasteceu sem lançar, cobre o lançamento.</li></ol>
+    </div><div data-cena="bomba" data-titulo="Conferir a bomba"></div></div>
+  </section>
+  <section class="bloco" id="d-oleo">
+    <div class="duo"><div>
+      <h2>Troca de óleo</h2>
+      <p><b class="k">Mais</b> → <b class="k">Troca de óleo</b> mostra motor, caixa e diferencial: <b>Passou</b>, <b>Faltam</b> ou <b>Sem registro</b>.</p>
+      <ol class="passos"><li>Toque no veículo.</li><li>Preencha "Trocar a cada", a última troca e a data.</li><li>Toque em <b class="k">Salvar</b>.</li></ol>
+      <p>Trocas lançadas por motorista ou operador entram sozinhas.</p>
+    </div><div data-cena="oleo" data-titulo="Troca de óleo"></div></div>
+  </section>
+  <section class="bloco" id="d-simobra">
+    <div class="duo"><div>
+      <h2>Simular hora-máquina</h2>
+      <ol class="passos"><li>Toque em <b class="k">Simular</b> e em <b>Hora-máquina</b>.</li><li>Escolha a máquina e o operador; preencha valor da hora, horas, dias e transporte.</li><li>Veja a sobra e a hora mínima.</li></ol>
+      <p>As propostas montadas ficam guardadas em "Propostas em aberto", na tela Fretes.</p>
+    </div><div data-cena="simular_obra" data-titulo="Simular máquina"></div></div>
+  </section>
+  <section class="bloco" id="d-ajustes">
+    <div class="duo"><div>
+      <h2>Ajustes</h2>
+      <table><tr><th>Item</th><th>Serve para</th></tr>
+      <tr><td>Painel inicial</td><td>O que aparece no Painel.</td></tr>
+      <tr><td>Ícones</td><td>Aparência dos botões.</td></tr>
+      <tr><td>Regras do cálculo</td><td>Margem desejada, dias de operação e preço do diesel.</td></tr>
+      <tr><td>Alerta do que pagar</td><td>A hora do alerta e os <a href="#d-alerta">feriados da cidade</a>.</td></tr>
+      <tr><td>Empresa nos documentos</td><td>Nome, CNPJ, telefone e endereço nos PDFs.</td></tr>
+      <tr><td>Atendimento</td><td>Quem atende: incluir, remover, devolver o acesso ou <b class="k">Tornar administrador</b> (dá para desfazer).</td></tr>
+      <tr><td>Administradores</td><td>Quem manda em tudo.</td></tr></table>
+    </div><div data-cena="ajustes" data-titulo="Abrir os Ajustes"></div></div>
+  </section>
+  <section class="bloco" id="d-auditoria">
+    <div class="duo"><div>
+      <h2>Auditoria</h2>
+      <p>Só o administrador vê. Mostra cada ação: <b>quem</b>, <b>quando</b>, o valor de antes e o de depois. <b>Ninguém altera nem apaga.</b></p>
+      <ol class="passos"><li><b class="k">Mais</b> → <b class="k">Auditoria</b>.</li><li>Filtre por pessoa, assunto ou datas.</li><li>Toque numa linha para ver o que mudou.</li><li><b class="k">Conferir integridade</b> verifica se o registro está inteiro.</li></ol>
+    </div><div data-cena="auditoria" data-titulo="Auditoria"></div></div>
+  </section>
+</div>
+
+<!-- ================= NÃO ESQUEÇA ================= -->
+<div class="pagina" id="naoesqueca">
+  <h1><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17.200v.300"/></svg>Não esqueça!</h1>
+  <section class="bloco" id="n-operador">
+    <h2>Operador</h2>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Assinatura do cliente + <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z"/></svg>selfie de quem assinou</b>Na hora de encerrar o dia, antes de o cliente ir embora. É a prova de que as horas foram feitas.</div>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.500 2"/></svg>Começar o dia e Encerrar o dia</b>Todo dia, na hora certa. Dia aberto esquecido bagunça as horas.</div>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16.500h9a2.250 2.250 0 0 1 0 4.500H5a2.250 2.250 0 0 1 0-4.500zM4.500 16.500V12h4V7.500h4.500l1.500 5v4M13.600 10L17.500 4l3.500 6.500M21 10.500l-3.500 1.200a2.600 2.600 0 0 0 4 2.300z"/></svg>Horímetro certo</b>Olhe na máquina. Não escreva de cabeça.</div>
+  </section>
+  <section class="bloco" id="n-bomba">
+    <h2>Depósito de diesel (motorista e operador)</h2>
+    <div class="aviso nao"><b class="t">Anote o número embaixo da bomba DEPOIS de abastecer</b>Junto com os litros, na hora. Abasteceu e não lançou? O número acusa.</div>
+  </section>
+  <section class="bloco" id="n-motorista">
+    <h2>Motorista</h2>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M11 17h4M13.5 7h.943c1.31 0 1.97 0 2.52.315c.556.31.926.89 1.67 2.06c.52.81 1.06 1.41 1.83 1.93c.772.53 1.14.79 1.34 1.2c.195.4.195.87.195 1.81c0 1.24 0 1.86-.349 2.26l-.46.05c-.367.38-.946.38-2.1.375H19m13 7l.994 2.49c.487 1.22.73 1.83 1.24 2.17c.508.34 1.16.344 2.48.344H21M4.87 17c-1.35 0-2.03 0-2.45-.44C2 16.12 2 15.41 2 14V7c0-1.41 0-2.12.42-2.56S3.52 4 4.87 4h5.26c1.35 0 2.03 0 2.45.44C13 4.88 13 5.58 13 7v10H8.7"/></svg>Iniciar na saída, com o km</b></div>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 19H7.5C5.57 19 4 17.43 4 15.5C4 13.57 5.57 12 7.5 12H16.5C18.43 12 20 10.43 20 8.5C20 6.57 18.43 5 16.5 5H8M18 21L20 19L18 17M4 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/></svg>Concluir na base, com o km</b>Sem concluir, não tem acerto.</div>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 22V8C16 5.17 16 3.76 15.12 2.88C14.24 2 12.83 2 10 2H9C6.17 2 4.76 2 3.88 2.88C3 3.76 3 5.17 3 8V22M8 6H11C11.94 6 12.41 6 12.71 6.29C13 6.59 13 7.06 13 8C13 8.94 13 9.41 12.71 9.71C12.41 10 11.94 10 11 10H8C7.06 10 6.59 10 6.29 9.71C6 9.41 6 8.94 6 8C6 7.06 6 6.59 6.29 6.29C6.59 6 7.06 6 8 6ZM7 17H12M17 22H2M19.5 4L20.73 4.99C20.87 5.1 20.94 5.15 21 5.21C21.59 5.74 21.95 6.48 22 7.27C22 7.36 22 7.45 22 7.62V18.5C22 19.33 21.33 20 20.5 20C19.67 20 19 19.33 19 18.5V18.43C19 17.64 18.36 17 17.57 17H16M22 8H20.5C19.67 8 19 8.67 19 9.5V11.92C19 12.56 19.41 13.14 20.03 13.34L22 14"/></svg>Lançar cada gasto na hora</b>Gasto não lançado não volta para o seu bolso.</div>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2.22q-.97-.198-2-.2c-5.52 0-10 4.47-10 9.99S6.48 22 12 22s10-4.47 10-9.99q-.002-1.03-.2-2M12 9.01c-1.1 0-2 .671-2 1.5c0 .827.89 1.5 2 1.5s2 .67 2 1.5s-.895 1.5-2 1.5m0-5.99c.87 0 1.61.417 1.89 1m-1.89-1v-.999m0 6.99c-.87 0-1.61-.417-1.89-1m1.89 1v.999M22 2L17.82 6.17m-.824-3.65l.118 3.09c0 .728.43 1.18 1.23 1.24l3.12.147"/></svg>Marcar certo quem pagou</b></div>
+    <div class="aviso nao"><b class="t"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Responder o acerto</b>Confirme ou diga o que está errado.</div>
+  </section>
+  <section class="bloco" id="n-admin">
+    <h2>Administrador</h2>
+    <div class="aviso nao"><b class="t">Marcar como paga</b>Pagou no banco? Marque no aplicativo. Se não marcar, a conta volta no alerta de amanhã.</div>
+    <div class="aviso nao"><b class="t">Registrar a multa assim que a notificação chega</b>Se esperar o boleto, o prazo de indicar o motorista já pode ter acabado.</div>
+    <div class="aviso nao"><b class="t">Cadastrar os feriados da cidade</b>Sem eles, o alerta não adianta o que vence nesses dias.</div>
+    <div class="aviso nao"><b class="t">Anexar as notas fiscais</b>Em "Gastos", o filtro "Sem nota" mostra o que falta.</div>
+  </section>
+  <section class="bloco" id="n-todos">
+    <h2>Todos</h2>
+    <p>O aplicativo lembra você: "Gastou algo hoje? Lance agora" (viagem sem gasto no dia) e "Encerre o dia da máquina". <b>O aviso não registra nada sozinho:</b> você ainda precisa lançar ou encerrar.</p>
+    <div class="aviso nao"><b class="t">Depois de ficar sem sinal</b>Abra o aplicativo com internet. Se aparecer <b>"Não enviados"</b>, toque em <b class="k">Tentar de novo</b>.</div>
+    <div class="aviso nao"><b class="t">Faixa de demonstração desligada</b>Com ela ligada, nada vale.</div>
+  </section>
+</div>
+
+<!-- ================= DÚVIDAS ================= -->
+<div class="pagina" id="duvidas">
+  <h1><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM9.500 9.500a2.500 2.500 0 114 2c-1 .700-1.500 1.200-1.500 2.500M12 17.300v.200"/></svg>Dúvidas comuns</h1>
+  <section class="bloco" id="q-geral">
+    <h2>Perguntas e respostas</h2>
+    <details><summary>Preciso avisar alguém depois de lançar um gasto?</summary><div>Não. Lançou, o escritório já vê (com internet).</div></details>
+    <details><summary>Lancei o mesmo gasto duas vezes.</summary><div>Apague um deles em até 24 horas. Depois disso, ligue para o escritório.</div></details>
+    <details><summary>Paguei a prazo pela empresa.</summary><div>Marque <b>A empresa</b>, escolha a forma de pagamento (boleto, por exemplo) e preencha o vencimento (não vale para pedágio).</div></details>
+    <details><summary>Recebi a nota fiscal. O que faço?</summary><div>Motorista ou operador: mande ao escritório. Administrador: abra o gasto e toque em <b class="k">Anexar nota fiscal</b>.</div></details>
+    <details><summary>Recebi uma multa na estrada, ou um papel no caminhão.</summary><div>Motorista: mande a foto ao escritório no mesmo dia. Administrador: <a href="#d-multa">registre em Multas</a>.</div></details>
+    <details><summary>O alerta do que pagar não chegou.</summary><div>Ele só vem quando há algo a pagar, e só para administradores. Veja se os avisos estão ligados no sino e qual é a hora em Ajustes. O recado também fica guardado no sino.</div></details>
+    <details><summary>Um gasto antigo está sem forma de pagamento.</summary><div>Administrador: em <b>Gastos</b>, filtre por <b>Falta a forma</b>, abra e escolha.</div></details>
+    <details><summary>Esqueci de iniciar a viagem na saída.</summary><div>Inicie assim que puder e avise o escritório sobre o km da saída.</div></details>
+    <details><summary>Apareceu "Não enviados".</summary><div>O servidor recusou o registro. Nada foi apagado. Leia o motivo, toque em <b class="k">Tentar de novo</b> e, se não for, ligue para o escritório.</div></details>
+    <details><summary>Os botões mudaram de desenho.</summary><div>No menu das suas letras ou foto, <b class="k">Ícones</b> escolhe o desenho (no administrador, em Ajustes). O nome do botão não muda.</div></details>
+    <details><summary>Escrevi o km errado.</summary><div>Ligue para o escritório.</div></details>
+    <details><summary>O cliente não quer assinar.</summary><div>Ligue para o escritório na hora.</div></details>
+    <details><summary>Perdi ou troquei de celular.</summary><div>Entre de novo com o mesmo e-mail. O que já foi enviado continua lá. O que ainda não tinha sido enviado fica no celular antigo. Se perdeu, avise o escritório.</div></details>
+    <details><summary>O aplicativo não me mostra nada.</summary><div>Confira a internet. Se continuar, o escritório precisa colocar você na viagem ou na obra.</div></details>
+  </section>
+  <section class="bloco" id="q-palavras">
+    <h2>O que quer dizer</h2>
+    <table><tr><th>Palavra</th><th>Significado</th></tr>
+      <tr><td>Acerto</td><td>A conta do dinheiro do motorista numa viagem.</td></tr>
+      <tr><td>Adiantamento</td><td>Dinheiro que a empresa deu antes da viagem.</td></tr>
+      <tr><td>Comissão</td><td>Parte do frete que vai para o motorista.</td></tr>
+      <tr><td>Frete</td><td>O que o cliente paga pelo transporte.</td></tr>
+      <tr><td>Forma de pagamento</td><td>Como o dinheiro sai: PIX, boleto, cheque, dinheiro, cartão...</td></tr>
+      <tr><td>Notificação de autuação</td><td>O primeiro papel da multa. Mostra os prazos e ainda não é a cobrança.</td></tr>
+      <tr><td>SNE</td><td>Sistema de Notificação Eletrônica. Quem adere recebe as multas pela internet e pode pagar com 40% de desconto.</td></tr>
+      <tr><td>XML</td><td>O arquivo digital da nota fiscal, que o fornecedor manda por e-mail.</td></tr>
+      <tr><td>Horímetro</td><td>Relógio das horas da máquina.</td></tr>
+      <tr><td>Medição</td><td>A conta das horas para cobrar o cliente.</td></tr>
+      <tr><td>Lançar</td><td>Registrar no aplicativo.</td></tr>
+      <tr><td>Depósito</td><td>O tanque de diesel da própria empresa.</td></tr>
+      <tr><td>Piso da ANTT</td><td>O menor preço de frete permitido por lei.</td></tr>
+      <tr><td>Proposta</td><td>O preço enviado ao cliente antes de fechar.</td></tr></table>
+  </section>
+</div>
+
+</main>
+<dialog class="zoom" aria-label="Foto aumentada"><img alt=""></dialog>
+<script src="cenas.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

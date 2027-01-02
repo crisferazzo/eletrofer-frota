@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => ({
     workbox: {
       skipWaiting: true, clientsClaim: true,
       navigateFallbackDenylist: [/^\/suporte(?:[/?]|$)/], // a página de suporte mora no mesmo endereço e não é uma tela do app
-      globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+      globPatterns: ['**/*.{js,css,html,svg,woff2}'], globIgnores: ['suporte/**'],
       importScripts: ['avisos-sw.js'], // notificações com o app fechado
       // Foto do cabeçalho também sem sinal
       runtimeCaching: [{ urlPattern: /^https:\/\/lh3\.googleusercontent\.com\//, handler: 'CacheFirst', options: { cacheName: 'foto', expiration: { maxEntries: 4, maxAgeSeconds: 30 * 86400 }, cacheableResponse: { statuses: [0, 200] } } },

@@ -36,6 +36,14 @@ React + TypeScript + Vite no Cloudflare; Supabase para login, banco, fotos, noti
 
 10. **Segurança (migração 13).** **Feito em 25/12/2026:** migração, funções `avisos` e `rotas` e o gancho *Authentication > Hooks > Before User Created* com `public.so_cadastrados`, que só cria conta para quem o administrador cadastrou. Em outro projeto, rode a migração antes de publicar as funções e mantenha a confirmação de e-mail ligada em *Authentication > Sign In / Providers > Email*.
 
+## Página de ajuda
+
+https://frota.grupoeletrofer.com/suporte, na pasta `public/suporte` desde 02/01/2027 (antes, no repositório `eletrofer-frota-suporte`). Sai junto com o app, a cada envio para `main`, e fica fora do modo sem sinal (`vite.config.ts`).
+
+- `index.html`: os textos, uma página por perfil. Para mudar um texto, edite aqui.
+- `cenas.js` e `img/`: as fotos das animações, tiradas do app com dados fictícios.
+- `app.js` e `estilo.css`: animações e aparência.
+
 ## Segurança
 
 O aplicativo é público e a chave também: quem protege os dados é o banco. Toda regra importante precisa existir lá, porque um motorista pode chamar a API sem passar pelas telas. `tests/seguranca.test.ts` repete os ataques já conhecidos.
