@@ -9,8 +9,8 @@ import { Campo, Falta, Icone, dt, rs2, useApp } from '../ui'
 const DADOS: Partial<Record<FormaGasto, [string, string]>> = { boleto: ['Linha digitável do boleto (opcional)', 'Para copiar na hora de pagar.'], cheque: ['Número do cheque (opcional)', 'Ajuda a conferir a compensação.'], pix: ['Chave PIX (opcional)', 'Para copiar na hora de pagar.'], transferencia: ['Banco, agência e conta (opcional)', 'Para copiar na hora de pagar.'] }
 type Liga = { id: string; value: string; onChange: (e: { target: { value: string } }) => void }
 /** Obrigatória em todo gasto. dados: o campo a mais que ajuda a pagar; sem ele, só a forma. */
-export const CampoForma = ({ forma, dados }: { forma: Liga; dados?: Liga }) => { const x = DADOS[forma.value as FormaGasto]; return <>
-  <Campo r="Forma de pagamento"><select {...forma}><option value="">Escolha</option>{FORMAS_GASTO.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>
+export const CampoForma = ({ forma, dados, obr = true }: { forma: Liga; dados?: Liga; obr?: boolean }) => { const x = DADOS[forma.value as FormaGasto]; return <>
+  <Campo obr={obr} r="Forma de pagamento"><select {...forma}><option value="">Escolha</option>{FORMAS_GASTO.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>
   {dados && x && <Campo r={x[0]} dica={x[1]}><input {...dados} maxLength={200} autoComplete="off" /></Campo>}</> }
 export const exigeForma = (v: string): FormaGasto => { if (!v) throw new Falta('f-forma', 'Escolha a forma de pagamento.'); return v as FormaGasto }
 
@@ -30,7 +30,11 @@ export async function prepara(f: File): Promise<Pronta> {
 export const enviaNota = (api: Api, gasto: string, p: Pronta) => api.anexarNota({ id: p.id, ...alvoDaNota(gasto), arquivo: `${gasto.replace(':', '-')}/${p.id}.${MIME[p.tipo][0]}`, nome: p.nome, tipo: p.tipo, numero: p.lida?.numero ?? null, chave: p.lida?.chave ?? null, valor: p.lida?.valor ?? null }, p.arquivo)
 const TIPO = { imagem: 'Foto', pdf: 'PDF', xml: 'XML' }
 const resumo = (n: { tipo: NotaFiscal['tipo']; numero: string | null; valor: number | null }) => [TIPO[n.tipo], n.numero && `nota ${n.numero}`, n.valor != null && rs2(n.valor)].filter(Boolean).join(', ')
-const Botao = ({ indo, muda, id, doc }: { doc?: boolean; indo: boolean; muda(fs: File[]): void; id: string }) => <label className="foto">{indo ? <span className="gira" /> : <Icone n="conta" />}<span>{indo ? 'Enviando' : doc ? 'Anexar foto ou PDF' : 'Anexar nota fiscal: foto, PDF ou XML'}</span><input id={id} type="file" multiple disabled={indo} accept={'image/*,application/pdf,.pdf' + (doc ? '' : ',.xml,text/xml,application/xml')} onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) muda(fs) }} /></label>
+/** No celular, o primeiro botão abre a câmera direto; o outro fica para galeria e arquivos. */
+const Botao = ({ indo, muda, id, doc }: { doc?: boolean; indo: boolean; muda(fs: File[]): void; id: string }) => {
+  const escolheu = (e: { target: HTMLInputElement }) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) muda(fs) }
+  return <><label className="foto so-toque"><Icone n="camera" /><span>Tirar foto</span><input id={id + '-camera'} type="file" disabled={indo} accept="image/*" capture="environment" onChange={escolheu} /></label>
+    <label className="foto">{indo ? <span className="gira" /> : <Icone n="conta" />}<span>{indo ? 'Enviando' : doc ? 'Anexar foto ou PDF' : 'Anexar nota fiscal: foto, PDF ou XML'}</span><input id={id} type="file" multiple disabled={indo} accept={'image/*,application/pdf,.pdf' + (doc ? '' : ',.xml,text/xml,application/xml')} onChange={escolheu} /></label></> }
 
 /** Em um gasto que ainda não foi salvo: os arquivos esperam e sobem junto com ele. */
 export function EscolheNotas({ v, muda, leu, doc }: { /** Título, quando não é nota fiscal. */ doc?: string; v: Pronta[]; muda(x: Pronta[]): void; leu?(l: LidaDoXml): void }) {

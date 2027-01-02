@@ -42,10 +42,10 @@ function Dia({ i, h, fechar, encerrou }: { i: ObraItem; h?: HorasMaquina; fechar
     if (h) encerrou?.(h.id)
   }}>
     <div className="linha" style={{ flexWrap: 'nowrap' }}><Maq m={m} /><div><h3>{nomeMaquina(m?.tipo)}</h3><p className="suave p">{m?.modelo}</p></div></div>
-    <Campo r="Horímetro agora" i={<Info k="horimetro" />} dica={h ? <>Começou com {nu(h.inicial, 1)}{fez > 0 && fez <= 24 && <b>. Trabalhou {horas(fez)}</b>}</> : ultimo || m ? `Última leitura: ${nu(ultimo || m!.horimetro, 1)}` : null}><Num {...f.liga('n')} auto /></Campo>
+    <Campo obr r="Horímetro agora" i={<Info k="horimetro" />} dica={h ? <>Começou com {nu(h.inicial, 1)}{fez > 0 && fez <= 24 && <b>. Trabalhou {horas(fez)}</b>}</> : ultimo || m ? `Última leitura: ${nu(ultimo || m!.horimetro, 1)}` : null}><Num {...f.liga('n')} auto /></Campo>
     <Foto f={foto} muda={setFoto} t="Fotografar o horímetro (opcional)" />
     {h && <><Campo r="Horas paradas na obra (opcional)" i={<Info k="parada" />}><Num {...f.liga('parada')} /></Campo>
-      {ler(f.v.parada) > 0 && <Campo r="Por que parou?"><select value={motivo} onChange={e => setMotivo(e.target.value)}>{MOTIVOS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>}
+      {ler(f.v.parada) > 0 && <Campo obr r="Por que parou?"><select value={motivo} onChange={e => setMotivo(e.target.value)}>{MOTIVOS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>}
       <Campo r="Observação (opcional)"><input {...f.liga('obs')} maxLength={400} /></Campo></>}
   </Janela>
 }
@@ -71,11 +71,11 @@ function LancarObra({ tipo, itens, fechar }: { tipo: GastoObra['tipo']; itens: O
     const b = foto ? await reduzir(foto) : null
     await fazer(() => api.lancarObra(g, b), 'Gasto lançado')
   }}>
-    {itens.length > 1 && <Campo r="Máquina"><select value={qual} onChange={e => setQual(e.target.value)}>{itens.map(i => <option key={i.id} value={i.id}>{rotuloMaq(d.maquinas.find(m => m.id === i.maquina_id))}</option>)}</select></Campo>}
+    {itens.length > 1 && <Campo obr r="Máquina"><select value={qual} onChange={e => setQual(e.target.value)}>{itens.map(i => <option key={i.id} value={i.id}>{rotuloMaq(d.maquinas.find(m => m.id === i.maquina_id))}</option>)}</select></Campo>}
     {mec && <label className="check">Foi troca de óleo<input type="checkbox" checked={oleo} onChange={e => setOleo(e.target.checked)} /></label>}{mec && oleo && <EscolheOleos v={oleos} muda={setOleos} />}
-    {comb && <Campo r="Litros"><Num {...f.liga('litros')} auto /></Campo>}
-    <Campo r={comb ? 'Valor pago (opcional)' : 'Valor pago'} dica={comb ? preco > 0 && isFinite(preco) ? `${rs2(preco)} por litro` : 'Deixe vazio se o diesel é do cliente.' : null}><Num {...f.liga('valor')} rs auto={!comb} /></Campo>
-    <div className="duas"><Campo r={mec && oleo ? 'Horímetro' : 'Horímetro (opcional)'}><Num {...f.liga('hori')} /></Campo><Campo r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo></div>
+    {comb && <Campo obr r="Litros"><Num {...f.liga('litros')} auto /></Campo>}
+    <Campo obr={!comb} r={comb ? 'Valor pago (opcional)' : 'Valor pago'} dica={comb ? preco > 0 && isFinite(preco) ? `${rs2(preco)} por litro` : 'Deixe vazio se o diesel é do cliente.' : null}><Num {...f.liga('valor')} rs auto={!comb} /></Campo>
+    <div className="duas"><Campo obr={mec && oleo} r={mec && oleo ? 'Horímetro' : 'Horímetro (opcional)'}><Num {...f.liga('hori')} /></Campo><Campo obr r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo></div>
     <Campo r="Descrição (opcional)"><input {...f.liga('descricao')} maxLength={200} /></Campo>
     <div className="pilha" style={{ gap: 6 }}><span className="rot">Quem pagou</span><Seg<Pagador> rotulo="Quem pagou" v={quem} muda={setQuem} itens={[['motorista', 'Eu paguei'], ['empresa', 'A empresa']]} /></div>
     {(!comb || !!f.v.valor.trim()) && <CampoForma forma={f.liga('forma')} />}

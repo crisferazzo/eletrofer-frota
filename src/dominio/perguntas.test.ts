@@ -55,3 +55,8 @@ it('o que não entende devolve nulo, e todo exemplo sugerido tem resposta', () =
   for (const q of ['', 'oi', 'qual a previsão do tempo', 'bom dia']) expect(entender(q, d, H)).toBeNull()
   for (const q of EXEMPLOS) expect(r(q).frase.length, q).toBeGreaterThan(10)
 })
+it('gasto sem caminhão nem máquina não disputa com os caminhões, e o valor aparece na nota', () => {
+  const x = { ...d, lancamentos: [...d.lancamentos, lan({ id: 'solto', caminhao_id: null, motorista_id: null, viagem_id: null, tipo: 'pneus', valor: 5, data: '2026-11-12' })] }
+  const a = responder(entender('qual caminhão gastou menos no mês passado?', x, H)!, x, H)
+  expect(a.linhas.map(l => l.nome)).not.toContain('Sem caminhão ou máquina'); expect(a.nota).toMatch('ficaram fora da comparação')
+})

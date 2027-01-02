@@ -4,11 +4,11 @@ import { OLEOS, mapaOleo, oleosDe, type LinhaOleo, type VeiculoOleo } from '../d
 import type { Oleo, PlanoOleo } from '../dominio/tipos'
 import { hoje } from '../dados/api'
 import { Maq, rotuloMaq } from '../maquina'
-import { Campo, Janela, junta, Falta, Num, dt, escreve, nu, useApp, useForm } from '../ui'
+import { Obr, Campo, Janela, junta, Falta, Num, dt, escreve, nu, useApp, useForm } from '../ui'
 import { Veiculo } from '../veiculo'
 
 /** Quais óleos foram trocados. Pode marcar mais de um. */
-export const EscolheOleos = ({ v, muda }: { v: Oleo[]; muda(x: Oleo[]): void }) => <fieldset className="oleos"><legend>Qual óleo foi trocado?</legend>{OLEOS.map(([k, n]) => <label className="check" key={k}>{n}<input type="checkbox" checked={v.includes(k)} onChange={() => muda(OLEOS.map(o => o[0]).filter(o => o === k ? !v.includes(o) : v.includes(o)))} /></label>)}</fieldset>
+export const EscolheOleos = ({ v, muda }: { v: Oleo[]; muda(x: Oleo[]): void }) => <fieldset className="oleos"><legend>Qual óleo foi trocado?<Obr /></legend>{OLEOS.map(([k, n]) => <label className="check" key={k}>{n}<input type="checkbox" checked={v.includes(k)} onChange={() => muda(OLEOS.map(o => o[0]).filter(o => o === k ? !v.includes(o) : v.includes(o)))} /></label>)}</fieldset>
 
 const COR: Record<LinhaOleo['situacao'], string> = { passou: 'var(--ruim)', perto: 'var(--aviso)', em_dia: 'var(--bom)', sem_registro: 'var(--suave)', sem_intervalo: 'var(--suave)' }
 const diz = (l: LinhaOleo, un: string) => l.situacao === 'sem_registro' ? 'Sem registro' : l.situacao === 'sem_intervalo' ? l.rodou != null ? `Há ${nu(l.rodou)} ${un}` : 'Sem intervalo' : l.situacao === 'passou' ? `Passou ${nu(-l.faltam!)} ${un}` : `Faltam ${nu(l.faltam!)} ${un}`

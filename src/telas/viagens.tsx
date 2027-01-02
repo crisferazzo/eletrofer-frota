@@ -94,14 +94,14 @@ export function FormViagem({ v, base: base0, de, cliente, rota: rota0, r, fechar
     await fazer(async () => { for (const c of novos) await api.salvarCliente({ id: c.id, nome: c.nome, telefone: null, prazo_dias: null, ativo: true }); await api.salvarViagem(x, fs, rota?.chave === chave ? paraViagem(rota.o, x.id) : undefined); if (f.v.proposta) await api.propostaViagem(f.v.proposta, x.id).catch(() => { /* a viagem já está criada */ }); await rasc.concluir() }, v ? 'Viagem salva' : 'Viagem criada')
   }}>
     <Etapa n={0}>{de && <p className="suave">Trajeto, km, cliente e frete vieram da viagem {de.numero}. Confira a data e salve.</p>}
-    <div className="duas"><Campo r="Caminhão"><select id="f-cam" value={f.v.caminhao} onChange={e => troca(e.target.value)}>{d.caminhoes.filter(c => c.ativo || c.id === v?.caminhao_id).map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>
-      <Campo r="Motorista"><select {...f.liga('motorista')} onChange={e => { escolheu.current = true; f.liga('motorista').onChange(e) }}>{d.motoristas.filter(m => (m.ativo && m.dirige !== false) || m.id === v?.motorista_id).map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></Campo>
-      <Cidade id="f-origem" r="Cidade de saída" v={f.v.origem} muda={x => f.setV(a => ({ ...a, origem: x }))} /><Cidade id="f-destino" r="Cidade de destino" v={f.v.destino} muda={x => f.setV(a => ({ ...a, destino: x }))} />
+    <div className="duas"><Campo obr r="Caminhão"><select id="f-cam" value={f.v.caminhao} onChange={e => troca(e.target.value)}>{d.caminhoes.filter(c => c.ativo || c.id === v?.caminhao_id).map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>
+      <Campo obr r="Motorista"><select {...f.liga('motorista')} onChange={e => { escolheu.current = true; f.liga('motorista').onChange(e) }}>{d.motoristas.filter(m => (m.ativo && m.dirige !== false) || m.id === v?.motorista_id).map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></Campo>
+      <Cidade obr id="f-origem" r="Cidade de saída" v={f.v.origem} muda={x => f.setV(a => ({ ...a, origem: x }))} /><Cidade obr id="f-destino" r="Cidade de destino" v={f.v.destino} muda={x => f.setV(a => ({ ...a, destino: x }))} />
       {(conta.indo || conta.t) && <p className="suave p cheio" role="status">{conta.indo ? <><span className="gira" /> Calculando os km deste caminho</> : conta.t}</p>}
       <BotaoRota cheia ok={rota?.chave === chave} ativo={pronta} abrir={() => setMapa(true)} />
       <CamposKm f={f} />
-      <Campo r="Dias, com a volta"><Num {...f.liga('dias')} /></Campo>
-      <Campo r="Data de saída"><input type="date" {...f.liga('data')} /></Campo>{bate.map(b => <p className="nota cheio" key={b.v.id}>{b.quem === 'motorista' ? nomeDe(d, b.v.motorista_id) : `O caminhão ${camDe(d, b.v.caminhao_id)?.placa}`} já tem a viagem {b.v.numero}, para {b.v.destino}, de {dt(b.v.data_saida)} a {dt(b.volta)}. Confira antes de salvar.</p>)}</div></Etapa>
+      <Campo obr r="Dias, com a volta"><Num {...f.liga('dias')} /></Campo>
+      <Campo obr r="Data de saída"><input type="date" {...f.liga('data')} /></Campo>{bate.map(b => <p className="nota cheio" key={b.v.id}>{b.quem === 'motorista' ? nomeDe(d, b.v.motorista_id) : `O caminhão ${camDe(d, b.v.caminhao_id)?.placa}`} já tem a viagem {b.v.numero}, para {b.v.destino}, de {dt(b.v.data_saida)} a {dt(b.volta)}. Confira antes de salvar.</p>)}</div></Etapa>
     <Etapa n={1}><div className="duas"><TipoCarga v={f.v.carga} muda={x => f.setV(a => ({ ...a, carga: x }))} />{v && <Campo r="Situação" dica="Iniciar e concluir é feito pelo motorista, com o km do painel."><select {...f.liga('status')}><option value={v.status}>{SIT[v.status]}</option>{v.status !== 'cancelada' && <option value="cancelada">Cancelada</option>}</select></Campo>}</div>
     {n('km') > 0 && (pedagio > 0 || feita?.temPedagio) && <div className="linha" style={{ gap: 2, flexWrap: 'nowrap' }}><p className="suave p">{pedagio > 0 ? <>Pedágio previsto pelo app: <b className="num">{rs(pedagio)}</b></> : 'Este caminho tem pedágio. O valor entra quando o motorista lançar.'}</p><Info k="pedagio_previsto" /></div>}
     <div id="f-fretes" tabIndex={-1} className="pilha"><ErroDe campo="f-fretes" /><EditorFretes motorista={f.v.motorista} xs={fretes} muda={setFretes} origem={f.v.origem} destino={f.v.destino} /></div></Etapa>{rasc.aviso}
@@ -109,8 +109,8 @@ export function FormViagem({ v, base: base0, de, cliente, rota: rota0, r, fechar
 }
 /** Km da ida e da volta. A volta acompanha a ida até a pessoa mudar. */
 export const CamposKm = ({ f }: { f: { v: Record<string, string>; setV(g: (x: any) => any): void; liga(k: any): { id: string; value: string; onChange: (e: any) => void } } }) => <>
-  <Campo r="Ida com carga (km)" i={<Info k="km_ida" />} dica="Da saída até a entrega."><Num {...f.liga('km')} onChange={e => { const km = e.target.value; f.setV(x => ({ ...x, km, vazio: x.vazio === x.km ? km : x.vazio })) }} /></Campo>
-  <Campo r="Volta sem carga (km)" i={<Info k="km_volta" />} dica="Se voltar carregado, ponha 0."><Num {...f.liga('vazio')} /></Campo></>
+  <Campo obr r="Ida com carga (km)" i={<Info k="km_ida" />} dica="Da saída até a entrega."><Num {...f.liga('km')} onChange={e => { const km = e.target.value; f.setV(x => ({ ...x, km, vazio: x.vazio === x.km ? km : x.vazio })) }} /></Campo>
+  <Campo obr r="Volta sem carga (km)" i={<Info k="km_volta" />} dica="Se voltar carregado, ponha 0."><Num {...f.liga('vazio')} /></Campo></>
 /** Rota calculada e para qual caminhão e trajeto ela vale. */
 export interface RotaFeita { chave: string; o: OpcaoRota }
 /** Km de ida; a volta vazia acompanha quando era igual. Pedágio de ida, e de volta se o caminhão volta. */

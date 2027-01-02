@@ -118,7 +118,7 @@ function pagouCaro(l: Lancamento, d: Dados, hoje: string, placa: string): NovoAv
   return dif >= .15 && dif * l.litros! >= 60 ? [aviso('admins', 'oficina', `caro:${l.id}`, `${placa} abasteceu a ${rs(preco)}`, `No ${b.nome}, na mesma rota, a frota pagou ${rs(b.preco!)}. Diferença de ${rs(dif * l.litros!)} neste abastecimento.`, '/postos')] : []
 }
 function doGasto(l: Lancamento, d: Dados, hoje: string): NovoAviso[] {
-  const { placa, nome } = ajuda(d), r: NovoAviso[] = [], p = placa(l.caminhao_id), link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : '/'
+  const { placa, nome } = ajuda(d), r: NovoAviso[] = [], p = placa(l.caminhao_id ?? ''), link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : '/'
   const servico = d.servicos.find(s => s.id === l.servico_id)?.nome, quem = d.prestadores.find(x => x.id === l.prestador_id)?.nome
   const volta = l.servico_id ? retornos(d).find(x => x.para.id === l.id) : undefined
   if (volta) r.push(aviso('admins', 'oficina', `gasto:${l.id}`, `${p}: ${servico}, de novo após ${volta.dias} dia${volta.dias === 1 ? '' : 's'}`, `O conserto anterior foi feito por ${d.prestadores.find(x => x.id === volta.de.prestador_id)?.nome ?? 'outra oficina'}. Novo gasto de ${rs(l.valor)}.`, '/oficinas'))

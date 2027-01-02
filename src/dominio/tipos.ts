@@ -60,7 +60,7 @@ export interface Viagem {
   km_previsto: number; km_vazio: number; pedagio_previsto: number; km_inicial: number | null; km_final: number | null
 }
 export interface Lancamento extends Pagamento {
-  id: string; caminhao_id: string; motorista_id: string | null; viagem_id: string | null; tipo: TipoLancamento; data: string
+  id: string; /** Nulo: o escritório lançou sem saber de qual caminhão ou máquina é. */ caminhao_id: string | null; motorista_id: string | null; viagem_id: string | null; tipo: TipoLancamento; data: string
   valor: number; litros: number | null; km: number | null; tanque_cheio: boolean; descricao: string | null; comprovante: string | null
   prestador_id?: string | null; servico_id?: string | null; posto_id?: string | null
   /** Quem tirou do bolso. vencimento: compra a prazo, só quando a empresa paga. */

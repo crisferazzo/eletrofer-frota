@@ -86,11 +86,11 @@ const GR: Record<Grupo, string> = { cliente: 'por cliente', caminhao: 'por camin
 
 export function responder(p: Pedido, d: Dados, hoje: string): Resposta {
   const f = (k: Grupo) => p.filtros.find(x => x.k === k), nomeF = p.filtros.map(x => x.nome).join(', ')
-  const placa = (id: string) => d.caminhoes.find(c => c.id === id)?.placa ?? '', mot = (id: string | null) => d.motoristas.find(m => m.id === id)?.nome ?? 'Sem motorista'
+  const placa = (id: string | null) => id === null ? 'Sem caminhão ou máquina' : d.caminhoes.find(c => c.id === id)?.placa ?? '', mot = (id: string | null) => d.motoristas.find(m => m.id === id)?.nome ?? 'Sem motorista'
   const semTempo = ['receber', 'pagar', 'atraso', 'consumo'].includes(p.metrica)
   const titulo = [p.metrica === 'gasto' && p.tipo ? TIPO[p.tipo] : NOME[p.metrica], p.grupo && GR[p.grupo], !semTempo && p.periodo.nome, nomeF && `(${nomeF})`].filter(Boolean).join(' ')
   const vazia = (frase: string): Resposta => ({ titulo, frase, linhas: [] })
-  const passaV = (v: { caminhao_id: string; motorista_id: string | null; destino?: string }) => (!f('caminhao') || v.caminhao_id === f('caminhao')!.id) && (!f('motorista') || v.motorista_id === f('motorista')!.id) && (!f('rota') || (v.destino != null && semAcento(cidade(v.destino)) === f('rota')!.id))
+  const passaV = (v: { caminhao_id: string | null; motorista_id: string | null; destino?: string }) => (!f('caminhao') || v.caminhao_id === f('caminhao')!.id) && (!f('motorista') || v.motorista_id === f('motorista')!.id) && (!f('rota') || (v.destino != null && semAcento(cidade(v.destino)) === f('rota')!.id))
   type L = { nome: string; v: number; sub?: string }
   const monta = (xs: L[], fmt: (n: number) => string, frase: (topo: L, todos: L[]) => string, nota?: string, cresce = false): Resposta => {
     const o = [...xs].sort((a, b) => cresce !== p.menor ? a.v - b.v : b.v - a.v), mx = Math.max(...o.map(x => Math.abs(x.v)), 1e-9)
@@ -123,9 +123,11 @@ export function responder(p: Pedido, d: Dados, hoje: string): Resposta {
     const ls = d.lancamentos.filter(l => l.data >= p.periodo.de && l.data <= p.periodo.ate && (!p.tipo || l.tipo === p.tipo) && passaV({ ...l, destino: f('rota') || p.grupo === 'rota' ? dest(l) : undefined }))
     if (!ls.length) return vazia(`Nenhum gasto lançado ${p.periodo.nome}.`)
     const t = ls.reduce((s, l) => s + l.valor, 0), g = p.grupo === 'cliente' ? null : p.grupo
+    // "Sem caminhão" não é um caminhão: fica fora da comparação, e o valor aparece na nota
+    const comparados = g === 'caminhao' ? ls.filter(l => l.caminhao_id !== null) : ls, fora = t - comparados.reduce((s, l) => s + l.valor, 0)
     const ch = (l: typeof ls[number]) => g === 'caminhao' ? placa(l.caminhao_id) : g === 'motorista' ? mot(l.motorista_id) : g === 'rota' ? cidade(dest(l) ?? 'Fora de viagem') : g === 'oficina' ? d.prestadores.find(x => x.id === l.prestador_id)?.nome ?? 'Sem oficina' : g === 'mes' ? mesNome(l.data) : TIPO[l.tipo]
-    const m = new Map<string, L & { n: number }>(); for (const l of ls) { const k = ch(l), x = m.get(k) ?? { nome: k, v: 0, n: 0 }; x.v += l.valor; x.n++; x.sub = `${x.n} ${x.n === 1 ? 'lançamento' : 'lançamentos'}`; m.set(k, x) }
-    return monta([...m.values()], rs, x => g ? `${x.nome} gastou ${p.menor ? 'menos' : 'mais'}: ${rs(x.v)} ${p.periodo.nome}.` : `${rs(t)} ${p.periodo.nome}.`, `Total: ${rs(t)}. Soma das notas lançadas.`)
+    const m = new Map<string, L & { n: number }>(); for (const l of comparados) { const k = ch(l), x = m.get(k) ?? { nome: k, v: 0, n: 0 }; x.v += l.valor; x.n++; x.sub = `${x.n} ${x.n === 1 ? 'lançamento' : 'lançamentos'}`; m.set(k, x) }
+    return monta([...m.values()], rs, x => g ? `${x.nome} gastou ${p.menor ? 'menos' : 'mais'}: ${rs(x.v)} ${p.periodo.nome}.` : `${rs(t)} ${p.periodo.nome}.`, `Total: ${rs(t)}. Soma das notas lançadas.${fora ? ` ${rs(fora)} sem caminhão nem máquina ficaram fora da comparação.` : ''}`)
   }
 
   let as: AnaliseViagem[] = noPeriodo(d, p.periodo).filter(a => passaV(a.viagem))

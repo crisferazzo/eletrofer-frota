@@ -378,8 +378,12 @@ const comoGasto = (d, g) => ({
 	...g.deposito_id && { deposito_id: g.deposito_id }
 });
 const maquinasAPagar = (d, pagas = false) => d.obraGastos.filter((g) => g.vencimento && g.pago_por === "empresa" && !!g.pago_em === pagas).map((g) => comoGasto(d, g));
+const SEM_VEICULO = "Sem caminhão ou máquina";
+/** O escritório lançou sem saber de quem é: fica fora do custo de cada caminhão e máquina até alguém ligar. */
+const semVeiculo = (l) => l.caminhao_id === null;
 /** Placa, máquina ou depósito: de quem é a conta. */
 function deQuem(d, l) {
+	if (l.caminhao_id === null) return SEM_VEICULO;
 	const m = d.maquinas.find((x) => x.id === l.maquina_id);
 	return d.caminhoes.find((c) => c.id === l.caminhao_id)?.placa ?? (m ? `${nomeMaquina(m.tipo)} ${m.identificacao ?? m.modelo}` : l.deposito_id ? "Depósito" : "Máquina");
 }
@@ -392,10 +396,11 @@ function vencendo(d, hoje, de, ate) {
 		data: l.vencimento,
 		valor: Number(l.valor),
 		nome: l.descricao || nomeTipo(l.tipo),
-		sub: l.id.startsWith("compra:") ? "Compra de diesel" : `${nomeTipo(l.tipo)}, ${deQuem(d, l)}`,
+		sub: l.id.startsWith("compra:") ? "Compra de diesel" : `${nomeTipo(l.tipo)}, ${semVeiculo(l) ? SEM_VEICULO.toLowerCase() : deQuem(d, l)}`,
 		forma: l.forma ?? null,
 		dados: l.dados_pagamento ?? null,
-		l
+		l,
+		solto: semVeiculo(l)
 	}));
 	const inicio = !de || de < hoje ? hoje : de, ps = d.financiamentos.flatMap((f) => {
 		const s = situacao(f, maisDias(inicio, -1)), r = [];
@@ -1052,7 +1057,7 @@ function pagouCaro(l, d, hoje, placa) {
 	return dif >= .15 && dif * l.litros >= 60 ? [aviso("admins", "oficina", `caro:${l.id}`, `${placa} abasteceu a ${rs(preco)}`, `No ${b.nome}, na mesma rota, a frota pagou ${rs(b.preco)}. Diferença de ${rs(dif * l.litros)} neste abastecimento.`, "/postos")] : [];
 }
 function doGasto(l, d, hoje) {
-	const { placa, nome } = ajuda(d), r = [], p = placa(l.caminhao_id), link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : "/";
+	const { placa, nome } = ajuda(d), r = [], p = placa(l.caminhao_id ?? ""), link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : "/";
 	const servico = d.servicos.find((s) => s.id === l.servico_id)?.nome, quem = d.prestadores.find((x) => x.id === l.prestador_id)?.nome;
 	const volta = l.servico_id ? retornos(d).find((x) => x.para.id === l.id) : void 0;
 	if (volta) r.push(aviso("admins", "oficina", `gasto:${l.id}`, `${p}: ${servico}, de novo após ${volta.dias} dia${volta.dias === 1 ? "" : "s"}`, `O conserto anterior foi feito por ${d.prestadores.find((x) => x.id === volta.de.prestador_id)?.nome ?? "outra oficina"}. Novo gasto de ${rs(l.valor)}.`, "/oficinas"));

@@ -302,6 +302,7 @@ export const api: Api = {
   receberFrete: (id, recebido, recebido_em) => ok(sb.from('viagem_fretes').update({ recebido, recebido_em }).eq('id', id)),
   pagarConta: (id, pago_em) => id.startsWith('compra:') ? ok(sb.from('deposito_compras').update({ pago_em }).eq('movimento_id', id.slice(7))) : id.startsWith('obra:') ? ok(sb.from('obra_gastos').update({ pago_em }).eq('id', id.slice(5))) : ok(sb.from('lancamentos').update({ pago_em }).eq('id', id)),
   conferirGasto: id => ok(sb.from('lancamentos').update({ conferido: true }).eq('id', id)),
+  ligarMaquina: (id, maquina) => ok(sb.rpc('ligar_gasto_maquina', { p_id: id, p_maquina: maquina })),
   async corrigirLancamento(l) {
     const i = (await listar(eu())).find(x => x.id === l.id)
     if (i?.tipo === 'lancar') { const { pendente: _, ...n } = l; return void await guardar({ ...i, l: n, erro: undefined }) } // ainda não subiu: troca na fila

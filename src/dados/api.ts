@@ -86,6 +86,8 @@ export interface Api {
   pagarConta(id: string, em: string | null): Promise<void>
   conferirGasto(id: string): Promise<void>
   corrigirLancamento(l: Lancamento): Promise<void>
+  /** Liga a uma máquina um gasto lançado sem caminhão nem máquina. */
+  ligarMaquina(id: string, maquina: string): Promise<void>
   fecharAcerto(a: AcertoFechado): Promise<void>
   reabrirAcerto(viagem: string): Promise<void>
   pagarAcerto(viagem: string, em: string | null, forma: FormaPagamento | null): Promise<void>

@@ -80,5 +80,5 @@ export function anotarPosto(d: Dados, l: Lancamento, p: PostoNovo) {
 export function anotar(d: Dados, l: Lancamento, o: Oficina) {
   if (!d.prestadores.some(p => p.id === o.prestador.id)) d.prestadores.push({ ...o.prestador, ativo: true })
   if (!d.servicos.some(s => s.id === o.servico.id)) d.servicos.push({ ...o.servico, retorno_dias: 365, ativo: true })
-  if (!d.oficina.some(x => x.id === l.id)) d.oficina.push({ id: l.id, caminhao_id: l.caminhao_id, prestador_id: o.prestador.id, servico_id: o.servico.id, data: l.data, km: l.km })
+  if (!d.oficina.some(x => x.id === l.id)) d.oficina.push({ id: l.id, caminhao_id: l.caminhao_id!, prestador_id: o.prestador.id, servico_id: o.servico.id, data: l.data, km: l.km })
 }

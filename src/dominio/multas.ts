@@ -32,7 +32,7 @@ export function quemDirigia(d: Pick<Dados, 'viagens' | 'atribuicoes'>, caminhao:
 
 export type SituacaoMulta = 'prazo' | 'cobranca' | 'pagar' | 'paga' | 'cancelada'
 /** Uma linha da tela. Sem m: multa lançada só como gasto. Sem l: a cobrança ainda não chegou. valor: o que se paga ou, antes da cobrança, o valor cheio. */
-export interface LinhaMulta { id: string; m?: Multa; l?: Lancamento; data: string; descricao: string; caminhao_id: string; maquina_id?: string | null; motorista_id: string | null; valor: number | null; situacao: SituacaoMulta }
+export interface LinhaMulta { id: string; m?: Multa; l?: Lancamento; data: string; descricao: string; caminhao_id: string | null; maquina_id?: string | null; motorista_id: string | null; valor: number | null; situacao: SituacaoMulta }
 export function linhasDeMulta(d: Dados, hoje: string): LinhaMulta[] {
   const contas = new Map(todosGastos(d).filter(l => l.tipo === 'multa').map(l => [l.id, l]))
   const ms = d.multas.map((m): LinhaMulta => {

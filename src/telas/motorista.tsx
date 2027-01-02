@@ -74,20 +74,20 @@ function Lancar({ tipo, fechar }: { tipo: TipoLancamento; fechar(): void }) {
     const cad = d.postos.find(p => p.id === posto?.id)
     await fazer(() => api.lancar(l, b, mec ? { oficina: { servico: servico!, prestador: quem! } } : posto ? { posto: { id: posto.id, nome: posto.nome, lat: cad?.lat ?? lugar?.[0] ?? null, lon: cad?.lon ?? lugar?.[1] ?? null } } : undefined), 'Gasto lançado')
   }}>
-    {cams.length > 1 && <Campo r="Caminhão"><select value={cam!.id} onChange={e => setQual(e.target.value)}>{cams.map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>}
-    {mec && <><Escolha id="f-servico" r="Serviço feito" dica="Buscar ou incluir" itens={ordena(d.servicos).sort((a, b) => +ehTrocaDeOleo(b.nome) - +ehTrocaDeOleo(a.nome))} todos={d.servicos} v={servico} muda={setServico} incluir="s" />
+    {cams.length > 1 && <Campo obr r="Caminhão"><select value={cam!.id} onChange={e => setQual(e.target.value)}>{cams.map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>}
+    {mec && <><Escolha id="f-servico" obr r="Serviço feito" dica="Buscar ou incluir" itens={ordena(d.servicos).sort((a, b) => +ehTrocaDeOleo(b.nome) - +ehTrocaDeOleo(a.nome))} todos={d.servicos} v={servico} muda={setServico} incluir="s" />
       {oleo && <EscolheOleos v={oleos} muda={setOleos} />}
-      {servico && <><Escolha id="f-quem" r="Mecânico ou oficina" dica="Buscar ou incluir" itens={ordena(d.prestadores)} todos={d.prestadores} v={quem} muda={setQuem} incluir="s" /><Aviso cam={cam!.id} servico={servico} em={f.v.data} mecanico={quem} /></>}</>}
-    {feitas.length > 0 && <Campo r="De qual viagem é este gasto?"><select value={viagem ?? ''} onChange={e => setEscolhida(e.target.value)}>{feitas.map(v => <option key={v.id} value={v.id}>{v.destino}, chegou {dt(v.data_chegada ?? v.data_saida)}</option>)}<option value="">Nenhuma viagem</option></select></Campo>}
+      {servico && <><Escolha id="f-quem" obr r="Mecânico ou oficina" dica="Buscar ou incluir" itens={ordena(d.prestadores)} todos={d.prestadores} v={quem} muda={setQuem} incluir="s" /><Aviso cam={cam!.id} servico={servico} em={f.v.data} mecanico={quem} /></>}</>}
+    {feitas.length > 0 && <Campo obr r="De qual viagem é este gasto?"><select value={viagem ?? ''} onChange={e => setEscolhida(e.target.value)}>{feitas.map(v => <option key={v.id} value={v.id}>{v.destino}, chegou {dt(v.data_chegada ?? v.data_saida)}</option>)}<option value="">Nenhuma viagem</option></select></Campo>}
     {!daAtual && !viagem && quemPagou === 'motorista' && <p className="nota">Este gasto não está ligado a uma viagem, então não entra em nenhum acerto. Para receber de volta, avise o escritório.</p>}
-    <Campo r="Valor pago"><Num {...f.liga('valor')} rs auto={!mec} /></Campo>
-    {comb && <Campo r="Litros" dica={preco > 0 && isFinite(preco) ? <>{rs2(preco)} por litro{(preco < 3 || preco > 12) && <b> — confira os valores</b>}</> : null}><Num {...f.liga('litros')} /></Campo>}
-    <Campo r={comb || rev || oleo ? 'Km do painel' : 'Km do painel (opcional)'} dica={`${rev ? 'Serve para avisar a próxima revisão. ' : oleo ? 'Serve para avisar a próxima troca. ' : ''}Último registro: ${nu(cam!.km_atual)} km`}><Num {...f.liga('km')} /></Campo>
+    <Campo obr r="Valor pago"><Num {...f.liga('valor')} rs auto={!mec} /></Campo>
+    {comb && <Campo obr r="Litros" dica={preco > 0 && isFinite(preco) ? <>{rs2(preco)} por litro{(preco < 3 || preco > 12) && <b> — confira os valores</b>}</> : null}><Num {...f.liga('litros')} /></Campo>}
+    <Campo obr={comb || rev || oleo} r={comb || rev || oleo ? 'Km do painel' : 'Km do painel (opcional)'} dica={`${rev ? 'Serve para avisar a próxima revisão. ' : oleo ? 'Serve para avisar a próxima troca. ' : ''}Último registro: ${nu(cam!.km_atual)} km`}><Num {...f.liga('km')} /></Campo>
     {comb && <div className="linha" style={{ gap: 6, flexWrap: 'nowrap' }}><label className="check" style={{ flex: 1 }}>Completei o tanque<input type="checkbox" checked={cheio} onChange={e => setCheio(e.target.checked)} /></label><Info k="tanque" /></div>}
     {comb && <div className="pilha" style={{ gap: 8 }}>{!posto && <button type="button" className="bt" disabled={gps.indo} onClick={() => void acha()}>{gps.indo ? <span className="gira" /> : <Icone n="alvo" />}Usar o posto onde estou</button>}<Escolha r="Posto" dica="Buscar ou incluir" itens={postos} todos={d.postos} v={posto} muda={x => { setPosto(x); if (!x) setGps({}) }} incluir="s" sub={x => { const v = precoVale(d.postos.find(p => p.id === x.id)!, hoje()); return v != null && <small className="suave">{rs2(v)}</small> }} />
       {gps.m && <p className="suave p" role="status">{gps.m}</p>}
       {outro && <p className="nota">No {outro.nome}, neste mesmo caminho, a frota pagou {rs2(outro.preco!)} por litro. Fica para a próxima.</p>}</div>}
-    <div className={comb ? '' : 'duas'}><Campo r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo>{!comb && <Campo r="Descrição (opcional)"><input {...f.liga('descricao')} /></Campo>}</div>
+    <div className={comb ? '' : 'duas'}><Campo obr r="Data"><input type="date" max={hoje()} {...f.liga('data')} /></Campo>{!comb && <Campo r="Descrição (opcional)"><input {...f.liga('descricao')} /></Campo>}</div>
     <div className="com-i pilha" style={{ gap: 6 }}><Info k="quem_pagou" /><span className="rot">Quem pagou</span><Seg<Pagador> rotulo="Quem pagou" v={quemPagou} muda={setQuemPagou} itens={[['motorista', 'Eu paguei'], ['empresa', 'A empresa']]} /><small className="suave">{quemPagou === 'motorista' ? 'Com seu dinheiro ou com o adiantamento.' : tipo === 'pedagio' ? 'Inclui tag e vale-pedágio.' : 'Conta da empresa ou compra a prazo.'}</small></div>
     {quemPagou === 'empresa' && tipo !== 'pedagio' && <Campo r="Vencimento, se for a prazo"><input type="date" {...f.liga('vence')} /></Campo>}
     <CampoForma forma={f.liga('forma')} />
@@ -109,7 +109,7 @@ function KmJanela({ v, fechar }: { v: Viagem; fechar(): void }) {
     confira(fim ? kmRodado(km, v.km_inicial!, v.km_previsto + v.km_vazio) : kmPainel(km, cam?.km_atual ?? 0, 1000))
     await fazer(() => fim ? api.concluirViagem(v.id, km) : api.iniciarViagem(v.id, km), fim ? 'Viagem concluída' : 'Boa viagem!')
   }}>
-    <Trajeto v={v} /><Campo r="Km do painel agora" dica={fim ? `Saiu com ${nu(v.km_inicial!)} km${rodou > 0 ? `. Rodou ${nu(rodou)} km` : ''}` : null}><Num {...f.liga('km')} auto /></Campo>
+    <Trajeto v={v} /><Campo obr r="Km do painel agora" dica={fim ? `Saiu com ${nu(v.km_inicial!)} km${rodou > 0 ? `. Rodou ${nu(rodou)} km` : ''}` : null}><Num {...f.liga('km')} auto /></Campo>
     {!fim && !!cam?.km_atual && <Alterado.Consumer>{alterou => <button type="button" className="bt" onClick={() => { alterou('f-km'); f.setV({ km: escreve(cam.km_atual) }) }}>É este mesmo: {nu(cam.km_atual)}</button>}</Alterado.Consumer>}
     {fim && <p className="suave p">Conclua ao voltar para a base, para contar o trecho vazio.</p>}
   </Janela>
@@ -149,7 +149,7 @@ function Rota() {
     <h1>Rota</h1>
     {v && r && <section className="papel pilha"><div><h2>{v.destino}</h2><p className="suave p">{v === atual ? 'Viagem de agora' : `Sai ${dt(v.data_saida)}`}</p></div><RotaCartao rota={r} viagem={v.id} titulo={`${cidade(v.origem)} a ${cidade(v.destino)}`} caminhao={v.caminhao_id} h={220} /></section>}
     {v && r && <CartaoDiesel v={v} />}
-    {r && !outra ? <button className="bt" onClick={() => setOutra(true)}>Comparar outro caminho</button> : <form className="papel pilha" onSubmit={e => { e.preventDefault(); buscar() }}><div><h2>Qual caminho sai mais barato?</h2><p className="suave p" style={{ marginTop: 4 }}>A conta usa a altura, o peso e o consumo do seu caminhão.</p></div><Cidade id="f-origem" r="Cidade de saída" v={f.v.origem} muda={x => f.setV(a => ({ ...a, origem: x }))} /><Cidade id="f-destino" r="Cidade de destino" v={f.v.destino} muda={x => f.setV(a => ({ ...a, destino: x }))} />{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">Comparar rotas</button></form>}
+    {r && !outra ? <button className="bt" onClick={() => setOutra(true)}>Comparar outro caminho</button> : <form className="papel pilha" onSubmit={e => { e.preventDefault(); buscar() }}><div><h2>Qual caminho sai mais barato?</h2><p className="suave p" style={{ marginTop: 4 }}>A conta usa a altura, o peso e o consumo do seu caminhão.</p></div><Cidade obr id="f-origem" r="Cidade de saída" v={f.v.origem} muda={x => f.setV(a => ({ ...a, origem: x }))} /><Cidade obr id="f-destino" r="Cidade de destino" v={f.v.destino} muda={x => f.setV(a => ({ ...a, destino: x }))} />{erro && <p className="erro" role="alert">{erro}</p>}<button className="bt forte g">Comparar rotas</button></form>}
     {q && <section className="papel"><Comparar key={q.n} cam={cam} origem={q.o} destino={q.d} acao="Usar nesta viagem" escolher={daViagem ? async o => { await fazer(() => api.escolherRota(paraViagem(o, v!.id)), 'Rota escolhida'); setQ(null); setOutra(false); scrollTo({ top: 0, behavior: 'smooth' }) } : undefined} /></section>}
   </>
 }

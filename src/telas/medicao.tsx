@@ -73,11 +73,11 @@ export function FormMedicao({ o, fechar }: { o: Obra; fechar(): void }) {
     await fazer(() => api.fecharMedicao({ id: crypto.randomUUID(), obra_id: o.id, numero, ate: c.ate, itens: p.itens, desconto, valor, vencimento: c.vence, forma_pagamento: (f.v.forma || null) as FormaPagamento | null, obs: f.v.obs.trim().slice(0, 400) || null, recebido: 0, recebido_em: null, criado_em: new Date().toISOString() }, p.dias), 'Medição fechada. Agora envie o PDF ao cliente')
   }}>
     <p className="suave">{o.nome}{cliente && `, ${cliente.nome}`}</p>
-    <Campo r="Cobrar os dias até" dica={p.dias.length ? `${p.dias.length} ${p.dias.length === 1 ? 'dia entra' : 'dias entram'} nesta medição.` : 'Nenhum dia novo até esta data.'}><input type="date" max={h} {...f.liga('ate')} /></Campo>
+    <Campo obr r="Cobrar os dias até" dica={p.dias.length ? `${p.dias.length} ${p.dias.length === 1 ? 'dia entra' : 'dias entram'} nesta medição.` : 'Nenhum dia novo até esta data.'}><input type="date" max={h} {...f.liga('ate')} /></Campo>
     {aberto && <p className="nota">Há um dia aberto agora. Ele fica para a próxima medição.</p>}
     {falta > 0 && <label className="check">Cobrar {horas(falta)} que faltam do mínimo<input type="checkbox" checked={minimo} onChange={e => setMinimo(e.target.checked)} /></label>}
     {p.itens.length > 0 && <Conta d={d} itens={p.itens} desconto={desc} total={total} />}
-    <div className="duas"><Campo r="Vencimento"><input type="date" {...f.liga('vence')} /></Campo><Campo r="Forma de pagamento"><select {...f.liga('forma')}><Formas /></select></Campo><Campo r="Desconto (opcional)"><Num {...f.liga('desconto')} rs /></Campo></div>
+    <div className="duas"><Campo obr r="Vencimento"><input type="date" {...f.liga('vence')} /></Campo><Campo r="Forma de pagamento"><select {...f.liga('forma')}><Formas /></select></Campo><Campo r="Desconto (opcional)"><Num {...f.liga('desconto')} rs /></Campo></div>
     <Campo r="Observação para o cliente (opcional)"><input {...f.liga('obs')} maxLength={400} /></Campo>
   </Janela>
 }

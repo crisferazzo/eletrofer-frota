@@ -31,7 +31,7 @@ export function JanelaTanque({ cam, fechar }: { cam: Caminhao; fechar(): void })
     await fazer(() => api.informarTanque(cam.id, km, l), 'Diesel atualizado')
   }}><p className="suave">Olhe o marcador do painel e toque no que mais se parece.</p>
     <div className="niveis">{([['Reserva', .1], ['1/4', .25], ['1/2', .5], ['3/4', .75], ['Cheio', 1]] as const).map(([n, k]) => { const l = String(Math.round(cap * k)); return <Alterado.Consumer key={n}>{alterou => <button type="button" aria-pressed={f.v.litros === l} onClick={() => { alterou('f-litros'); f.setV(v => ({ ...v, litros: l })) }}><i><b style={{ height: k * 100 + '%' }} /></i>{n}</button>}</Alterado.Consumer> })}</div>
-    <div className="duas"><Campo r="Litros" dica={`Cabem ${nu(cap)} no tanque.`}><Num {...f.liga('litros')} /></Campo><Campo r="Km do painel"><Num {...f.liga('km')} /></Campo></div></Janela>
+    <div className="duas"><Campo obr r="Litros" dica={`Cabem ${nu(cap)} no tanque.`}><Num {...f.liga('litros')} /></Campo><Campo obr r="Km do painel"><Num {...f.liga('km')} /></Campo></div></Janela>
 }
 
 /** Quanto diesel resta, até onde ele leva e onde abastecer. */
@@ -80,7 +80,7 @@ export function Postos({ abas }: { abas: ReactNode }) {
 function FormPosto({ p, fechar }: { p: Posto; fechar(): void }) {
   const { d, api, fazer } = useApp(), f = useForm({ nome: p.nome }), [ativo, setAtivo] = useState(p.ativo), ls = d.lancamentos.filter(l => l.posto_id === p.id && l.litros).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 20)
   return <Janela titulo={p.nome} fechar={fechar} enviar={async () => { const nome = f.txt('nome', 'Nome').replace(/\s+/g, ' '); if (nome.length < 2 || nome.length > 80) throw new Error('Confira o campo "Nome".'); await fazer(() => api.salvarPosto({ ...p, nome, ativo }), 'Posto salvo') }}>
-    <Campo r="Nome do posto"><input {...f.liga('nome')} /></Campo><label className="check"><span>Aparece nas sugestões<small className="suave">Desligue se o diesel for ruim ou o posto fechou.</small></span><input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /></label>
+    <Campo obr r="Nome do posto"><input {...f.liga('nome')} /></Campo><label className="check"><span>Aparece nas sugestões<small className="suave">Desligue se o diesel for ruim ou o posto fechou.</small></span><input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /></label>
     {p.lat != null ? <a className="bt" href={`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`} target="_blank" rel="noreferrer"><Icone n="alvo" />Ver onde fica</a> : <p className="nota">Este posto ainda não tem lugar no mapa e por isso não entra nas sugestões. O lugar é salvo quando o motorista toca em "Usar o posto onde estou".</p>}
     <div><h3>Abastecimentos</h3>{ls.map(l => <div className="fila via" key={l.id}><div>{dt(l.data)}, {d.caminhoes.find(c => c.id === l.caminhao_id)?.placa}<p className="suave p">{nu(l.litros!)} litros</p></div><b className="num">{rs2(l.valor / l.litros!)}</b></div>)}{!ls.length && <p className="suave">Nenhum ainda.</p>}</div></Janela>
 }

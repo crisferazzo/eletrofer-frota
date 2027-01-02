@@ -183,9 +183,11 @@ export function Recolhido({ titulo, aberto = false, children }: { titulo: string
 /** Identificadores dos campos, mesmo embrulhados (a cidade, com a lista de sugestões, por exemplo). */
 const idsDe = (n: ReactNode): string[] => Children.toArray(n).flatMap(x => { if (!isValidElement(x)) return []; const p = x.props as { id?: string; children?: ReactNode }; return [...(p.id ? [p.id] : []), ...idsDe(p.children)] })
 /** i: ícone de explicação. Fica fora do label, para o toque no nome continuar levando ao campo. */
-export const Campo = ({ r, dica, i, children }: { r: string; dica?: ReactNode; i?: ReactNode; children: ReactNode }) => {
+/** Marca de campo obrigatório. Quem não tem a marca pode ficar em branco. */
+export const Obr = () => <b className="obr"> *</b>
+export const Campo = ({ r, obr, dica, i, children }: { r: string; obr?: boolean; dica?: ReactNode; i?: ReactNode; children: ReactNode }) => {
   const ids = idsDe(children), e = useContext(Errado).find(f => ids.includes(f.campo))
-  const c = <label className="campo"><span>{r}</span>{children}{e && <small className="erro-campo" data-de={e.campo} role="alert">{e.curto}</small>}{dica && <small>{dica}</small>}</label>
+  const c = <label className="campo"><span>{r}{obr && <Obr />}</span>{children}{e && <small className="erro-campo" data-de={e.campo} role="alert">{e.curto}</small>}{dica && <small>{dica}</small>}</label>
   return i ? <div className="com-i">{c}{i}</div> : c
 }
 

@@ -72,7 +72,7 @@ export function MeuAcerto({ a, fechar }: { a: AcertoFechado; fechar(): void }) {
     {a.pago_em && <p>{a.saldo < 0 ? 'Quitado' : 'Pago'} em {dt(a.pago_em)}{a.forma_pagamento && `, ${nomeForma(a.forma_pagamento)!.toLowerCase()}`}.</p>}
     {a.concorda === false && <p className="nota">Você não concordou{a.motivo && <>: "{a.motivo}"</>}. O administrador foi avisado.</p>}
     {erro && <p className="erro" role="alert">{erro}</p>}
-    {!a.concorda && (nao ? <div className="pilha"><Campo r="O que está errado?"><textarea value={motivo} maxLength={500} autoFocus onChange={e => setMotivo(e.target.value)} placeholder="Ex.: faltou o pedágio de R$ 142" /></Campo><div className="acoes-l"><button type="button" className="bt forte" disabled={indo} onClick={() => responde(false)}>Enviar</button><button type="button" className="bt" onClick={() => setNao(false)}>Voltar</button></div></div>
+    {!a.concorda && (nao ? <div className="pilha"><Campo obr r="O que está errado?"><textarea value={motivo} maxLength={500} autoFocus onChange={e => setMotivo(e.target.value)} placeholder="Ex.: faltou o pedágio de R$ 142" /></Campo><div className="acoes-l"><button type="button" className="bt forte" disabled={indo} onClick={() => responde(false)}>Enviar</button><button type="button" className="bt" onClick={() => setNao(false)}>Voltar</button></div></div>
       : <div className="acoes-l"><button type="button" className="bt forte" disabled={indo} onClick={() => responde(true)}>{indo && <span className="gira" />}Confirmar</button>{a.concorda == null && <button type="button" className="bt" onClick={() => setNao(true)}>Não concordo</button>}</div>)}
     <Recibo a={a} v={v} /></Janela>
 }

@@ -10,7 +10,7 @@ import { anotar, anotarDia, anotarPosto } from './fila'
 import { comDeposito } from '../dominio/deposito'
 import { ehTrocaDeOleo } from '../dominio/oleo'
 import { TABELAS } from '../dominio/auditoria'
-import type { MovimentoDeposito, Registro, TrocaOleo } from '../dominio/tipos'
+import type { GastoObra, MovimentoDeposito, Registro, TrocaOleo } from '../dominio/tipos'
 import { comObras } from './obras-demo'
 import { ROTAS } from './rotas-demo'
 
@@ -83,7 +83,7 @@ function criar(): Dados {
   })
   // Serviços antigos: o câmbio do Ford voltou; o alternador do Volvo e o carburador do Atego servem para testar o alerta
   mec(4, -96, 4200, 5, 0, 679800); mec(0, -75, 1980, 4, 2, 311700); mec(3, -140, 760, 6, 0, 214900); mec(1, -210, 3900, 7, 1, 371200); mec(5, -120, 1150, 2, 3, 91000)
-  d.oficina = d.lancamentos.filter(l => l.prestador_id).map(l => ({ id: l.id, caminhao_id: l.caminhao_id, prestador_id: l.prestador_id!, servico_id: l.servico_id!, data: l.data, km: l.km }))
+  d.oficina = d.lancamentos.filter(l => l.prestador_id).map(l => ({ id: l.id, caminhao_id: l.caminhao_id!, prestador_id: l.prestador_id!, servico_id: l.servico_id!, data: l.data, km: l.km }))
   const nova = (i: number, st: Viagem['status'], x: number, saida: number, dias: number, valor: number, carga: string) => {
     const [destino, dist, ped] = destinos[x], c = d.caminhoes[i]
     d.viagens.push({ id: 'v' + n, numero: n, caminhao_id: c.id, motorista_id: 'm' + i, origem: 'Curitiba, PR', destino, carga, status: st, data_saida: dia(saida), data_chegada: null, dias_previstos: dias, km_previsto: dist, km_vazio: dist, pedagio_previsto: ped * c.eixos * 2, km_inicial: st === 'em_andamento' ? c.km_atual : null, km_final: null })
@@ -330,6 +330,12 @@ export const api: Api = {
   receberFrete: (id, recebido, recebido_em) => muda(() => { Object.assign(dados.fretes.find(f => f.id === id)!, { recebido, recebido_em }) }),
   pagarConta: (id, pago_em) => muda(() => { if (id.startsWith('compra:')) return void Object.assign(dados.compras.find(c => 'compra:' + c.movimento_id === id)!, { pago_em }); if (id.startsWith('obra:')) return void Object.assign(dados.obraGastos.find(g => 'obra:' + g.id === id)!, { pago_em }); Object.assign(dados.lancamentos.find(l => l.id === id)!, { pago_em }) }),
   conferirGasto: id => muda(() => { Object.assign(dados.lancamentos.find(l => l.id === id)!, { conferido: true }) }),
+  ligarMaquina: (id, maquina) => muda(() => {
+    const { caminhao_id: _c, viagem_id: _v, km: _k, tanque_cheio: _t, conferido: _o, ...g } = dados.lancamentos.find(x => x.id === id)!
+    dados.obraGastos.unshift({ ...g, tipo: g.tipo as GastoObra['tipo'], maquina_id: maquina, obra_maquina_id: null, horimetro: null })
+    dados.lancamentos = dados.lancamentos.filter(x => x.id !== id)
+    dados.notas = dados.notas.map(n => n.lancamento_id === id ? { ...n, lancamento_id: null, obra_gasto_id: id } : n)
+  }),
   corrigirLancamento: l => muda(() => { Object.assign(dados.lancamentos.find(x => x.id === l.id)!, l) }),
   fecharAcerto: a => muda(() => { dados.acertos.push(a) }),
   reabrirAcerto: v => muda(() => { dados.acertos = dados.acertos.filter(a => a.viagem_id !== v) }),

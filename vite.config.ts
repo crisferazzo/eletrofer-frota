@@ -29,6 +29,7 @@ export default defineConfig(({ mode }) => ({
     },
     workbox: {
       skipWaiting: true, clientsClaim: true,
+      navigateFallbackDenylist: [/^\/suporte(?:[/?]|$)/], // a página de suporte mora no mesmo endereço e não é uma tela do app
       globPatterns: ['**/*.{js,css,html,svg,woff2}'],
       importScripts: ['avisos-sw.js'], // notificações com o app fechado
       // Foto do cabeçalho também sem sinal

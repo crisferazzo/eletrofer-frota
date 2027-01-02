@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest'
-import { base, lan } from '../../tests/dados'
+import { base, cam, lan, via } from '../../tests/dados'
 import { sinalDe } from './acoes'
 import { doPagamento } from './avisos'
 import { analisarViagem, aPagar } from './custos'
 import { estranhos, previsao } from './dinheiro'
 import { fechado, folgas, nacionais, pascoa } from './feriados'
-import { contaDe, contasPagas, pagarHoje, planilha, porForma, vencendo } from './pagar'
+import { contaDe, contasPagas, deQuem, pagarHoje, planilha, porForma, vencendo } from './pagar'
 import type { Dados, GastoObra } from './tipos'
 
 const maq = { id: 'q1', tipo: 'retroescavadeira', modelo: 'JCB 3CX', identificacao: 'R-01', ano: null, horimetro: 100, consumo_lh: null, ativo: true } as unknown as Dados['maquinas'][number]
@@ -70,4 +70,11 @@ it('parcelas da mesma compra não parecem gasto repetido', () => {
 it('planilha: vírgula decimal, aspas e nada que o Excel execute', () => {
   const t = planilha(vencendo(base({ lancamentos: [lan({ vencimento: QUI, forma: 'pix', descricao: '=SOMA(1;2) "x"', dados_pagamento: '+5541999990000', valor: 1234.5 })] }), QUI, null, QUI)).split('\r\n')
   expect(t[1]).toBe(`31/12/2026;"PIX";"'=SOMA(1;2) ""x""";"Outro gasto, ABC1D23";"'+5541999990000";1234,50`); expect(t[2]).toBe(';;;;Total;1234,50')
+})
+it('gasto sem caminhão nem máquina entra no que pagar e não muda o custo de nenhuma viagem', () => {
+  const v = via({ data_saida: '2026-12-01', data_chegada: '2026-12-03' }), d = base({ caminhoes: [cam()], viagens: [v], lancamentos: [lan({ tipo: 'mecanica', data: '2026-12-02' })] })
+  const solto = lan({ id: 'solto', caminhao_id: null, motorista_id: null, viagem_id: null, tipo: 'mecanica', valor: 900, data: '2026-12-02', vencimento: QUI }), com = { ...d, lancamentos: [...d.lancamentos, solto] }
+  expect(analisarViagem(v, com)).toEqual(analisarViagem(v, d))
+  const [x] = vencendo(com, QUI, null, QUI)
+  expect(x).toMatchObject({ id: 'solto', valor: 900, solto: true, sub: 'Mecânica, sem caminhão ou máquina' }); expect(deQuem(com, solto)).toBe('Sem caminhão ou máquina')
 })

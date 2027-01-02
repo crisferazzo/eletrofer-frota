@@ -90,7 +90,7 @@ it('mecânico incluído pelo motorista fica na base, sem duplicar, e o históric
   await como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,prestador_id,servico_id) values ('${CA}','${MA}','mecanica',777,'${P1}','${a.servico_id}')`)
   await expect(como(A, `insert into lancamentos (caminhao_id,motorista_id,tipo,valor,prestador_id) values ('${CA}','${MA}','pedagio',5,'${P1}')`)).rejects.toThrow()
   const h = (await como(B, 'select historico_oficina() h'))[0].h
-  expect(h).toHaveLength(1); expect(h[0]).toMatchObject({ caminhao_id: CA, prestador_id: P1 }); expect(JSON.stringify(h)).not.toContain('777')
+  expect(h).toHaveLength(1); expect(h[0]).toMatchObject({ caminhao_id: CA, prestador_id: P1 }); expect(JSON.stringify(h).replace(/[0-9a-f-]{36}/g, '')).not.toContain('777')
   await expect(res(null, P2, 'Outro')).rejects.toThrow(); await expect(res(X, P2, 'Outro')).rejects.toThrow()
   expect((await como(X, 'select historico_oficina() h'))[0].h).toEqual([])
   await expect(como(A, `insert into prestadores (nome) values ('Direto')`)).rejects.toThrow(); expect(await como(A, `update prestadores set nome='Zero'`)).toHaveLength(0)

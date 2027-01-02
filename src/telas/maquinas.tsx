@@ -27,9 +27,9 @@ export function FormMaquina({ m, fechar }: { m?: Maquina; fechar(): void }) {
   }}>
     {m?.rascunho && <p className="nota">Este é um rascunho. Ao salvar, a máquina passa a aparecer nas obras.</p>}
     <GiraMaquina tipo={f.v.tipo} />
-    <Campo r="Tipo de máquina"><select {...f.liga('tipo')}>{Object.entries(MAQUINAS).map(([k, x]) => <option key={k} value={k}>{x.nome}</option>)}</select></Campo>
-    <div className="duas"><Campo r="Marca e modelo"><input {...f.liga('modelo')} maxLength={80} placeholder="Ex.: Case 580N" /></Campo><Campo r="Placa, frota ou série (opcional)"><input {...f.liga('ident')} maxLength={40} /></Campo>
-      <Campo r="Horímetro atual" i={<Info k="horimetro" />} dica="Depois, segue as leituras do operador."><Num {...f.liga('horimetro')} /></Campo><Campo r="Valor da hora" dica="Já vem preenchido nas obras novas."><Num {...f.liga('valor')} rs /></Campo>
+    <Campo obr r="Tipo de máquina"><select {...f.liga('tipo')}>{Object.entries(MAQUINAS).map(([k, x]) => <option key={k} value={k}>{x.nome}</option>)}</select></Campo>
+    <div className="duas"><Campo obr r="Marca e modelo"><input {...f.liga('modelo')} maxLength={80} placeholder="Ex.: Case 580N" /></Campo><Campo r="Placa, frota ou série (opcional)"><input {...f.liga('ident')} maxLength={40} /></Campo>
+      <Campo obr r="Horímetro atual" i={<Info k="horimetro" />} dica="Depois, segue as leituras do operador."><Num {...f.liga('horimetro')} /></Campo><Campo r="Valor da hora" dica="Já vem preenchido nas obras novas."><Num {...f.liga('valor')} rs /></Campo>
       {adm && <Campo r="Reserva por hora" i={<Info k="reserva_hora" />} dica="Manutenção e desgaste."><Num {...f.liga('reserva')} rs /></Campo>}<Campo r="Litros por hora"><Num {...f.liga('consumo')} placeholder="Opcional" /></Campo><Campo r="Ano (opcional)"><Num {...f.liga('ano')} /></Campo></div>
     <label className="check">Máquina em operação<input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /></label>
   </Janela>

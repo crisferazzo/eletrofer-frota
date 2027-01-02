@@ -3,19 +3,19 @@ import { Info } from '../ajuda'
 import { hoje } from '../dados/api'
 import { avaliar, haQuanto, retornos, semAcento, ultimaVez } from '../dominio/oficina'
 import type { Prestador, Servico } from '../dominio/tipos'
-import { Alterado, Campo, ErroDe, Icone, Janela, junta, Falta, Num, Seg, dt, escreve, nu, rs, useApp, useForm } from '../ui'
+import { Obr, Alterado, Campo, ErroDe, Icone, Janela, junta, Falta, Num, Seg, dt, escreve, nu, rs, useApp, useForm } from '../ui'
 
 export interface Item { id: string; nome: string }
 const vezes = (n: number) => n === 1 ? '1 vez' : `${n} vezes`
 const conta = (x: { fez: number; voltou: number }) => !x.fez ? 'Ainda não fez este serviço' : `Fez ${vezes(x.fez)}. ${x.voltou ? `Voltou ${vezes(x.voltou)}` : 'Nenhum retorno'}`
 
 /** Escolher entre os cadastrados ou incluir um novo, digitando. */
-export function Escolha({ r, dica, itens, todos, v, muda, sub, incluir, id }: { id?: string; r: string; dica: string; itens: Item[]; todos: Item[]; v: Item | null; muda(x: Item | null): void; sub?: (x: Item) => ReactNode; incluir?: string }) {
+export function Escolha({ r, obr, dica, itens, todos, v, muda, sub, incluir, id }: { id?: string; r: string; obr?: boolean; dica: string; itens: Item[]; todos: Item[]; v: Item | null; muda(x: Item | null): void; sub?: (x: Item) => ReactNode; incluir?: string }) {
   const [q, setQ] = useState(''), [mais, setMais] = useState(false), k = semAcento(q), alterou = useContext(Alterado)
   const achou = itens.filter(i => semAcento(i.nome).includes(k)), igual = todos.find(i => semAcento(i.nome) === k), novo = incluir && k.length >= 2 && !achou.some(i => i === igual)
   const pega = (x: Item) => { alterou(id); muda(x); setQ(''); setMais(false) }, inclui = () => pega(igual ?? { id: crypto.randomUUID(), nome: q.replace(/\s+/g, ' ').trim().slice(0, 80) })
-  if (v) return <div className="campo"><span>{r}</span><button type="button" className="escolhido" onClick={() => muda(null)}><Icone n="ok" /><b>{v.nome}</b><span>Trocar</span></button></div>
-  return <div className="campo"><span>{r}</span><input id={id} aria-label={r} placeholder={dica} value={q} autoComplete="off" maxLength={80} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); if (k && achou.length === 1) pega(achou[0]); else if (novo) inclui() }} />{id && <ErroDe campo={id} />}
+  if (v) return <div className="campo"><span>{r}{obr && <Obr />}</span><button type="button" className="escolhido" onClick={() => muda(null)}><Icone n="ok" /><b>{v.nome}</b><span>Trocar</span></button></div>
+  return <div className="campo"><span>{r}{obr && <Obr />}</span><input id={id} aria-label={r} placeholder={dica} value={q} autoComplete="off" maxLength={80} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key !== 'Enter') return; e.preventDefault(); if (k && achou.length === 1) pega(achou[0]); else if (novo) inclui() }} />{id && <ErroDe campo={id} />}
     <div className="opcoes">{achou.slice(0, mais || k ? undefined : 5).map(i => <button type="button" key={i.id} onClick={() => pega(i)}>{i.nome}{sub?.(i)}</button>)}
       {!k && !mais && achou.length > 5 && <button type="button" className="ver" onClick={() => setMais(true)}>Ver todos ({achou.length})</button>}
       {novo && <button type="button" className="ver" onClick={inclui}><Icone n="mais" />Incluir “{q.trim()}”</button>}
@@ -49,7 +49,7 @@ function FormPrestador({ p, fechar }: { p?: Prestador; fechar(): void }) {
     if (nome.length < 2 || nome.length > 80) throw new Error('Confira o campo "Nome".')
     if (d.prestadores.some(x => x.id !== p?.id && semAcento(x.nome) === semAcento(nome))) throw new Error('Já existe um cadastro com esse nome.')
     await fazer(() => api.salvarPrestador({ id: p?.id ?? crypto.randomUUID(), nome, ativo }), 'Mecânico salvo')
-  }}><Campo r="Nome da oficina ou do mecânico"><input {...f.liga('nome')} /></Campo>
+  }}><Campo obr r="Nome da oficina ou do mecânico"><input {...f.liga('nome')} /></Campo>
     {p && <><label className="check">Aparece na lista do motorista<input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /></label>
       <div><h3>Serviços feitos</h3>{feitos.slice(0, 40).map(x => { const r = rs_.find(y => y.de.id === x.id), v = d.lancamentos.find(l => l.id === x.id)?.valor; return <div className="fila via" key={x.id}><div><h3>{d.servicos.find(s => s.id === x.servico_id)?.nome}</h3><p className="p suave">{d.caminhoes.find(c => c.id === x.caminhao_id)?.placa}, {dt(x.data)}{v != null && `, ${rs(v)}`}</p></div>{r && <span className="selo prejuizo">Voltou em {haQuanto(r.dias)}</span>}</div> })}{!feitos.length && <p className="suave">Nenhum ainda.</p>}</div></>}</Janela>
 }
@@ -65,7 +65,7 @@ function FormServico({ s, fechar }: { s?: Servico; fechar(): void }) {
       prazo: () => f.v.prazo.trim() ? Math.round(f.num('prazo', 'Prazo', 1, 1825)) : null,
     })
     await fazer(() => api.salvarServico({ id: s?.id ?? crypto.randomUUID(), nome: v.nome, retorno_dias: v.prazo, ativo, conta_revisao: rev }), 'Serviço salvo')
-  }}><Campo r="Nome"><input {...f.liga('nome')} /></Campo><Campo r="Conta como retorno em até (dias)" i={<Info k="retorno" />} dica="Se o mesmo caminhão precisar de novo antes disso, o alerta aparece. Deixe vazio para serviços de rotina."><Num {...f.liga('prazo')} /></Campo>
+  }}><Campo obr r="Nome"><input {...f.liga('nome')} /></Campo><Campo r="Conta como retorno em até (dias)" i={<Info k="retorno" />} dica="Se o mesmo caminhão precisar de novo antes disso, o alerta aparece. Deixe vazio para serviços de rotina."><Num {...f.liga('prazo')} /></Campo>
     <label className="check"><span>Vale como revisão<small className="suave">Recomeça a contagem de km da revisão do caminhão.</small></span><input type="checkbox" checked={rev} onChange={e => setRev(e.target.checked)} /></label>
     <label className="check">Aparece na lista do motorista<input type="checkbox" checked={ativo} onChange={e => setAtivo(e.target.checked)} /></label></Janela>
 }

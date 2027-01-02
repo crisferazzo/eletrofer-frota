@@ -11,8 +11,12 @@ export const maquinaDo = (d: Pick<Dados, 'obraItens' | 'maquinas'>, g: Pick<Gast
 /** Gasto de máquina no formato dos outros, para as telas de gasto e de contas. */
 export const comoGasto = (d: Dados, g: GastoObra): Lancamento => ({ id: 'obra:' + g.id, caminhao_id: '', maquina_id: maquinaDo(d, g)?.id ?? null, motorista_id: g.motorista_id, viagem_id: null, tipo: g.tipo, data: g.data, valor: Number(g.valor), litros: g.litros, km: null, tanque_cheio: false, descricao: g.descricao, comprovante: g.comprovante, pago_por: g.pago_por, vencimento: g.vencimento ?? null, pago_em: g.pago_em, forma: g.forma, dados_pagamento: g.dados_pagamento, criado_em: g.criado_em, oleos: g.oleos, pendente: g.pendente, ...(g.deposito_id && { deposito_id: g.deposito_id }) })
 export const maquinasAPagar = (d: Dados, pagas = false) => d.obraGastos.filter(g => g.vencimento && g.pago_por === 'empresa' && !!g.pago_em === pagas).map(g => comoGasto(d, g))
+export const SEM_VEICULO = 'Sem caminhão ou máquina'
+/** O escritório lançou sem saber de quem é: fica fora do custo de cada caminhão e máquina até alguém ligar. */
+export const semVeiculo = (l: Pick<Lancamento, 'caminhao_id'>) => l.caminhao_id === null
 /** Placa, máquina ou depósito: de quem é a conta. */
 export function deQuem(d: Dados, l: Pick<Lancamento, 'caminhao_id' | 'maquina_id' | 'deposito_id'>): string {
+  if (l.caminhao_id === null) return SEM_VEICULO
   const m = d.maquinas.find(x => x.id === l.maquina_id)
   return d.caminhoes.find(c => c.id === l.caminhao_id)?.placa ?? (m ? `${nomeMaquina(m.tipo)} ${m.identificacao ?? m.modelo}` : l.deposito_id ? 'Depósito' : 'Máquina')
 }
@@ -24,10 +28,10 @@ export const todosGastos = (d: Dados): Lancamento[] => [...d.lancamentos.filter(
 export const contasPagas = (d: Dados, desde: string) => [...d.lancamentos.filter(l => l.pago_em), ...maquinasAPagar(d, true), ...comprasAPagar(d, true)].filter(l => l.pago_em! >= desde).sort((a, b) => b.pago_em!.localeCompare(a.pago_em!))
 
 /** Uma linha do relatório "a pagar". l: a conta, quando dá para marcar como paga. Parcela de financiamento o app dá como paga no vencimento. */
-export interface APagar { id: string; data: string; valor: number; nome: string; sub: string; forma: FormaGasto | 'parcela' | null; dados: string | null; l?: Lancamento }
+export interface APagar { id: string; data: string; valor: number; nome: string; sub: string; forma: FormaGasto | 'parcela' | null; dados: string | null; l?: Lancamento; /** Sem caminhão nem máquina. */ solto?: boolean }
 /** Tudo que vence de uma data a outra. Sem "de", entram também as contas atrasadas. */
 export function vencendo(d: Dados, hoje: string, de: string | null, ate: string): APagar[] {
-  const cs = aPagar(d).filter(l => (!de || l.vencimento! >= de) && l.vencimento! <= ate).map((l): APagar => ({ id: l.id, data: l.vencimento!, valor: Number(l.valor), nome: l.descricao || nomeTipo(l.tipo), sub: l.id.startsWith('compra:') ? 'Compra de diesel' : `${nomeTipo(l.tipo)}, ${deQuem(d, l)}`, forma: l.forma ?? null, dados: l.dados_pagamento ?? null, l }))
+  const cs = aPagar(d).filter(l => (!de || l.vencimento! >= de) && l.vencimento! <= ate).map((l): APagar => ({ id: l.id, data: l.vencimento!, valor: Number(l.valor), nome: l.descricao || nomeTipo(l.tipo), sub: l.id.startsWith('compra:') ? 'Compra de diesel' : `${nomeTipo(l.tipo)}, ${semVeiculo(l) ? SEM_VEICULO.toLowerCase() : deQuem(d, l)}`, forma: l.forma ?? null, dados: l.dados_pagamento ?? null, l, solto: semVeiculo(l) }))
   const inicio = !de || de < hoje ? hoje : de, ps = d.financiamentos.flatMap((f): APagar[] => {
     const s = situacao(f, maisDias(inicio, -1)), r: APagar[] = []
     for (let i = 0; i < s.restantes && s.proximo && somaMeses(s.proximo, i) <= ate; i++) r.push({ id: `parcela:${f.caminhao_id}:${s.pagas + i}`, data: somaMeses(s.proximo, i), valor: arredonda(s.parcela), nome: `Parcela ${s.pagas + i + 1} de ${s.total}`, sub: `Financiamento, ${deQuem(d, f)}`, forma: 'parcela', dados: null })

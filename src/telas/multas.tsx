@@ -42,12 +42,12 @@ function FormMulta({ m, fechar }: { m?: Multa; fechar(): void }) {
     if (falhou) await fazer(() => Promise.reject(new Error('A multa foi registrada, mas o arquivo não subiu. Abra a multa e anexe de novo.'))).catch(() => {})
   }}>
     {!m && <EscolheNotas doc="Foto ou PDF da notificação" v={ns} muda={setNs} />}
-    <div className="duas"><Campo r="Caminhão"><select {...f.liga('caminhao')} onChange={e => muda({ caminhao: e.target.value })}><option value="">Escolha</option>{d.caminhoes.filter(c => c.ativo || c.id === m?.caminhao_id).map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>
-      <Campo r="Tipo de multa"><select {...f.liga('tipo')}>{TIPOS_MULTA.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>
-      <Campo r="Dia da infração"><input type="date" max={hoje()} {...f.liga('data')} onChange={e => muda({ data: e.target.value })} /></Campo><Campo r="Hora (opcional)"><input type="time" {...f.liga('hora')} /></Campo></div>
+    <div className="duas"><Campo obr r="Caminhão"><select {...f.liga('caminhao')} onChange={e => muda({ caminhao: e.target.value })}><option value="">Escolha</option>{d.caminhoes.filter(c => c.ativo || c.id === m?.caminhao_id).map(c => <option key={c.id} value={c.id}>{c.placa} {c.modelo}</option>)}</select></Campo>
+      <Campo obr r="Tipo de multa"><select {...f.liga('tipo')}>{TIPOS_MULTA.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>
+      <Campo obr r="Dia da infração"><input type="date" max={hoje()} {...f.liga('data')} onChange={e => muda({ data: e.target.value })} /></Campo><Campo r="Hora (opcional)"><input type="time" {...f.liga('hora')} /></Campo></div>
     {viagens.length > 0 && <Campo r="Viagem" dica={q.viagens.length > 1 && !f.v.viagem ? 'O caminhão estava em mais de uma viagem nesse dia. Escolha qual.' : 'Ligada a uma viagem, a multa entra no custo dela quando a cobrança chegar.'}><select {...f.liga('viagem')} onChange={e => { const k = e.target.value; setMexeu(true); f.setV(a => ({ ...a, viagem: k, motorista: viagens.find(v => v.id === k)?.motorista_id ?? a.motorista })) }}><option value="">Nenhuma</option>{viagens.map(v => <option key={v.id} value={v.id}>{v.numero}: {v.destino}, saiu {dt(v.data_saida)}</option>)}</select></Campo>}
     <Campo r="Quem dirigia" dica={!mexeu && f.v.motorista ? q.viagens.length ? 'Preenchido pela viagem desse dia. Confira.' : 'Sem viagem nesse dia: é o motorista do caminhão. Confira.' : null}><select {...f.liga('motorista')} onChange={e => { const k = e.target.value; setMexeu(true); f.setV(a => ({ ...a, motorista: k })) }}><option value="">Não sei</option>{d.motoristas.filter(x => x.ativo || x.id === f.v.motorista).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></Campo>
-    <Campo r="Infração"><input {...f.liga('descricao')} placeholder="Ex.: Velocidade até 20% acima da máxima" maxLength={160} /></Campo>
+    <Campo obr r="Infração"><input {...f.liga('descricao')} placeholder="Ex.: Velocidade até 20% acima da máxima" maxLength={160} /></Campo>
     <Campo r="Valor sem desconto (opcional)"><Num {...f.liga('valor')} rs /></Campo>
     <h3>Prazos</h3><p className="suave p">Copie da notificação. Se ela não mostrar, o app sugere 30 dias depois da expedição.</p>
     <Campo r="Notificação expedida em"><input type="date" max={hoje()} {...f.liga('expedida')} onChange={e => { const k = e.target.value; f.setV(a => ({ ...a, expedida: k, indicar: a.indicar || (k && prazoSugerido(k)), defesa: a.defesa || (k && prazoSugerido(k)) })) }} /></Campo>
@@ -69,9 +69,9 @@ function Cobranca({ m, fechar }: { m: Multa; fechar(): void }) {
     <p className="suave">{m.descricao}{cheio != null && `. Valor sem desconto: ${rs2(cheio)}`}.</p>
     {escolhe && <><div className="pilha" style={{ gap: 6 }}><span className="rot">Desconto</span><Seg<string> rotulo="Desconto" v={desc} muda={k => { setDesc(k); f.setV(a => ({ ...a, valor: escreve(comDesconto(cheio!, k)) })) }} itens={[['sne', '40%'], ['prazo', '20%'], ['cheio', 'Nenhum']]} /></div>
       <p className="suave p">{{ sne: 'Para quem aderiu ao SNE antes da notificação e não vai se defender nem recorrer.', prazo: 'Para quem paga até o vencimento.', cheio: 'Depois do vencimento.' }[desc]}</p></>}
-    <Campo r="Valor a pagar" dica="Confira com o boleto."><Num {...f.liga('valor')} rs /></Campo>
+    <Campo obr r="Valor a pagar" dica="Confira com o boleto."><Num {...f.liga('valor')} rs /></Campo>
     <Seg<string> rotulo="Pagamento" v={prazo ? 'prazo' : 'pago'} muda={k => setPrazo(k === 'prazo')} itens={[['prazo', 'A pagar'], ['pago', 'Já foi pago']]} />
-    {prazo && <Campo r="Vencimento"><input type="date" {...f.liga('vence')} /></Campo>}
+    {prazo && <Campo obr r="Vencimento"><input type="date" {...f.liga('vence')} /></Campo>}
     <CampoForma forma={f.liga('forma')} dados={prazo ? f.liga('dados') : undefined} />
   </Janela>
 }
