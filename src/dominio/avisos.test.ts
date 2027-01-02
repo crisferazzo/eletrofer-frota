@@ -86,3 +86,7 @@ it('acerto: o motorista fica sabendo do valor final, o administrador da resposta
   expect(ev('acerto', 'v1', base({ viagens: [v(fim)], acertos: [] }))).toEqual([]) // reaberto antes do aviso sair
   expect(ev('acerto_resposta', 'v1', base({ viagens: [v(fim)], acertos: [{ ...a, concorda: false, motivo: 'Faltou pedágio' }] }))[0]).toMatchObject({ para: 'admins', titulo: 'Ana Lima não concordou com o acerto', corpo: 'Viagem 7, Santos. "Faltou pedágio"' })
 })
+it('gasto do escritório sem caminhão: diz que está sem veículo, quem lançou e abre o próprio gasto', () => {
+  const [a] = ev('gasto', 'l1', base({ lancamentos: [l({ caminhao_id: null, motorista_id: null, tipo: 'pneus', valor: 700, pago_por: 'empresa' })] }))
+  expect(a).toMatchObject({ titulo: 'Sem caminhão ou máquina: Pneus, R$ 700,00', corpo: 'Lançado pelo escritório.', link: '/pagar?g=l1' })
+})

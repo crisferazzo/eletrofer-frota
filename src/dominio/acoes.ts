@@ -37,7 +37,7 @@ export function sinalDe(a: { chave?: string; titulo: string }, d: Dados, papel: 
     }
     case 'diesel': return s('combustivel', x3 === '1' ? 'ruim' : 'atencao', v?.status === 'em_andamento' || v?.status === 'planejada' ? faz('Ver postos', '/rota') : {})
     case 'caro': case 'consumo': return s('combustivel', 'atencao')
-    case 'gasto': return s(!l || l.tipo === 'mecanica' ? 'mecanica' : l.tipo === 'pneus' ? 'pneus' : 'outros', 'neutro')
+    case 'gasto': return s(!l || l.tipo === 'mecanica' ? 'mecanica' : l.tipo === 'pneus' ? 'pneus' : 'outros', 'neutro', l?.caminhao_id === null ? faz('Escolher veículo', `/pagar?g=${id}`) : {})
     case 'estranho': return s('alerta', 'atencao', !l ? {} : l.conferido ? feito('Conferido') : faz('Conferir gasto', `/pagar?g=${id}`))
     case 'prejuizo': return s('ruim', 'ruim')
     case 'conta': { const k = id.replace('.', ':'), c = contaDe(d, k); return s('conta', etapa(x3), !c ? {} : c.pago_em ? feito('Conta paga') : faz('Marcar como paga', `/pagar?p=${k}`)) }

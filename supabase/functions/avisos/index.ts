@@ -1057,15 +1057,15 @@ function pagouCaro(l, d, hoje, placa) {
 	return dif >= .15 && dif * l.litros >= 60 ? [aviso("admins", "oficina", `caro:${l.id}`, `${placa} abasteceu a ${rs(preco)}`, `No ${b.nome}, na mesma rota, a frota pagou ${rs(b.preco)}. Diferença de ${rs(dif * l.litros)} neste abastecimento.`, "/postos")] : [];
 }
 function doGasto(l, d, hoje) {
-	const { placa, nome } = ajuda(d), r = [], p = placa(l.caminhao_id ?? ""), link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : "/";
+	const { placa, nome } = ajuda(d), r = [], p = l.caminhao_id ? placa(l.caminhao_id) : SEM_VEICULO, por = l.motorista_id ? `por ${nome(l.motorista_id)}` : "pelo escritório", link = l.viagem_id ? `/viagens?v=${l.viagem_id}` : l.caminhao_id ? "/" : `/pagar?g=${l.id}`;
 	const servico = d.servicos.find((s) => s.id === l.servico_id)?.nome, quem = d.prestadores.find((x) => x.id === l.prestador_id)?.nome;
 	const volta = l.servico_id ? retornos(d).find((x) => x.para.id === l.id) : void 0;
 	if (volta) r.push(aviso("admins", "oficina", `gasto:${l.id}`, `${p}: ${servico}, de novo após ${volta.dias} dia${volta.dias === 1 ? "" : "s"}`, `O conserto anterior foi feito por ${d.prestadores.find((x) => x.id === volta.de.prestador_id)?.nome ?? "outra oficina"}. Novo gasto de ${rs(l.valor)}.`, "/oficinas"));
-	else if (l.tipo === "mecanica" || l.tipo === "pneus" || l.tipo === "outros" || l.valor >= 500 && l.tipo !== "combustivel" && l.tipo !== "pedagio") r.push(aviso("admins", "oficina", `gasto:${l.id}`, `${p}: ${servico ?? nomeTipo(l.tipo)}, ${rs(l.valor)}`, `Lançado por ${nome(l.motorista_id)}${quem ? `, feito por ${quem}` : ""}${l.descricao ? `. ${l.descricao}` : ""}.`, link));
+	else if (l.tipo === "mecanica" || l.tipo === "pneus" || l.tipo === "outros" || l.valor >= 500 && l.tipo !== "combustivel" && l.tipo !== "pedagio") r.push(aviso("admins", "oficina", `gasto:${l.id}`, `${p}: ${servico ?? nomeTipo(l.tipo)}, ${rs(l.valor)}`, `Lançado ${por}${quem ? `, feito por ${quem}` : ""}${l.descricao ? `. ${l.descricao}` : ""}.`, link));
 	const kml = ultimoTanque(l, d), normal = d.caminhoes.find((c) => c.id === l.caminhao_id)?.consumo_kml;
 	if (kml && normal && kml < normal * .8) r.push(aviso("admins", "oficina", `consumo:${l.id}`, `${p} gastou mais diesel que o normal`, `Fez ${n1(kml)} km/l no último tanque. O esperado é ${n1(normal)}.`, link));
 	const esquisito = estranhos(l, d);
-	if (esquisito.length) r.push(aviso("admins", "oficina", `estranho:${l.id}`, `${p}: confira este gasto de ${rs(l.valor)}`, `${nomeTipo(l.tipo)}, lançado por ${nome(l.motorista_id)}. ${esquisito.join(". ")}.`, `/pagar?g=${l.id}`));
+	if (esquisito.length) r.push(aviso("admins", "oficina", `estranho:${l.id}`, `${p}: confira este gasto de ${rs(l.valor)}`, `${nomeTipo(l.tipo)}, lançado ${por}. ${esquisito.join(". ")}.`, `/pagar?g=${l.id}`));
 	r.push(...pagouCaro(l, d, hoje, p));
 	const v = d.viagens.find((x) => x.id === l.viagem_id);
 	if (v && analisarViagem(v, d).veredito === "prejuizo" && analisarViagem(v, {
@@ -1082,12 +1082,12 @@ const veiculo = (d, m) => {
 function doTanque(e, d, hoje) {
 	const m = d.movimentos.find((x) => x.id === e.ref), x = d.depositos.find((y) => y.id === m?.deposito_id), r = [];
 	if (!m || !x) return r;
-	const s = situacaoDeposito(d, x, Date.parse(hoje) + DIA), quem = m.motorista_id ? ajuda(d).nome(m.motorista_id) : "o escritório";
+	const s = situacaoDeposito(d, x, Date.parse(hoje) + DIA), quem = m.motorista_id ? `por ${ajuda(d).nome(m.motorista_id)}` : "pelo escritório";
 	if (m.tipo === "entrada") return d.compras.some((c) => c.movimento_id === m.id) ? [] : [aviso("admins", "diesel", `entrada:${m.id}`, `Chegaram ${lt(m.litros)} no ${nomeDeposito(x)}`, "Informe o valor da compra, para o custo do litro ficar certo.", `/depositos?m=${m.id}`, { mesmoAutor: true })];
 	const l = leituras(d, x).find((y) => y.m.id === m.id);
-	if (l && Math.abs(l.falta) > 2) r.push(aviso("admins", "diesel", `bomba:${m.id}`, l.falta > 0 ? `${n1(l.falta)} litros sem registro no ${x.nome}` : `A bomba do ${x.nome} não confere`, `${veiculo(d, m)}, por ${quem}: a bomba deveria marcar ${n1(l.esperado)} e foi anotado ${n1(Number(m.bomba))}. Confira se faltou lançar algum abastecimento.`, `/depositos?m=${m.id}`, { urgente: true }));
+	if (l && Math.abs(l.falta) > 2) r.push(aviso("admins", "diesel", `bomba:${m.id}`, l.falta > 0 ? `${n1(l.falta)} litros sem registro no ${x.nome}` : `A bomba do ${x.nome} não confere`, `${veiculo(d, m)}, ${quem}: a bomba deveria marcar ${n1(l.esperado)} e foi anotado ${n1(Number(m.bomba))}. Confira se faltou lançar algum abastecimento.`, `/depositos?m=${m.id}`, { urgente: true }));
 	const cap = d.caminhoes.find((c) => c.id === m.caminhao_id)?.tanque_litros;
-	if (cap && m.litros > cap * 1.03) r.push(aviso("admins", "diesel", `excesso:${m.id}`, `${veiculo(d, m)}: ${lt(m.litros)} no ${x.nome}`, `O tanque leva ${lt(cap)}. Lançado por ${quem}.`, `/depositos?m=${m.id}`));
+	if (cap && m.litros > cap * 1.03) r.push(aviso("admins", "diesel", `excesso:${m.id}`, `${veiculo(d, m)}: ${lt(m.litros)} no ${x.nome}`, `O tanque leva ${lt(cap)}. Lançado ${quem}.`, `/depositos?m=${m.id}`));
 	if (s.baixo) {
 		const ult = d.movimentos.filter((y) => y.deposito_id === x.id && y.tipo === "entrada").sort((a, b) => b.em.localeCompare(a.em))[0]?.id ?? "0";
 		r.push(aviso("admins", "diesel", `tanque:${x.id}:${ult}`, `Compre diesel para o ${nomeDeposito(x)}`, textoTanque(s, x.minimo_litros), "/depositos", { urgente: true }));
@@ -1294,7 +1294,7 @@ function sinalDe(a, d, papel, hoje) {
 		case "diesel": return s("combustivel", x3 === "1" ? "ruim" : "atencao", v?.status === "em_andamento" || v?.status === "planejada" ? faz("Ver postos", "/rota") : {});
 		case "caro":
 		case "consumo": return s("combustivel", "atencao");
-		case "gasto": return s(!l || l.tipo === "mecanica" ? "mecanica" : l.tipo === "pneus" ? "pneus" : "outros", "neutro");
+		case "gasto": return s(!l || l.tipo === "mecanica" ? "mecanica" : l.tipo === "pneus" ? "pneus" : "outros", "neutro", l?.caminhao_id === null ? faz("Escolher veículo", `/pagar?g=${id}`) : {});
 		case "estranho": return s("alerta", "atencao", !l ? {} : l.conferido ? feito("Conferido") : faz("Conferir gasto", `/pagar?g=${id}`));
 		case "prejuizo": return s("ruim", "ruim");
 		case "conta": {
