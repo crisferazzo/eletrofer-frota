@@ -1554,7 +1554,7 @@ async function rodar(rpc, segredo, quando, site, agora = Date.now(), buscar = fe
 	};
 }
 // servidor/funcao.ts
-const SITE = "https://crisferazzo.github.io/eletrofer-frota/";
+const SITE = "https://frota.grupoeletrofer.com/";
 const json = (b, status = 200) => new Response(JSON.stringify(b), {
 	status,
 	headers: { "Content-Type": "application/json" }

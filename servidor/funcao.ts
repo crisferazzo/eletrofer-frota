@@ -3,7 +3,7 @@ import { rodar } from './avisos'
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(f: (r: Request) => Promise<Response>): void }
 
-const SITE = 'https://crisferazzo.github.io/eletrofer-frota/'
+const SITE = 'https://frota.grupoeletrofer.com/'
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 const chave = () => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '').default as string } catch { return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')! } }
 

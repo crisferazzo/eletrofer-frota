@@ -12,7 +12,7 @@ PWA de gestão de frota. Responde a uma pergunta: **o frete pagou a viagem?**
 - Nova viagem: as cidades são sugeridas ao digitar (`src/dados/cidades.ts`, IBGE). Com saída e destino, o app copia km, pedágio e dias da última viagem igual ou calcula pela rota mais barata.
 - No primeiro acesso, um guia explica o app. Depois ele fica no menu do avatar, em Como usar o app. Os ícones (i) explicam os termos (`src/ajuda.tsx`).
 
-React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos, notificações e a função de rotas.
+React + TypeScript + Vite no Cloudflare; Supabase para login, banco, fotos, notificações e a função de rotas.
 
 ## Rodar
 
@@ -24,7 +24,7 @@ React + TypeScript + Vite no GitHub Pages; Supabase para login, banco, fotos, no
 
 1. **Banco: feito em 25/12/2026.** Para recriar em outro projeto, rode `supabase/instalar.sql` no SQL Editor (não rode de novo neste). Atualizações: rode só o arquivo novo de `supabase/migrations`. **Migrações 22, 23 e 24 rodadas em 29/12/2026** (faixas plausíveis, propostas guardadas, pagamentos e notas fiscais), com a função `avisos` publicada junto. Migração 25 (multas) rodada em 30/12/2026, com a função `avisos` publicada junto. O teste `tests/instalar.test.ts` confere que o arquivo tem todas as migrações.
 2. **Administradores: feito.** Os demais são cadastrados pelo app.
-3. **GitHub: feito.** Cada envio para `main` testa e publica em https://crisferazzo.github.io/eletrofer-frota/.
+3. **Publicação: feito em 02/01/2027.** Cada envio para `main` testa e publica em https://frota.grupoeletrofer.com (Cloudflare, Worker `eletrofer-frota`, só arquivos estáticos; `wrangler.jsonc`). No Cloudflare: build `npm test && npm run build`, publicação `npx wrangler deploy`, e "Sempre usar HTTPS" ligado no domínio. Os valores públicos do build ficam em `.env.production`. O GitHub Actions continua publicando também em https://crisferazzo.github.io/eletrofer-frota/.
 4. **Endereço do app: feito.** Está em *Authentication > URL Configuration > Site URL* do Supabase.
 5. **Login Google.** No Google Cloud, crie um cliente OAuth do tipo *Web application*. Origem: o domínio do app. Redirecionamento: copie da tela *Authentication > Providers > Google* do Supabase. Cole lá o Client ID e o Secret.
 6. **Código por e-mail.** O Supabase só libera esta edição depois do SMTP próprio (passo 7). Em *Authentication > Email Templates*, inclua `<p>Seu código: {{ .Token }}</p>` em **Magic link** e em **Confirm sign up** (usado no primeiro acesso).
