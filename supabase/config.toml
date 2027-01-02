@@ -5,3 +5,6 @@ verify_jwt = true # quem chama é o banco: chave pública do projeto e mais a se
 
 [functions.rotas]
 verify_jwt = true # só quem entrou no app
+
+[functions.copia]
+verify_jwt = true # quem chama é a rotina da cópia: chave pública do projeto e mais a senha conferida em copia_confere

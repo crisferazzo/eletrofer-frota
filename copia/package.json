@@ -1,0 +1,16 @@
+{
+  "name": "eletrofer-frota-copia",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "chave": "node chave.mjs",
+    "copiar": "node copiar.mjs",
+    "restaurar": "node restaurar.mjs",
+    "senha": "node senha.mjs",
+    "test": "node --test teste-copia.mjs teste-falhas.mjs teste-senha.mjs teste-volta.mjs"
+  },
+  "dependencies": {
+    "age-encryption": "0.4.0",
+    "aws4fetch": "1.0.20"
+  }
+}

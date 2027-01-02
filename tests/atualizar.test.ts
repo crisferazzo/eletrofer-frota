@@ -9,7 +9,7 @@ const TABELAS = ['motoristas', 'motorista_custos', 'caminhoes', 'clientes', 'via
 
 it.each([['uma por vez', false], ['coladas em um arquivo só', true]])('as migrações novas entram sobre dados existentes, %s', async (_n, juntas) => {
   const db = await bancoVazio(), le = (m: string) => readFileSync('supabase/migrations/' + m, 'utf8')
-  await db.exec(`create role dono nosuperuser createrole bypassrls; grant all on schema public, auth, storage to dono with grant option; grant all on all tables in schema auth, storage to dono with grant option; grant anon, authenticated, service_role to dono;
+  await db.exec(`create role dono nosuperuser createrole bypassrls; grant all on schema public, auth, storage to dono with grant option; grant all on all tables in schema auth, storage to dono with grant option; grant anon, authenticated, service_role to dono; grant pg_read_all_data to dono with admin option;
     alter schema public owner to dono; alter table storage.objects owner to dono; alter table storage.buckets owner to dono; do $$ begin execute format('grant create on database %I to dono', current_database()); end $$;
     alter default privileges for role dono in schema public grant all on tables to anon, authenticated; alter default privileges for role dono in schema public grant execute on functions to anon, authenticated; set role dono`)
   for (const m of ms.slice(0, 18)) await db.exec(le(m))

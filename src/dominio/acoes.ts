@@ -64,6 +64,7 @@ export function sinalDe(a: { chave?: string; titulo: string }, d: Dados, papel: 
     case 'bomba': case 'excesso': return s('alerta', 'ruim', d.movimentos.some(m => m.id === id) ? faz('Conferir', `/depositos?m=${id}`) : {})
     case 'oleo': { const c = d.caminhoes.find(x => x.id === id), m = d.maquinas.find(x => x.id === id), o = c ? oleosDe(d, { c }) : m ? oleosDe(d, { m }) : [], x = o.find(y => y.oleo === x2); return s('mecanica', a.chave!.endsWith(':0') ? 'ruim' : 'atencao', !x ? {} : (x.proxima ?? 0) > Number(x3) ? feito('Troca registrada') : faz('Ver óleo da frota', '/oleo')) }
     case 'acesso': return s('volante', 'neutro', faz('Ver cadastro', `/motoristas`))
+    case 'copia': return s('alerta', 'ruim')
     case 'semana': return s('barras', 'neutro')
   }
   // Documento do caminhão: licenciamento, seguro, IPVA, tacógrafo

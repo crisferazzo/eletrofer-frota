@@ -1357,6 +1357,7 @@ function sinalDe(a, d, papel, hoje) {
 			return s("mecanica", a.chave.endsWith(":0") ? "ruim" : "atencao", !x ? {} : (x.proxima ?? 0) > Number(x3) ? feito("Troca registrada") : faz("Ver óleo da frota", "/oleo"));
 		}
 		case "acesso": return s("volante", "neutro", faz("Ver cadastro", `/motoristas`));
+		case "copia": return s("alerta", "ruim");
 		case "semana": return s("barras", "neutro");
 	}
 	const doc = d.documentos.find((x) => x.tipo === tipo && x.caminhao_id === id);

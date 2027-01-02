@@ -22,7 +22,7 @@ React + TypeScript + Vite no Cloudflare; Supabase para login, banco, fotos, noti
 
 ## Colocar no ar
 
-1. **Banco: feito em 25/12/2026.** Para recriar em outro projeto, rode `supabase/instalar.sql` no SQL Editor (não rode de novo neste). Atualizações: rode só o arquivo novo de `supabase/migrations`. **Migrações 22, 23 e 24 rodadas em 29/12/2026** (faixas plausíveis, propostas guardadas, pagamentos e notas fiscais), com a função `avisos` publicada junto. Migração 25 (multas) rodada em 30/12/2026, com a função `avisos` publicada junto. Migração 26 (gasto sem caminhão nem máquina) rodada em 02/01/2027, com a função `avisos` publicada junto. O teste `tests/instalar.test.ts` confere que o arquivo tem todas as migrações.
+1. **Banco: feito em 25/12/2026.** Para recriar em outro projeto, rode `supabase/instalar.sql` no SQL Editor (não rode de novo neste). Atualizações: rode só o arquivo novo de `supabase/migrations`. **Migrações 22, 23 e 24 rodadas em 29/12/2026** (faixas plausíveis, propostas guardadas, pagamentos e notas fiscais), com a função `avisos` publicada junto. Migração 25 (multas) rodada em 30/12/2026, com a função `avisos` publicada junto. Migração 26 (gasto sem caminhão nem máquina) rodada em 02/01/2027, com a função `avisos` publicada junto. Migração 27 (cópia de segurança) rodada em 02/01/2027, com a função `copia` publicada junto. O teste `tests/instalar.test.ts` confere que o arquivo tem todas as migrações.
 2. **Administradores: feito.** Os demais são cadastrados pelo app.
 3. **Publicação: feito em 02/01/2027.** Cada envio para `main` testa e publica em https://frota.grupoeletrofer.com (Cloudflare, Worker `eletrofer-frota`, só arquivos estáticos; `wrangler.jsonc`). No Cloudflare: build `npm test && npm run build`, publicação `npx wrangler deploy`, e "Sempre usar HTTPS" ligado no domínio. Os valores públicos do build ficam em `.env.production`. O GitHub Actions só testa; o endereço antigo no GitHub Pages foi desligado.
 4. **Endereço do app: feito.** Está em *Authentication > URL Configuration > Site URL* do Supabase.
@@ -45,6 +45,69 @@ https://frota.grupoeletrofer.com/suporte, na pasta `public/suporte` desde 02/01/
 - `index.html`: os textos, uma página por perfil. Para mudar um texto, edite aqui.
 - `cenas.js` e `img/`: as fotos das animações, tiradas do app com dados fictícios.
 - `app.js` e `estilo.css`: animações e aparência.
+
+## Cópia de segurança
+
+Todo dia, às 3h17, o GitHub Actions (`.github/workflows/copia.yml`) copia o banco e os arquivos do Supabase para o Cloudflare R2. O código fica em `copia/`. Continua valendo se o Supabase passar para o plano pago, que não copia os arquivos.
+
+- **Banco:** 30 cópias diárias (`diarias/`) e 12 mensais (`mensais/`). Vão os dados do app, a auditoria e as contas de acesso. Sessões abertas não vão.
+- **Arquivos** (comprovantes, notas, selfies): só os novos a cada dia, para não gastar o tráfego do Supabase. O que for apagado no app sai da cópia 365 dias depois.
+- **Criptografia:** tudo é fechado antes de sair do GitHub, no formato [age](https://age-encryption.org). O GitHub tem só a chave pública, que fecha e não abre. **Sem a chave privada, as cópias não abrem.**
+- **Acesso:** a rotina usa um usuário do banco que só lê (`copia`, migração 27) e a função `copia`, que só dá endereço de leitura. O repositório é público, então o registro da rotina não mostra nome, quantidade nem dado.
+- **Se falhar:** o GitHub manda e-mail para quem alterou o horário por último. Depois de 48 horas sem cópia completa, os administradores recebem um aviso no app, mesmo que a rotina nem tenha rodado. O GitHub desliga a rotina após 60 dias sem atividade no repositório; para religar, *Actions > Cópia de segurança > Enable workflow*.
+- **Limite grátis do R2:** 10 GB. Perto de 9 GB, a rotina copia, mas termina com falha para alguém olhar.
+
+### Ligar (uma vez)
+
+Feito em 02/01/2027; refaça em um projeto novo. Nenhum valor abaixo vai para o código, para mensagem ou para print.
+
+1. **Chave.** Em `copia/`: `npm ci` e `npm run chave`. O arquivo `chave-copia-eletrofer.txt` fica na sua pasta de usuário: guarde em dois lugares seguros, como um cofre de senhas e um pen drive.
+2. **R2.** No Cloudflare, em *R2 Object Storage*, ative a assinatura (até 10 GB é grátis; acima disso, cobra) e crie o balde `eletrofer-copias`, sem acesso público. Nas configurações do balde:
+
+   | Pasta (prefixo) | Apagar depois de (*Object lifecycle rules*) | Travar por (*Bucket lock rules*) |
+   |---|---|---|
+   | `diarias/` | 30 dias | 30 dias |
+   | `mensais/` | 365 dias | 365 dias |
+   | `arquivos/` | não criar regra | 365 dias |
+
+   Em *Manage API Tokens*, crie um token *Object Read & Write* só para esse balde.
+3. **Supabase.** Rode a migração 27 no SQL Editor e publique a função: `npx supabase functions deploy copia`. Copie o endereço em *Connect > Session pooler* e rode, em `copia/`, `npm run senha -- "ENDEREÇO"`. O endereço com a senha nova fica em `senha-copia-eletrofer.txt`, na sua pasta de usuário. Cole no SQL Editor o comando que aparece na tela e confira com `npm run senha -- conferir`. Não escreva a senha no SQL Editor: o banco grava esses comandos nos registros, e por isso o programa manda só a versão embaralhada.
+4. **GitHub.** Em *Settings > Environments*, crie `copia` e, em *Deployment branches*, libere só a `main`. Cadastre nele:
+
+   | Nome | Tipo | Valor |
+   |---|---|---|
+   | `COPIA_BANCO_URL` | segredo | a linha que começa com `postgresql://` no arquivo do passo 3 |
+   | `R2_CONTA` | segredo | ID da conta do Cloudflare |
+   | `R2_CHAVE_ID` e `R2_CHAVE_SECRETA` | segredos | as do token do passo 2 |
+   | `COPIA_CHAVE_PUBLICA` | variável | a que começa com `age1`, do passo 1 |
+5. **Primeira cópia.** Depois do envio para a `main`: *Actions > Cópia de segurança > Run workflow*. O aviso de 48 horas passa a valer a partir dela.
+
+### Restaurar
+
+Precisa de Node, PostgreSQL 18, a chave privada e um token do R2 (*Object Read only* basta). Em `copia/`, rode `npm ci`. O programa pede os valores que faltarem, sem mostrar na tela.
+
+**Recuperar algo apagado por engano**
+
+1. `npm run restaurar -- listar` e depois `npm run restaurar -- baixar diarias/AAAA-MM-DDTHHhMM`. Sem nome, baixa a mais nova. A cópia aberta fica em `copia-eletrofer`, na sua pasta de usuário.
+2. Veja uma tabela: `pg_restore --data-only --schema=public --table=viagens --file=viagens.txt ARQUIVO.dump`. Lance de novo pelo app, para a auditoria registrar.
+3. Arquivos: `npm run restaurar -- arquivos ARQUIVO.dump C:\pasta` grava todos em uma pasta fora do repositório.
+
+**Voltar tudo em um projeto novo** (o banco se perdeu ou o projeto foi apagado)
+
+1. Baixe a cópia, como acima.
+2. Crie um projeto vazio no Supabase, na mesma região. Não rode `instalar.sql`: a cópia já traz tabelas, regras e funções.
+3. `npm run restaurar -- banco ARQUIVO.dump`, com o endereço *Session pooler* do projeto **novo** (usuário `postgres`). É tudo ou nada, e recusa um banco que não esteja vazio.
+4. `npm run restaurar -- arquivos ARQUIVO.dump`, com o endereço e a chave secreta do projeto novo.
+5. Publique as funções `avisos`, `rotas` e `copia` (com o novo `project_id` em `supabase/config.toml`) e cadastre de novo `ORS_API_KEY`.
+6. Religue os avisos: `update avisos_config set url = 'https://PROJETO.supabase.co/functions/v1/avisos', chave_publica_projeto = 'sb_publishable_...'`.
+7. Refaça no painel o que não fica no banco: Site URL, Google, modelos de e-mail, SMTP e o gancho `public.so_cadastrados` (passos 4 a 7 e 10 de *Colocar no ar*).
+8. Troque o endereço e a chave pública em `.env.production` e em `.github/workflows/publicar.yml`, e publique.
+9. Crie outra senha para o usuário `copia` e atualize `COPIA_BANCO_URL`.
+10. Confira no app: últimas viagens, um comprovante, uma nota e a Auditoria, que precisa aparecer sem quebra.
+
+Ao terminar, apague a pasta `copia-eletrofer`: ali os dados pessoais estão abertos.
+
+**Ensaio.** Em `copia/`, `npm test` cria um Postgres temporário com dados fictícios, copia, criptografa, restaura em outro banco e compara tabelas, permissões, gatilhos e auditoria. Passou em 02/01/2027. Falta ensaiar com um projeto do Supabase de verdade.
 
 ## Segurança
 

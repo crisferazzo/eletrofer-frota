@@ -4,3 +4,8 @@ dist-demo
 .env.local
 .env.production.local
 .wrangler
+# Cópia de segurança aberta ou chave, caso alguém salve aqui por engano
+*.dump
+*.age
+chave-copia*
+senha-copia*
