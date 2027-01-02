@@ -1,0 +1,10 @@
+// Publicação no Cloudflare: só os arquivos do build, sem código no servidor.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "eletrofer-frota",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "frota.grupoeletrofer.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
