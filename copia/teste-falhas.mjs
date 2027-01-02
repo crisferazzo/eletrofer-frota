@@ -16,3 +16,10 @@ test('falhas: avisa, não conta como feita e não mostra segredo', async () => {
   const k = [...balde.keys()].find(x => x.startsWith('arquivos/')); balde.get(k).tamanho = 9.5e9; await falha(/perto de 10 GB/); delete balde.get(k).tamanho
   assert.equal((await copiar()).codigo, 0); assert.notEqual(await feita(), velha)
 })
+test('app sem arquivos: copia todo dia, e só estranha se muitos sumirem de uma vez', async () => {
+  await sql('origem', 'delete from storage.objects'); balde.clear()
+  for (let i = 0; i < 2; i++) { const r = await copiar(); assert.equal(r.codigo, 0, r.s) } // na segunda, o R2 já tem a cópia do banco
+  const poe = n => { for (let i = 0; i < n; i++) balde.set(`arquivos/x-${i}.age`, { b: Buffer.from('x'), em: new Date() }) }
+  poe(3); assert.equal((await copiar()).codigo, 0); assert.ok(balde.has('apagados/x-2.age')) // apagou os poucos que tinha: normal
+  poe(30); const r = await copiar(); assert.equal(r.codigo, 1); assert.match(r.s, /não tem nenhum arquivo/); assert.ok(!balde.has('apagados/x-29.age'))
+})

@@ -49,7 +49,9 @@ rodar(async () => {
   let app = await noApp()
   for (let i = 0; i < 2 && faltam(app).length; i++) { await copiar(faltam(app)); app = await noApp() } // a segunda volta pega o que mudou durante a primeira
   const atuais = new Set(app.map(nomeNoR2))
-  if (guardados.length && !atuais.size) throw new Falha('o app não tem nenhum arquivo, mas a cópia tem. Nada foi mexido; confira o Supabase.')
+  // App vazio de repente, com muitos arquivos na cópia: parece defeito, e não alguém apagando. Poucos podem ter sido apagados mesmo.
+  const semMarca = guardados.filter(g => g.nome.startsWith('arquivos/') && !la.has(g.nome.replace('arquivos/', 'apagados/'))).length
+  if (!atuais.size && semMarca > 20) throw new Falha('o app não tem nenhum arquivo, mas a cópia tem. Nada foi mexido; confira o Supabase.')
   if (faltam(app).length) throw new Falha('um ou mais arquivos não puderam ser copiados.')
 
   // Apagado no app: fica mais 365 dias na cópia e sai. A marca guarda desde quando.
