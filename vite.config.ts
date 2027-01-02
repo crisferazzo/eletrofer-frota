@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 /**
  * O que a página pode carregar. Se um dia entrar código estranho, ele não roda nem manda dados para fora.
- * Endereço novo (mapa, foto, servidor) precisa entrar aqui. O GitHub Pages não aceita cabeçalhos, por isso vai em <meta>.
+ * Endereço novo (mapa, foto, servidor) precisa entrar aqui. Vai em <meta> para valer em qualquer hospedagem.
  */
 const politica = (supabase: string): Plugin => ({
   name: 'politica-de-conteudo', apply: 'build',
